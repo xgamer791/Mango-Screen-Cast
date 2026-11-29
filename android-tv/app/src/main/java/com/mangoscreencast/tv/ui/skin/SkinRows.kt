@@ -450,11 +450,11 @@ internal class SkinList(context: Context, private val style: SkinStyle) : ViewGr
     /** A row's name and value as they're written, to tell whether a second line fits beside a name. */
     private val nameInk = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = ResourcesCompat.getFont(context, R.font.inter_display_semibold)
-        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, style.text, resources.displayMetrics)
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, this@SkinList.style.text, resources.displayMetrics)
     }
     private val valueInk = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = ResourcesCompat.getFont(context, R.font.inter_display_medium)
-        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, style.text, resources.displayMetrics)
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, this@SkinList.style.text, resources.displayMetrics)
     }
 
     /** Whether `row` has a second line that has to go under its name: there's a value beside it already, or no room. */

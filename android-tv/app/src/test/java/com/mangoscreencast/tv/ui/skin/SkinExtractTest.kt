@@ -559,6 +559,27 @@ class SkinExtractTest {
     }
 
     @Test
+    fun aRowCutOffDownToTheLineUnderItsNameIsLeftOut() {
+        // Their list has moved on: all that shows of the first row is what's under its name, which isn't a name.
+        val p = TvSettingsViews.MAIN
+        val cut = SkinNode(
+            className = "android.widget.LinearLayout", bounds = at(p + 104, 246, p + 784, 286), focusable = true, clickable = true,
+            children = listOf(words("Screen will never sleep", at(p + 248, 250, p + 520, 282), "android:id/summary")),
+        )
+        val menu = read(
+            TvSettingsViews.screen(
+                TvSettingsViews.pane(
+                    p, TvSettingsViews.PREVIEW, "Developer options",
+                    cut,
+                    TvSettingsViews.row(p, 294, "Enable Bluetooth HCI snoop log", "Disabled"),
+                    TvSettingsViews.row(p, 422, "Picture color mode", "Use sRGB", focused = true),
+                ),
+            ),
+        )!!
+        assertEquals(listOf("Enable Bluetooth HCI snoop log", "Picture color mode"), names(menu))
+    }
+
+    @Test
     fun aDumpKeepsEachViewsPlaceAndState() {
         val screen = SkinDump.read("tv-remotes.xml")
         assertEquals("com.android.tv.settings", screen.packageName)

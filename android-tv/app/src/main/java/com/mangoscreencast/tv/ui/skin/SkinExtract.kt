@@ -295,6 +295,10 @@ object SkinExtract {
             val linesUnder = uncut.count { it.second.isNotEmpty() }
             val linesBeside = uncut.count { it.value.isNotEmpty() }
             val usualPlace = if (linesUnder > linesBeside) true else if (linesBeside > linesUnder) false else null
+            // Where their rows' names are views called "title" (Android's lists are), a row cut off from the top down
+            // to the line under its name has no name to be read: what's left of it isn't one, and it's left out.
+            fun named(row: At) = under(row).any { label(it) != null && it.node.idName == "title" }
+            val titled = active.count { !cutOff(it) && named(it) } * 2 > active.count { !cutOff(it) }
 
             // The list's items, in its order: its rows, and between them its headers and notes.
             val items = ArrayList<SkinItem>()
@@ -317,6 +321,10 @@ object SkinExtract {
                 if (at in activeSet) {
                     closeBlock()
                     val cut = cutOff(at)
+                    if (cut && titled && !named(at) && at !== anchor) {
+                        i = at.last + 1
+                        continue
+                    }
                     val read = row(at, at === anchor, if (cut) usualPlace else null)?.copy(partial = cut)
                     if (read != null) {
                         items += read
