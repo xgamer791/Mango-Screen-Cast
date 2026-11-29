@@ -14,11 +14,14 @@ import android.content.res.ColorStateList
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
+import android.view.WindowManager
 import android.view.ViewGroup
 import android.view.animation.Interpolator
 import android.view.animation.LinearInterpolator
@@ -40,11 +43,18 @@ import kotlin.math.roundToInt
  * panel's card (SettingsMenuActivity): its colours, corners and place, its slide
  * in and out, and its tiles' light and growth on the row with the focus.
  *
- * In it: the app's icon, name and version, then Open, App info (the TV's own
- * screen for the app: force stop, storage and cache, notifications, permissions)
- * and Uninstall, through the TV's own uninstaller, which asks first. An app the TV
- * came with has Uninstall updates once it's been updated, and no Uninstall before.
- * A streaming app the TV doesn't have gets Install, its app store page, instead.
+ * In it: the app's icon, name and version, then Edit Home Screen, first as in
+ * tvOS's menu, which lifts the tile to be moved (AppGrid.lift); Open, App info (the
+ * TV's own screen for the app: force stop, storage and cache, notifications,
+ * permissions) and Uninstall, through the TV's own uninstaller, which asks first. An
+ * app the TV came with has Uninstall updates once it's been updated, and no
+ * Uninstall before. A streaming app the TV doesn't have gets Install, its app store
+ * page, instead. A tile with no app behind it (News, Mango's own pages) has its
+ * name and Edit Home Screen.
+ *
+ * Holding OK on: the press that opened it, still down 1.5 s after it began, lifts
+ * the tile at once, as tvOS's Home lifts an app held that long (HBAppCell's long
+ * press, read with the REA skill) whatever menu it had shown.
  */
 class AppOptionsActivity : Activity() {
     private lateinit var panel: View
@@ -52,6 +62,10 @@ class AppOptionsActivity : Activity() {
     private lateinit var rows: LinearLayout
     private var closing = false
     private var motion: ValueAnimator? = null
+
+    /** When it opened: a press of OK that began before then is the hold that opened it. */
+    private val openedAt = SystemClock.uptimeMillis()
+    private var editing = false
     private val opener by lazy { Opener(this) }
 
     private val dp get() = resources.displayMetrics.density
@@ -84,6 +98,28 @@ class AppOptionsActivity : Activity() {
     @Deprecated("Back closes the panel, as it closes the gear's")
     override fun onBackPressed() = close()
 
+    /** The hold that opened it: its repeats and release do nothing here, and held 1.5 s it lifts the tile. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode in CONFIRM_KEYS && event.downTime < openedAt) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.eventTime - event.downTime >= LIFT_HOLD_MS) edit()
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    /**
+     * Edit Home Screen: Home lifts the tile now, and the panel goes as it always goes, though no longer taking
+     * the remote's presses, so the first one already moves the tile.
+     */
+    private fun edit() {
+        val key = intent.getStringExtra(EXTRA_KEY) ?: return
+        if (editing) return
+        editing = true
+        window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        editHome?.invoke(key)
+        close()
+    }
+
     // ---- What's in it ----
 
     /** The app's head and its rows; false if the TV no longer has it. */
@@ -91,10 +127,18 @@ class AppOptionsActivity : Activity() {
         val streaming = intent.getStringExtra(EXTRA_STREAMING_APP)?.let { name -> StreamingApps.ALL.firstOrNull { it.name == name } }
         val packageName = streaming?.let { (opener.launcher.entry(it) as? AppLauncher.Entry.Installed)?.packageName }
             ?: intent.getStringExtra(EXTRA_PACKAGE)
+        val tileName = intent.getStringExtra(EXTRA_NAME)
+        if (packageName == null && streaming == null && tileName != null) {
+            // News or one of Mango's own pages: nothing to open or uninstall, but it moves as any tile.
+            head(tileName, null, null)
+            addEditRow()
+            return true
+        }
         if (packageName == null) {
             // A streaming app this TV doesn't have: its store page, as OK on its tile opens.
             if (streaming == null) return false
             head(streaming.name, null, getString(R.string.options_not_installed))
+            addEditRow()
             addRow(R.drawable.ic_lucide_download, getString(R.string.options_install)) {
                 opener.app(streaming)
                 finishNow()
@@ -110,6 +154,7 @@ class AppOptionsActivity : Activity() {
         val name = app.loadLabel(packageManager)
         head(name, app.loadIcon(packageManager), info.versionName?.let { getString(R.string.options_version, it) })
 
+        addEditRow()
         addRow(R.drawable.ic_lucide_play, getString(R.string.options_open)) {
             if (streaming != null) {
                 opener.app(streaming)
@@ -131,6 +176,12 @@ class AppOptionsActivity : Activity() {
             }
         }
         return true
+    }
+
+    /** Edit Home Screen, for a tile Home asked about. */
+    private fun addEditRow() {
+        if (intent.getStringExtra(EXTRA_KEY) == null) return
+        addRow(R.drawable.ic_lucide_tv_minimal, getString(R.string.options_edit_home)) { edit() }
     }
 
     /** The app's icon (on rounded corners), its name, and a line under it. */
@@ -286,17 +337,32 @@ class AppOptionsActivity : Activity() {
     companion object {
         private const val EXTRA_PACKAGE = "package"
         private const val EXTRA_STREAMING_APP = "streaming_app"
+        private const val EXTRA_KEY = "tile_key"
+        private const val EXTRA_NAME = "tile_name"
+
+        /** How long OK is held to lift a tile, as tvOS's HBAppCell's long press (minimumPressDuration 1.5 s). */
+        const val LIFT_HOLD_MS = 1500L
+
+        private val CONFIRM_KEYS = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A)
+
+        /** Home, lifting the tile with this key (Edit Home Screen); set while Home is up. */
+        var editHome: ((String) -> Unit)? = null
 
         /** The icon's corners, as round to the eye as the panel's. */
         private const val ICON_RADIUS_DP = 10f
 
-        /** The options of the app `packageName`. */
-        fun open(context: Context, packageName: String) =
-            start(context, Intent(context, AppOptionsActivity::class.java).putExtra(EXTRA_PACKAGE, packageName))
+        /** The options of the app `packageName`, on Home's tile `key`. */
+        fun open(context: Context, packageName: String, key: String? = null) =
+            start(context, Intent(context, AppOptionsActivity::class.java).putExtra(EXTRA_PACKAGE, packageName).putExtra(EXTRA_KEY, key))
 
         /** A streaming app's options: the copy the TV has, or Install when it has none. */
-        fun open(context: Context, app: StreamingApp) =
-            start(context, Intent(context, AppOptionsActivity::class.java).putExtra(EXTRA_STREAMING_APP, app.name))
+        fun open(context: Context, app: StreamingApp, key: String? = null) =
+            start(context, Intent(context, AppOptionsActivity::class.java).putExtra(EXTRA_STREAMING_APP, app.name).putExtra(EXTRA_KEY, key))
+
+        /** The options of a tile with no app behind it (News, Mango's own pages): Edit Home Screen. */
+        fun openTile(context: Context, name: String, key: String) =
+            start(context, Intent(context, AppOptionsActivity::class.java).putExtra(EXTRA_NAME, name).putExtra(EXTRA_KEY, key))
 
         /** Over Home, in its task. NO_ANIMATION: the panel moves itself. */
         private fun start(context: Context, intent: Intent) =

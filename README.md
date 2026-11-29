@@ -33,10 +33,17 @@ iPad: put your Mac's screen on it, or use it as a second display. See
   **OK** on a tile opens the app. One the TV
   doesn't have opens its page in Google Play (the Amazon Appstore on a Fire
   TV) to install it, and opens on the next press after that. **Holding OK**
-  on a tile brings up the app's options in a panel like the gear's: Open,
-  App info (the TV's own screen for the app: force stop, storage and cache,
-  permissions) and Uninstall. The app can also be set as the TV's Home app,
-  so this screen is what **Home** brings up.
+  on a tile brings up its options in a panel like the gear's: Edit Home
+  Screen first, as on Apple TV, then for an app Open, App info (the TV's own
+  screen for the app: force stop, storage and cache, permissions) and
+  Uninstall. **Edit Home Screen**, or holding OK for 1.5 seconds, lifts the
+  tile: it jiggles as Apple TV's do, the arrows move it anywhere on the grid,
+  in or out of the dock's row (left and right stop at a row's ends, up and
+  down go a row), the tiles it passes slide into its old place, and OK or
+  Back sets it down. Home keeps that order; a newly installed app goes at the
+  end. Every value (the 1.5 s hold, the jiggle, the 0.3 s moves) was read
+  from tvOS 26.5's own Home screen with the REA skill. The app can also be
+  set as the TV's Home app, so this screen is what **Home** brings up.
 - **Sharp screens:** the home screen and Settings are drawn at 1440p
   (2560 × 1440) whatever size the TV runs its menus at. Most 4K TVs run apps
   at 1920 × 1080 and stretch them 2× onto the panel; these two pages go to a

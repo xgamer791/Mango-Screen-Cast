@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- An app's options (ui/AppOptionsActivity.kt): holding OK on a tile of Home's wall. -->
 <resources>
+    <!-- First in every tile's options, as in tvOS's: lifts the tile to be moved. -->
+    <string name="options_edit_home">Edit Home Screen</string>
     <string name="options_open">Open</string>
     <string name="options_app_info">App info</string>
     <!-- Under App info: what the TV's own screen for the app has. -->

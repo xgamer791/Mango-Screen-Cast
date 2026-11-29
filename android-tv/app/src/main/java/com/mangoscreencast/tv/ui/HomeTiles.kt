@@ -21,11 +21,12 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Fills the Home screen's grid as Apple TV's is filled: an app icon per tile, in order the three shortcuts
- * (News, Emulation, Asus ROG), a tile per streaming app, Mango's own pages as tvOS has its own apps on Home
- * (What to Watch, Featured Free, Live TV, Sports, Search, Streaming Store, Settings), then the TV's other
- * apps, a new one last. The shortcuts and pages are drawn as Apple draws its own icons: a colour deepening
- * down the icon under a white glyph. OK on a tile calls its action; holding OK, its app's options.
+ * Fills the Home screen's grid as Apple TV's is filled: an app icon per tile, first in Home's own order the
+ * three shortcuts (News, Emulation, Asus ROG), a tile per streaming app, Mango's own pages as tvOS has its own
+ * apps on Home (What to Watch, Featured Free, Live TV, Sports, Search, Streaming Store, Settings), then the
+ * TV's other apps; then in the order they were moved into (Edit Home Screen, HomeOrder), a new one last. The
+ * shortcuts and pages are drawn as Apple draws its own icons: a colour deepening down the icon under a white
+ * glyph. OK on a tile calls its action; holding OK, its options, every tile's with Edit Home Screen.
  */
 object HomeTiles {
     /** A shortcut: its name, its glyph, and its icon's colours, top to bottom. */
@@ -56,18 +57,28 @@ object HomeTiles {
     }
 
     /**
-     * What OK on each kind of tile does, and what holding OK on it does: its app's options (AppOptionsActivity).
-     * A shortcut's says whether there's an app behind it (News has none); Mango's pages have none.
+     * What OK on each kind of tile does, and what holding OK on it does: its options (AppOptionsActivity), given
+     * the tile's key, so Edit Home Screen there lifts it.
      */
     class Actions(
         val shortcut: (Shortcut) -> Unit = {},
         val page: (Page) -> Unit = {},
         val app: (StreamingApp) -> Unit = {},
         val other: (AppLauncher.OtherApp) -> Unit = {},
-        val shortcutHeld: (Shortcut) -> Boolean = { false },
-        val appHeld: (StreamingApp) -> Unit = {},
-        val otherHeld: (AppLauncher.OtherApp) -> Unit = {},
+        val shortcutHeld: (Shortcut, String) -> Unit = { _, _ -> },
+        val pageHeld: (Page, String) -> Unit = { _, _ -> },
+        val appHeld: (StreamingApp, String) -> Unit = { _, _ -> },
+        val otherHeld: (AppLauncher.OtherApp, String) -> Unit = { _, _ -> },
     )
+
+    /** Each tile's key in Home's saved order: what it is, never where it is. */
+    fun key(shortcut: Shortcut) = "shortcut:${shortcut.name}"
+    fun key(page: Page) = "page:${page.name}"
+    fun key(app: StreamingApp) = "app:${app.name}"
+    fun key(other: AppLauncher.OtherApp) = "pkg:${other.packageName}"
+
+    /** The key a tile was filled with. */
+    fun keyOf(tile: View): String? = tile.getTag(R.id.home_tile_key) as? String
 
     /** One of the TV's other apps: its name and its TV banner (if it has one). */
     class OtherTile(val app: AppLauncher.OtherApp, val label: CharSequence, val banner: Drawable?)
@@ -79,30 +90,40 @@ object HomeTiles {
     private const val GLYPH_WIDTH = 0.46f
     private const val GLYPH_HEIGHT = 0.44f
 
-    fun fill(grid: AppGrid, others: List<OtherTile>, actions: Actions) {
+    /** Fills `grid`, its tiles in the `saved` order (keys), the ones not in it after in Home's own order. */
+    fun fill(grid: AppGrid, others: List<OtherTile>, actions: Actions, saved: List<String> = emptyList()) {
         val context = grid.context
         val tiles = mutableListOf<AppleTvCard>()
         for (shortcut in Shortcut.entries) {
+            val key = key(shortcut)
             tiles += appleIcon(context, shortcut.top, shortcut.bottom, shortcut.icon, Color.WHITE, context.getString(shortcut.label)).apply {
+                setTag(R.id.home_tile_key, key)
                 setOnClickListener { actions.shortcut(shortcut) }
-                setOnLongClickListener { actions.shortcutHeld(shortcut) }
+                setOnLongClickListener { actions.shortcutHeld(shortcut, key); true }
             }
         }
         for (app in StreamingApps.ALL) {
+            val key = key(app)
             tiles += card(context, app.name).apply {
+                setTag(R.id.home_tile_key, key)
                 setBackgroundResource(app.tile)
                 addView(image(context, app.logo, LOGO_WIDTH, app.logoHeight))
                 setOnClickListener { actions.app(app) }
-                setOnLongClickListener { actions.appHeld(app); true }
+                setOnLongClickListener { actions.appHeld(app, key); true }
             }
         }
         for (page in Page.entries) {
+            val key = key(page)
             tiles += appleIcon(context, page.top, page.bottom, page.icon, page.glyph, context.getString(page.label)).apply {
+                setTag(R.id.home_tile_key, key)
                 setOnClickListener { actions.page(page) }
+                setOnLongClickListener { actions.pageHeld(page, key); true }
             }
         }
         for (other in others) {
+            val key = key(other.app)
             tiles += card(context, other.label.toString()).apply {
+                setTag(R.id.home_tile_key, key)
                 val banner = other.banner
                 if (banner != null) {
                     // The app's own TV banner across the icon, on the colour of its edge.
@@ -115,10 +136,11 @@ object HomeTiles {
                     setBackgroundResource(R.drawable.tile_bg_dark)
                 }
                 setOnClickListener { actions.other(other.app) }
-                setOnLongClickListener { actions.otherHeld(other.app); true }
+                setOnLongClickListener { actions.otherHeld(other.app, key); true }
             }
         }
-        grid.setTiles(tiles)
+        val byKey = tiles.associateBy { keyOf(it) }
+        grid.setTiles(HomeOrder.arrange(tiles.mapNotNull(::keyOf), saved).mapNotNull(byKey::get))
     }
 
     private fun card(context: Context, name: String) = AppleTvCard(context).apply { contentDescription = name }
