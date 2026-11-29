@@ -35,7 +35,12 @@ one included), sizes **Small, Medium, Large**, pressing one opens a **full-scree
 - **Resizing** (hold OK: Small, Medium, Large): the widget keeps its corner if the new size fits there, else moves
   to the nearest place it does.
 - **The top row** is the dock: a widget there makes the dock as tall as the widget (it grows upward over the top
-  shelf, the rows below stay where they are).
+  shelf, the rows below stay where they are). In the dock a widget takes the top row only, whatever its size (a
+  Large too): nothing under it in row 1 is kept free, and the dock's items are centred in its height, as the mockup.
+- **In the rows** a widget's top is its row's top (tiles' tops, as the mockup), a Small or Medium ending 5 dp above
+  the next row and a Large 5 dp above the row after.
+- **A widget without fresh data** (just started, or the network down over 3 hours) keeps its cell and shows its
+  name ("San Antonio", "Spurs") and "Updating…", so nothing on Home jumps.
 - **A new widget** (turned on from the Home Screen page) goes to the first place in reading order where it fits:
   Weather Medium and Spurs Small at first, in the top row as the mockup.
 - Widgets are focusable like tiles (Apple TV's focus: they lift and grow a little). Moving through the grid goes
