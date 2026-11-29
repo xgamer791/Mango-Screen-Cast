@@ -17,8 +17,12 @@ import kotlin.math.sin
 object AuraBreathing {
     const val BREATH_MS = 4_000L
 
-    /** How often the colour moves on: 30 times a second is plenty for a 4 s fade. */
-    const val FRAME_MS = 33L
+    /**
+     * How often the colour moves on: 10 times a second. Each step redraws Home's whole 1440p page, which on
+     * the bedroom TV's chip takes about 47 ms; at 30 a second it couldn't keep up and held Mango at about 75%
+     * of a core. A 4 s fade at 10 steps still reads as a smooth breath.
+     */
+    const val FRAME_MS = 100L
 
     val UNLIT = Color.rgb(0x4A, 0x4A, 0x50)
     val RED = Color.rgb(0xFF, 0x00, 0x00)
