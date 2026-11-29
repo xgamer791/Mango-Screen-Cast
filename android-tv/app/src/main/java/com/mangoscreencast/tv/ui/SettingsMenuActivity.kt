@@ -31,6 +31,9 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.res.ResourcesCompat
 import com.mangoscreencast.tv.R
+import com.mangoscreencast.tv.ui.home.GlassTheme
+import com.mangoscreencast.tv.ui.home.HomeDeletion
+import com.mangoscreencast.tv.ui.home.HomeScreenSettings
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
@@ -57,7 +60,8 @@ import kotlin.math.roundToLong
  * notifications (PanelNotifications), and Help at the foot.
  * A tile with the focus grows to 1.025 and turns light in 300 ms; each opens
  * the TV's own screen for its setting, and the panel goes as that opens. The
- * Sleep timer opens a page of times in the panel (SleepTimer).
+ * Sleep timer opens a page of times in the panel (SleepTimer); Home Screen, in Google Home's place, a page of
+ * Home's widgets, its Light or Dark glass and Remove Apps (the Home Screen page below).
  */
 class SettingsMenuActivity : Activity() {
     private lateinit var panel: View
@@ -66,10 +70,20 @@ class SettingsMenuActivity : Activity() {
     private lateinit var grid: FrameLayout
     private lateinit var dotsView: LinearLayout
     private lateinit var sleepPage: View
+    private lateinit var homePage: View
     private var closing = false
     private var motion: ValueAnimator? = null
     private var sleepTile: View? = null
     private var sleepLeft: TextView? = null
+    private var homeTile: View? = null
+
+    /** On the Home Screen page: whether it shows Remove Apps' list, and what's picked on it (Home's keys). */
+    private var removing = false
+    private val picked = linkedSetOf<String>()
+
+    /** The panel's and its pages' glass, and the frost they're over: drawn again when the theme turns. */
+    private var glasses: List<PanelGlassDrawable> = emptyList()
+    private var frostNow: Bitmap? = null
 
     /** The first column in view. */
     private var scroll = 0
@@ -91,10 +105,12 @@ class SettingsMenuActivity : Activity() {
         gridHolder = findViewById(R.id.panel_pages)
         dotsView = findViewById(R.id.panel_dots)
         sleepPage = findViewById(R.id.panel_sleep_page)
+        homePage = findViewById(R.id.panel_home_page)
         // The dock's Liquid Glass: what's on screen behind it, frosted (PanelFrost), for the panel
-        // and for the Sleep timer page that covers it.
+        // and for the Sleep timer and Home Screen pages that cover it.
         val radius = resources.getDimension(R.dimen.panel_corner_radius)
-        val glass = listOf(panel, sleepPage).map { view -> PanelGlassDrawable(view, radius).also { view.background = it } }
+        val glass = listOf(panel, sleepPage, homePage).map { view -> PanelGlassDrawable(view, radius).also { view.background = it } }
+        glasses = glass
         panel.clipToOutline = true
         panel.elevation = resources.getDimension(R.dimen.panel_elevation)
         header()
@@ -107,6 +123,7 @@ class SettingsMenuActivity : Activity() {
         findViewById<View>(R.id.panel_all_settings).requestFocus()
         // Its glass first (a moment at most) and the ink for it, then it slides in.
         val frosted = { frost: Bitmap? ->
+            frostNow = frost
             glass.forEach { it.frost = frost }
             write(inkOver(frost))
         }
@@ -120,6 +137,8 @@ class SettingsMenuActivity : Activity() {
 
     /** The ink for the glass over the panel's place on screen. */
     private fun inkOver(frost: Bitmap?): GlassInk {
+        // Dark glass is a smoked veil over the frost: white words on it, whatever's behind.
+        if (GlassTheme.dark(this)) return GlassInk.WHITE
         val screen = resources.displayMetrics
         val right = screen.widthPixels - resources.getDimension(R.dimen.panel_margin_end)
         val left = right - resources.getDimension(R.dimen.panel_width)
@@ -158,7 +177,11 @@ class SettingsMenuActivity : Activity() {
 
     @Deprecated("Back leaves the Sleep timer page, or closes the panel, as the gear does")
     override fun onBackPressed() {
-        if (sleepPage.visibility == View.VISIBLE) leaveSleepPage() else close()
+        when {
+            homePage.visibility == View.VISIBLE -> if (removing) showHomePage() else leaveHomePage()
+            sleepPage.visibility == View.VISIBLE -> leaveSleepPage()
+            else -> close()
+        }
     }
 
     /** How far the panel starts beyond its place: its width and its margin, off the right edge. */
@@ -186,6 +209,7 @@ class SettingsMenuActivity : Activity() {
     private fun moved() {
         panel.invalidate()
         if (sleepPage.visibility == View.VISIBLE) sleepPage.invalidate()
+        if (homePage.visibility == View.VISIBLE) homePage.invalidate()
     }
 
     private fun close() {
@@ -255,13 +279,14 @@ class SettingsMenuActivity : Activity() {
         val date = findViewById<TextView>(R.id.panel_date)
         val time = findViewById<TextView>(R.id.panel_time)
         val sleepTitle = findViewById<TextView>(R.id.panel_sleep_title)
+        val homeTitle = findViewById<TextView>(R.id.panel_home_title)
         val paint = {
             allSettings.background = roundButton()
             tintButton(icon, allSettings.isFocused)
             date.setTextColor(ink.secondary)
             label.setTextColor(ink.secondary)
-            for (text in listOf(time, sleepTitle)) text.setTextColor(ink.content)
-            for (text in listOf(date, time, label, sleepTitle)) ink.shade(text)
+            for (text in listOf(time, sleepTitle, homeTitle)) text.setTextColor(ink.content)
+            for (text in listOf(date, time, label, sleepTitle, homeTitle)) ink.shade(text)
         }
         paint()
         dress += paint
@@ -389,7 +414,14 @@ class SettingsMenuActivity : Activity() {
         view.isFocusable = true
         view.contentDescription = name
         val open = tile.open
-        view.setOnClickListener { if (open != null) launch(open(), name) else showSleepPage() }
+        if (tile === PanelTiles.HOME_SCREEN) homeTile = view
+        view.setOnClickListener {
+            when {
+                open != null -> launch(open(), name)
+                tile === PanelTiles.HOME_SCREEN -> showHomePage()
+                else -> showSleepPage()
+            }
+        }
         return view
     }
 
@@ -553,6 +585,218 @@ class SettingsMenuActivity : Activity() {
             background.color = evaluator.evaluate(f, ink.platter, GlassInk.FOCUSED) as Int
             text.setTextColor(evaluator.evaluate(f, ink.content, GlassInk.ON_FOCUSED) as Int)
             ink.shade(text, f)
+        }
+        return view
+    }
+
+    // ---- The Home Screen page ----
+
+    /** The Home Screen page: the widgets (each On or Off), Light or Dark, and Remove Apps. */
+    private fun showHomePage() {
+        removing = false
+        picked.clear()
+        val settings = HomeScreenSettings(this)
+        val rows = homeRows()
+        findViewById<TextView>(R.id.panel_home_title).setText(R.string.panel_home_screen)
+        heading(rows, R.string.panel_home_widgets)
+        switchRow(rows, R.string.panel_home_weather, settings.weather) { settings.weather = !settings.weather }
+        switchRow(rows, R.string.panel_home_spurs, settings.spurs) { settings.spurs = !settings.spurs }
+        heading(rows, R.string.panel_home_theme)
+        themeRow(rows, R.string.panel_home_light, dark = false)
+        themeRow(rows, R.string.panel_home_dark, dark = true)
+        heading(rows, R.string.panel_home_apps)
+        rows.addView(pageRow(getString(R.string.panel_home_remove_apps), end = R.drawable.ic_lucide_arrow_up_right) { showRemoveApps() }, rowParams())
+        enterHomePage(rows)
+    }
+
+    /** Remove Apps: every tile on Home in Home's order, each picked or not, and Remove for the picked. */
+    private fun showRemoveApps() {
+        removing = true
+        val rows = homeRows()
+        findViewById<TextView>(R.id.panel_home_title).setText(R.string.panel_home_remove_apps)
+        val keys = com.mangoscreencast.tv.Settings(this).homeOrder
+        val remove = pageRow("", destructive = true) { confirmRemove() }
+        fun showRemove() {
+            remove.visibility = if (picked.isEmpty()) View.GONE else View.VISIBLE
+            val words = resources.getQuantityString(R.plurals.panel_home_remove, picked.size, picked.size)
+            (remove.getTag(R.id.panel_home_rows) as TextView).text = words
+            remove.contentDescription = words
+        }
+        for (key in keys) {
+            val name = HomeTiles.name(this, key) ?: continue
+            lateinit var row: View
+            row = pageRow(name, lead = if (key in picked) R.drawable.ic_lucide_circle_check else R.drawable.ic_lucide_circle) {
+                if (!picked.add(key)) picked.remove(key)
+                val on = key in picked
+                (row.getTag(R.id.panel_home_page) as ImageView).setImageResource(
+                    if (on) R.drawable.ic_lucide_circle_check else R.drawable.ic_lucide_circle,
+                )
+                row.contentDescription = if (on) "$name, ${getString(R.string.panel_home_picked)}" else name
+                showRemove()
+            }
+            if (key in picked) row.contentDescription = "$name, ${getString(R.string.panel_home_picked)}"
+            rows.addView(row, rowParams())
+        }
+        rows.addView(remove, rowParams())
+        showRemove()
+        enterHomePage(rows)
+    }
+
+    /** tvOS's question, once for all the picked: Cancel with the focus, Delete in red; then each is deleted. */
+    private fun confirmRemove() {
+        val keys = com.mangoscreencast.tv.Settings(this).homeOrder.filter { it in picked }
+        if (keys.isEmpty()) return
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle(resources.getQuantityString(R.plurals.panel_home_delete_title, keys.size, keys.size))
+            .setMessage(R.string.panel_home_delete_message)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.options_delete_confirm) { _, _ ->
+                HomeDeletion.run(this, HomeDeletion.steps(this, keys))
+                showHomePage()
+            }
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(getColor(R.color.options_destructive))
+            dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)?.requestFocus()
+        }
+        dialog.show()
+    }
+
+    private fun homeRows(): LinearLayout = findViewById<LinearLayout>(R.id.panel_home_rows).apply { removeAllViews() }
+
+    private fun enterHomePage(rows: LinearLayout) {
+        findViewById<View>(R.id.panel_scroll).visibility = View.INVISIBLE
+        findViewById<View>(R.id.panel_footer).visibility = View.INVISIBLE
+        homePage.visibility = View.VISIBLE
+        findViewById<android.widget.ScrollView>(R.id.panel_home_scroll).scrollTo(0, 0)
+        (0 until rows.childCount).map(rows::getChildAt).firstOrNull { it.isFocusable && it.visibility == View.VISIBLE }?.requestFocus()
+    }
+
+    private fun leaveHomePage() {
+        removing = false
+        picked.clear()
+        homePage.visibility = View.GONE
+        findViewById<View>(R.id.panel_scroll).visibility = View.VISIBLE
+        findViewById<View>(R.id.panel_footer).visibility = View.VISIBLE
+        homeTile?.requestFocus()
+    }
+
+    private fun rowParams() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (SLEEP_ROW_DP * dp).roundToInt()).apply {
+        bottomMargin = (8 * dp).roundToInt()
+    }
+
+    /** A section's name over its rows, small and in the ink's secondary. */
+    private fun heading(rows: LinearLayout, name: Int) {
+        val text = label(getString(name), size = 12f).apply {
+            setTextColor(ink.secondary)
+            ink.shade(this)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        rows.addView(text, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = (if (rows.childCount == 0) 2 * dp else 10 * dp).roundToInt()
+            bottomMargin = (8 * dp).roundToInt()
+            marginStart = (12 * dp).roundToInt()
+        })
+    }
+
+    /** A widget's row: its name, On or Off at its end; OK turns it the other way. */
+    private fun switchRow(rows: LinearLayout, name: Int, on: Boolean, flip: () -> Unit) {
+        val title = getString(name)
+        var now = on
+        lateinit var row: View
+        fun say() {
+            val state = getString(if (now) R.string.panel_home_on else R.string.panel_home_off)
+            (row.getTag(R.id.panel_home_title) as TextView).text = state
+            row.contentDescription = "$title, $state"
+        }
+        row = pageRow(title, value = "") {
+            flip()
+            now = !now
+            say()
+        }
+        say()
+        rows.addView(row, rowParams())
+    }
+
+    /** Light or Dark: a check at the end of the one in use; OK picks it, and the glass turns at once. */
+    private fun themeRow(rows: LinearLayout, name: Int, dark: Boolean) {
+        val title = getString(name)
+        val chosen = HomeScreenSettings(this).dark == dark
+        val row = pageRow(title, end = if (chosen) R.drawable.ic_lucide_check else null) {
+            val settings = HomeScreenSettings(this)
+            if (settings.dark != dark) {
+                settings.dark = dark
+                glasses.forEach { it.invalidateSelf() }
+                write(inkOver(frostNow))
+                showHomePage()
+                homeRowNamed(title)?.requestFocus()
+            }
+        }
+        if (chosen) row.contentDescription = "$title, ${getString(R.string.panel_home_chosen)}"
+        rows.addView(row, rowParams())
+    }
+
+    private fun homeRowNamed(title: String): View? {
+        val rows = findViewById<LinearLayout>(R.id.panel_home_rows)
+        return (0 until rows.childCount).map(rows::getChildAt).firstOrNull { it.contentDescription?.startsWith(title) == true }
+    }
+
+    /**
+     * A row of the Home Screen page, as the Sleep timer's are: a capsule in the panel's ink, white with the focus.
+     * It may lead with an icon (`lead`), end with words (`value`) or an icon (`end`), or be red (`destructive`).
+     * Its label is its tag under R.id.panel_home_rows, its value under R.id.panel_home_title, its lead icon under
+     * R.id.panel_home_page.
+     */
+    private fun pageRow(
+        name: String,
+        lead: Int? = null,
+        value: String? = null,
+        end: Int? = null,
+        destructive: Boolean = false,
+        choose: () -> Unit,
+    ): View {
+        val background = ContinuousRectDrawable(ink.platter, SLEEP_ROW_DP * dp / 2f)
+        val text = label(name, size = 14f)
+        val valueText = value?.let { label(it, size = 14f) }
+        val icons = listOfNotNull(
+            lead?.let { res -> ImageView(this).apply { setImageResource(res) } },
+            end?.let { res -> ImageView(this).apply { setImageResource(res) } },
+        )
+        val leadIcon = if (lead != null) icons.first() else null
+        val endIcon = if (end != null) icons.last() else null
+        val iconSize = (18 * dp).roundToInt()
+        val view = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            this.background = background
+            isFocusable = true
+            contentDescription = name
+            setPadding((14 * dp).roundToInt(), 0, (14 * dp).roundToInt(), 0)
+            leadIcon?.let {
+                addView(it, LinearLayout.LayoutParams(iconSize, iconSize).apply { marginEnd = (10 * dp).roundToInt() })
+            }
+            addView(text, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (destructive) text.gravity = Gravity.CENTER
+            valueText?.let { addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
+            endIcon?.let {
+                addView(it, LinearLayout.LayoutParams(iconSize, iconSize).apply { marginStart = (8 * dp).roundToInt() })
+            }
+            setOnClickListener { choose() }
+            setTag(R.id.panel_home_rows, text)
+            valueText?.let { setTag(R.id.panel_home_title, it) }
+            leadIcon?.let { setTag(R.id.panel_home_page, it) }
+        }
+        val evaluator = ArgbEvaluator()
+        val rest = { if (destructive) ink.destructive else ink.content }
+        val lit = if (destructive) getColor(R.color.options_destructive_focused) else GlassInk.ON_FOCUSED
+        focusMotion(view) { f ->
+            background.color = evaluator.evaluate(f, ink.platter, GlassInk.FOCUSED) as Int
+            val c = evaluator.evaluate(f, rest(), lit) as Int
+            text.setTextColor(c)
+            valueText?.setTextColor(evaluator.evaluate(f, ink.secondary, GlassInk.ON_FOCUSED_SECONDARY) as Int)
+            for (icon in icons) icon.imageTintList = ColorStateList.valueOf(c)
+            ink.shade(text, f)
+            valueText?.let { ink.shade(it, f) }
         }
         return view
     }

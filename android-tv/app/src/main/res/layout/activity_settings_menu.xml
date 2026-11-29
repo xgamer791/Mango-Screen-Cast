@@ -246,5 +246,54 @@
                 android:clipChildren="false"
                 android:orientation="vertical" />
         </LinearLayout>
+
+        <!-- The Home Screen page (HomeScreenPage), in place of the rest while it's open: its title, then its rows
+             (the widgets, the theme, Remove Apps; or Remove Apps' list), scrolling when they're more than fit. -->
+        <LinearLayout
+            android:id="@+id/panel_home_page"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/panel_page_background"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:orientation="vertical"
+            android:paddingStart="@dimen/panel_inset"
+            android:paddingEnd="@dimen/panel_inset"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/panel_home_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:fontFamily="@font/inter_display_medium"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:text="@string/panel_home_screen"
+                android:textColor="@color/panel_title"
+                android:textSize="16sp" />
+
+            <ScrollView
+                android:id="@+id/panel_home_scroll"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="14dp"
+                android:layout_weight="1"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:fadingEdgeLength="@dimen/panel_fade"
+                android:requiresFadingEdge="vertical"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/panel_home_rows"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clipChildren="false"
+                    android:orientation="vertical"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="16dp" />
+            </ScrollView>
+        </LinearLayout>
     </FrameLayout>
 </FrameLayout>

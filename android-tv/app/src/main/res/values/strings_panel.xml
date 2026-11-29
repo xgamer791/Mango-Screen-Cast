@@ -11,6 +11,27 @@
     <string name="panel_wifi">Wi-Fi</string>
     <string name="panel_google_home">Google Home</string>
     <string name="panel_home_screen">Home Screen</string>
+    <string name="panel_home_widgets">Widgets</string>
+    <string name="panel_home_weather">Weather</string>
+    <string name="panel_home_spurs">Spurs</string>
+    <string name="panel_home_theme">Theme</string>
+    <string name="panel_home_light">Light</string>
+    <string name="panel_home_dark">Dark</string>
+    <string name="panel_home_apps">Apps</string>
+    <string name="panel_home_remove_apps">Remove Apps</string>
+    <string name="panel_home_on">On</string>
+    <string name="panel_home_off">Off</string>
+    <string name="panel_home_chosen">chosen</string>
+    <string name="panel_home_picked">picked</string>
+    <plurals name="panel_home_remove">
+        <item quantity="one">Remove %d App</item>
+        <item quantity="other">Remove %d Apps</item>
+    </plurals>
+    <plurals name="panel_home_delete_title">
+        <item quantity="one">Delete %d app?</item>
+        <item quantity="other">Delete %d apps?</item>
+    </plurals>
+    <string name="panel_home_delete_message">Apps the TV can uninstall go through its uninstaller, which asks about each one. The rest come off Home.</string>
     <string name="panel_bluetooth">Bluetooth</string>
     <string name="panel_sleep_timer">Sleep timer</string>
     <string name="panel_accessibility">Accessibility</string>
