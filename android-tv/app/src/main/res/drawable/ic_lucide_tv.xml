@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lucide "tv" (ISC licence, third_party/lucide): the Spurs widget's where to watch. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="m17 2-5 5-5-5"
+        android:strokeWidth="2"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M4.0,7.0 H20.0 A2.0,2.0 0 0 1 22.0,9.0 V20.0 A2.0,2.0 0 0 1 20.0,22.0 H4.0 A2.0,2.0 0 0 1 2.0,20.0 V9.0 A2.0,2.0 0 0 1 4.0,7.0 Z"
+        android:strokeWidth="2"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>
