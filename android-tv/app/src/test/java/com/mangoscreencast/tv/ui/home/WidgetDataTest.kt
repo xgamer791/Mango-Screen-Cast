@@ -34,6 +34,7 @@ class WidgetDataTest {
     private val tipOff = twoThirty + 30 * 60_000L
     private val asked = mutableListOf<String>()
     private var online = true
+    private var weatherAnswer = "openmeteo_sa_full.json"
     private val app get() = RuntimeEnvironment.getApplication()
 
     private fun fixture(name: String) = javaClass.classLoader!!.getResource("home/$name")!!.readBytes()
@@ -47,7 +48,7 @@ class WidgetDataTest {
             asked += url
             if (!online) throw java.io.IOException("offline")
             when {
-                url.startsWith("https://api.open-meteo.com/") -> fixture("openmeteo_sa_full.json")
+                url.startsWith("https://api.open-meteo.com/") -> fixture(weatherAnswer)
                 url.endsWith("/teams/sa") -> fixture(if (clock >= tipOff) "espn_sa_after_tipoff.json" else "espn_sa_pregame.json")
                 url.endsWith("/teams/sa/schedule") -> fixture("espn_sa_schedule.json")
                 url.endsWith("/standings") -> fixture("espn_standings_west.json")
@@ -109,6 +110,22 @@ class WidgetDataTest {
         clock = twoThirty + 4 * 60 * 60_000L
         assertNull(again.forecast)
         assertNull(again.spurs)
+    }
+
+    @Test
+    fun aSmallAnswerKeptByAnEarlierMangoIsAskedForAgainAtOnce() {
+        // Mango before the widgets' sizes asked for no hours; its answer, kept, would leave the hours row empty.
+        weatherAnswer = "openmeteo_sa.json"
+        data().apply { start(this@WidgetDataTest); stop(this@WidgetDataTest) }
+        WidgetData.forget()
+        weatherAnswer = "openmeteo_sa_full.json"
+        clock += 60_000L
+        val first = asked.size
+        val again = data()
+        again.start(this)
+        assertTrue(asked.drop(first).any { it.startsWith("https://api.open-meteo.com/") })
+        assertEquals(12, again.forecast!!.nextHours(12).size)
+        again.stop(this)
     }
 
     @Test

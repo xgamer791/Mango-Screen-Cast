@@ -276,9 +276,15 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         if (row <= 0) return 0
         val page = (if (height > 0) height else resources.displayMetrics.heightPixels) / dp
         val bottom = AppleTv.DOCK_ROW_TOP + row * AppleTv.ROW_PITCH + below + BOTTOM_SAFE
-        val rows = max(0f, ceil((bottom - GRID_SCROLL - page) / AppleTv.ROW_PITCH))
-        return ((GRID_SCROLL + rows * AppleTv.ROW_PITCH) * dp).roundToInt()
+        val rows = max(0f, ceil((bottom - gridScroll() - page) / AppleTv.ROW_PITCH))
+        return ((gridScroll() + rows * AppleTv.ROW_PITCH) * dp).roundToInt()
     }
+
+    /**
+     * How far down the grid goes to put the dock at the top of the screen, in dp: a dock grown for a widget less
+     * by as much as it grew, so its top is where an icons-only dock's is and none of it runs off the screen.
+     */
+    private fun gridScroll() = GRID_SCROLL - (dockTallest() - AppleTv.ICON_H)
 
     /** The name of app tile `item`, faded in under it at its focused size; a widget shows none. */
     private fun name(item: AppleTvCard) {
@@ -517,7 +523,7 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
 
     override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
         super.onScrollChanged(l, t, oldl, oldt)
-        onScrolled?.invoke((t / (GRID_SCROLL * dp)).coerceIn(0f, 1f))
+        onScrolled?.invoke((t / (gridScroll() * dp)).coerceIn(0f, 1f))
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
