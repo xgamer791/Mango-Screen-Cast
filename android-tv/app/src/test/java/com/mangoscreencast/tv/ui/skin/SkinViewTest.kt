@@ -431,8 +431,9 @@ class SkinViewTest {
         view.behind = light
         show(read(HisensePanel.picture()))
         assertSame(GlassInk.BLACK, scene.ink)
+        // The ink is taken again as the glass's frost comes: over the same light screen, Dark glass is written on in white.
         HomeScreenSettings(context).dark = true
-        show(read(HisensePanel.picture()))
+        view.behind = Bitmap.createBitmap(32, 18, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
         assertSame(GlassInk.WHITE, scene.ink)
     }
 
