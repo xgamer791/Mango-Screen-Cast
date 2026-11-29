@@ -7,6 +7,10 @@ def shapes(svg):
         f = lambda k, d=0: float(a.get(k, d))
         if tag == 'path': out.append(a['d'])
         elif tag == 'line': out.append(f"M{f('x1')},{f('y1')} L{f('x2')},{f('y2')}")
+        elif tag in ('polyline', 'polygon'):
+            n = [float(v) for v in re.split(r'[\s,]+', a['points'].strip())]
+            points = ' L'.join(f"{n[i]},{n[i + 1]}" for i in range(0, len(n) - 1, 2))
+            out.append(f"M{points}" + (' Z' if tag == 'polygon' else ''))
         elif tag == 'circle':
             cx, cy, r = f('cx'), f('cy'), f('r')
             out.append(f"M{cx - r},{cy} A{r},{r} 0 1 0 {cx + r},{cy} A{r},{r} 0 1 0 {cx - r},{cy}")
