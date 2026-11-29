@@ -94,7 +94,7 @@ class HomeWidgets @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
         val face = store.spurs?.takeIf { settings.spurs && t - store.spursAt < STALE_MS }?.let { json ->
             runCatching {
-                val last = store.lastPlayed?.let { Spurs.parseTeam(it).game }
+                val last = store.lastPlayed?.let { Spurs.parseEvent(it) ?: Spurs.parseTeam(it).game }
                 SpursFace.of(Spurs.parseTeam(json), null, last, t, ZONE)
                     ?.let { it.copy(opponentRecord = store.record(it.opponent.abbreviation).orEmpty()) }
             }.getOrNull()
@@ -105,6 +105,9 @@ class HomeWidgets @JvmOverloads constructor(context: Context, attrs: AttributeSe
         visibility = if (forecast == null && face == null) GONE else VISIBLE
         requestLayout()
     }
+
+    /** Asks whatever's due now (tests). */
+    internal fun tickNow() = askIfDue()
 
     private fun askIfDue() {
         if (asking) return
@@ -131,17 +134,50 @@ class HomeWidgets @JvmOverloads constructor(context: Context, attrs: AttributeSe
         store.weatherAt = now()
     }
 
+    /**
+     * The Spurs: their team feed (the next game, their record), except while today's game is in play, when only
+     * that game's own feed is asked. ESPN's team feed moves on to the next game at tip-off, so Mango keeps
+     * today's game (from the team feed while it was still to come, or once a day from today's scoreboard if
+     * Mango wasn't on before it began) and follows it in its own feed to the end.
+     */
     private fun askSpurs() {
+        val t = now()
+        val today = day(t)
+        val watching = store.watchId?.takeIf { store.watchDay == today }
+        if (store.spursLive && watching != null) {
+            askGame(watching, t)
+            return
+        }
         val json = get(Spurs.teamUrl(Spurs.ABBREVIATION)).decodeToString()
-        val game = Spurs.parseTeam(json).game
+        val next = Spurs.parseTeam(json).game
         store.spurs = json
-        store.spursAt = now()
-        store.spursLive = game?.state == Spurs.State.LIVE
-        if (game != null && game.state != Spurs.State.PRE) store.lastPlayed = json
-        if (game == null) return
-        val today = day(now())
+        store.spursAt = t
+        store.spursLive = false
+        if (next != null && day(next.start) == today) store.watch(next.id, today)
+        var id = store.watchId?.takeIf { store.watchDay == today }
+        if (id == null && store.scoreboardDay != today) {
+            store.scoreboardDay = today
+            id = runCatching { Spurs.findInScoreboard(get(Spurs.scoreboardUrl(compact(t))).decodeToString()) }.getOrNull()
+            if (id != null) store.watch(id, today)
+        }
+        if (id != null && id != next?.id) askGame(id, t)
+        next?.let { extras(it, today) }
+    }
+
+    /** Today's game from its own feed: in play, or over. */
+    private fun askGame(id: String, t: Long) {
+        val json = get(Spurs.eventUrl(id)).decodeToString()
+        val game = Spurs.parseEvent(json) ?: return
+        store.spursAt = t
+        store.spursLive = game.state == Spurs.State.LIVE
+        if (game.state != Spurs.State.PRE) store.lastPlayed = json
+        extras(game, day(t))
+    }
+
+    /** The opponent's record (once a day, unless the game has it) and both teams' logos (once). */
+    private fun extras(game: Spurs.Game, today: String) {
         val opponent = game.opponent.abbreviation
-        if (store.recordDay(opponent) != today) {
+        if (game.opponentRecord == null && store.recordDay(opponent) != today) {
             runCatching { Spurs.parseRecord(get(Spurs.teamUrl(opponent)).decodeToString()) }.getOrNull()
                 ?.let { store.saveRecord(opponent, it, today) }
         }
@@ -150,6 +186,8 @@ class HomeWidgets @JvmOverloads constructor(context: Context, attrs: AttributeSe
             if (!store.hasLogo(side.abbreviation)) runCatching { store.saveLogo(side.abbreviation, get(url)) }
         }
     }
+
+    private fun compact(time: Long) = SimpleDateFormat("yyyyMMdd", Locale.US).apply { timeZone = ZONE }.format(time)
 
     private fun day(time: Long) = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = ZONE }.format(time)
 
@@ -218,7 +256,15 @@ internal class WidgetStore(context: Context) {
         get() = prefs.getBoolean("spurs_live", false)
         set(value) = prefs.edit().putBoolean("spurs_live", value).apply()
 
-    /** ESPN's answer from the last time it had a game in play or over. */
+    /** Today's game, to follow in its own feed once it begins; and the day today's scoreboard was looked at. */
+    val watchId: String? get() = prefs.getString("watch_id", null)
+    val watchDay: String? get() = prefs.getString("watch_day", null)
+    fun watch(id: String, day: String) = prefs.edit().putString("watch_id", id).putString("watch_day", day).apply()
+    var scoreboardDay: String?
+        get() = prefs.getString("scoreboard_day", null)
+        set(value) = prefs.edit().putString("scoreboard_day", value).apply()
+
+    /** ESPN's answer from the last time it had a game in play or over (the game's own feed). */
     var lastPlayed: String?
         get() = prefs.getString("last_played", null)
         set(value) = prefs.edit().putString("last_played", value).apply()

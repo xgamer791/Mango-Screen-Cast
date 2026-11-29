@@ -27,6 +27,7 @@ class HomeWidgetsTest {
     private val chicago = TimeZone.getTimeZone("America/Chicago")
     private val twoThirty = Calendar.getInstance(chicago).apply { clear(); set(2026, Calendar.NOVEMBER, 29, 14, 30) }.timeInMillis
     private var clock = twoThirty
+    private val tipOff = twoThirty + 30 * 60_000L
     private val asked = mutableListOf<String>()
     private var online = true
 
@@ -42,7 +43,10 @@ class HomeWidgetsTest {
             if (!online) throw java.io.IOException("offline")
             when {
                 url.startsWith("https://api.open-meteo.com/") -> fixture("openmeteo_sa.json")
-                url.endsWith("/teams/sa") -> fixture("espn_sa_pregame.json")
+                url.endsWith("/teams/sa") -> fixture(if (clock >= tipOff) "espn_sa_after_tipoff.json" else "espn_sa_pregame.json")
+                url.endsWith("/scoreboard/401910052") -> fixture("espn_event_live.json")
+                url.contains("/scoreboard?dates=20261129") -> fixture("espn_scoreboard_live_sa_only.json")
+                url.endsWith("/teams/mil") -> fixture("espn_bos.json")
                 url.endsWith("/teams/bos") -> fixture("espn_bos.json")
                 url.endsWith(".png") -> png
                 else -> throw java.io.IOException("no answer for $url")
@@ -103,6 +107,28 @@ class HomeWidgetsTest {
         w.start()
         assertFalse(w.isFocusable)
         assertEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS, w.descendantFocusability)
+        w.stop()
+    }
+
+    @Test
+    fun afterTipOffItFollowsTodaysGame() {
+        val w = widgets()
+        w.start()
+        assertEquals("3:00", w.spurs.bigText)
+        clock = tipOff + 15 * 60_000L
+        w.tickNow()
+        assertEquals("Q1 8:25", w.spurs.topText)
+        assertEquals("7–10", w.spurs.bigText)
+        w.stop()
+    }
+
+    @Test
+    fun turnedOnMidGameItFindsTodaysGameOnTheScoreboard() {
+        clock = tipOff + 15 * 60_000L
+        val w = widgets()
+        w.start()
+        assertTrue(asked.any { it.contains("/scoreboard?dates=20261129") })
+        assertEquals("7–10", w.spurs.bigText)
         w.stop()
     }
 }
