@@ -42,6 +42,10 @@ import java.util.concurrent.Executor
  * computers behind them, so Back would land there. Back on Moonlight's games goes home instead;
  * the service hears which window is in front to know (only its name, never what's in it).
  *
+ * And it shows GOAT's power plan as Moonlight opens and closes (GoatPower): a moment after a window comes to the
+ * front, it looks which app is the active one (only its name), and Moonlight's arriving or going puts GOAT's
+ * Performance or Silent badge top-right once GOAT says it has switched.
+ *
  * And it gives the gear's panel its Liquid Glass over another app: a picture of the screen as the
  * panel opens ([screenshot]), frosted at once for the panel to be glass over, and nothing else.
  *
@@ -91,6 +95,44 @@ class GearKeyService : AccessibilityService() {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         front = "${event.packageName}/${event.className}"
         FrontWindow.seen(event.packageName?.toString().orEmpty(), event.className?.toString().orEmpty())
+        main.removeCallbacks(moonlightCheck)
+        main.postDelayed(moonlightCheck, SETTLE_MS)
+    }
+
+    // ---- GOAT's power plan, following Moonlight (GoatPower) ----
+
+    private val powerMade = lazy { GoatPowerWatch(this) }
+
+    /** Whether Moonlight was the active app at the last look; null before the first, which only sets it. */
+    private var moonlightActive: Boolean? = null
+
+    /**
+     * Which app is the active one now, once the windows have settled: Moonlight arriving or going starts GOAT's badge.
+     * The active window, not the last one to say it came to the front: a volume bar or Mango's own badge over
+     * Moonlight comes and goes without Moonlight going.
+     */
+    private val moonlightCheck = Runnable {
+        if (!connected) return@Runnable
+        val pkg = try {
+            rootInActiveWindow?.packageName?.toString()
+        } catch (_: RuntimeException) {
+            null
+        } ?: return@Runnable
+        val active = pkg == MOONLIGHT
+        val was = moonlightActive
+        moonlightActive = active
+        if (was == null || was == active) return@Runnable
+        try {
+            powerMade.value.moonlight(active)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "couldn't follow GOAT's power plan", e)
+        }
+    }
+
+    private fun stopPower() {
+        main.removeCallbacks(moonlightCheck)
+        moonlightActive = null
+        if (powerMade.isInitialized()) powerMade.value.stop()
     }
 
     /** Whether it's reading the TV's settings for a pairing (Pairing). */
@@ -294,6 +336,8 @@ class GearKeyService : AccessibilityService() {
                 }
             }
         }
+        // Whether Moonlight is in front already, so the first change after this one shows the badge.
+        main.post(moonlightCheck)
         sleepTimer()
         Pairing.started = { main.post { watchSettings(true) } }
         if (Pairing.underWay) watchSettings(true)
@@ -302,12 +346,14 @@ class GearKeyService : AccessibilityService() {
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         connected = false
         stopSkin()
+        stopPower()
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
         connected = false
         stopSkin()
+        stopPower()
         main.removeCallbacks(sleep)
         main.removeCallbacks(pairingStep)
         Pairing.started = null
@@ -344,6 +390,10 @@ class GearKeyService : AccessibilityService() {
 
         /** Moonlight's games for one computer (its AppView), with its list of computers behind. */
         private const val MOONLIGHT_GAMES = "com.limelight/com.limelight.AppView"
+        private const val MOONLIGHT = "com.limelight"
+
+        /** How long after a window comes to the front the active app is looked at, for the windows to settle. */
+        private const val SETTLE_MS = 700L
 
         /** The panel set or turned off the sleep timer. */
         fun sleepTimerChanged() {

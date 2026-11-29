@@ -85,7 +85,8 @@ internal object SkinPlace {
  * in a box of glass where theirs has one. A bar with one slider is a bar of glass where theirs is. A
  * panel's and a bar's glass are Light or Dark as the gear panel's is (GlassTheme).
  *
- * Between two readings of one menu the rows move and the focus passes on tvOS's timing (SkinList); a new
+ * A reading that's the same as the last changes nothing at all. Between two readings of one menu that
+ * differ, only what differs is drawn again: the focus passes on tvOS's timing (SkinList). A new
  * menu comes in over the one before it, which stays whole underneath until the new one is, so the TV's
  * own never shows through.
  */
@@ -138,6 +139,8 @@ class SkinView(context: Context) : FrameLayout(context) {
     /** Shows `menu`: in place if it's the menu that's up, changed; else as a new one, which comes in over it. */
     fun show(menu: SkinMenu) {
         val current = scene
+        // The menu is read again whenever anything of theirs stirs, and twice a second besides: the same menu is nothing to do.
+        if (current != null && current.menu == menu) return
         if (current != null && current.takes(menu)) {
             current.bind(menu, glide = true)
             return

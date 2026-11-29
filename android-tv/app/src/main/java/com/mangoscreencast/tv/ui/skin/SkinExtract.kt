@@ -8,7 +8,8 @@ package com.mangoscreencast.tv.ui.skin
  *
  * - A **row** is the innermost thing that can take the focus and says something (a name, or a described
  *   glyph), and isn't half the screen tall. What it says on its name's line is its value, what it says
- *   under that its second line; a switch, radio button, check box or slider in it makes it one.
+ *   under that its second line; a switch, radio button, check box or slider in it makes it one. A row
+ *   cut off at the edge of their list as it scrolls is marked so (SkinMemory keeps what it said whole).
  * - The **list** is the column of rows that holds the focus: from the focused row upwards, as far as every
  *   row underneath is still in line with it, and everything else said there in line with those rows (a
  *   strip of rows side by side counts the same way). Words in the list that aren't a row's are headers,
@@ -177,7 +178,11 @@ object SkinExtract {
 
         // ---- A row ----
 
-        private fun row(at: At, focused: Boolean): SkinItem.Row? {
+        /**
+         * The row at `at`. `under` says where what it's set to goes when the row's own words can't say (it's cut
+         * off, so they're squeezed together): under its name, or beside it; null goes by where they are.
+         */
+        private fun row(at: At, focused: Boolean, under: Boolean? = null): SkinItem.Row? {
             val parts = under(at)
             val labels = parts.filter { label(it) != null }
             val nameAt = labels.firstOrNull { it.node.idName == "title" } ?: labels.firstOrNull()
@@ -200,7 +205,8 @@ object SkinExtract {
             for (other in labels) {
                 if (other === nameAt || other === amount) continue
                 val words = label(other) ?: continue
-                if (nameAt != null && inStrip(nameAt.node.bounds, other.node.bounds)) values += words else seconds += words
+                val beside = if (under != null) !under else nameAt != null && inStrip(nameAt.node.bounds, other.node.bounds)
+                if (beside) values += words else seconds += words
             }
             val range = slider?.node?.range
             val value = when {
@@ -249,10 +255,14 @@ object SkinExtract {
 
             // The list: the column the focused row is in, or the strip it's in when its rows run across.
             var column = lineOf(anchor, rows, all.filter(::loose), ::inColumn)
+            var across = false
             if (rows.count { column.holds(it) } < 2) {
                 val strip = lineOf(anchor, rows, emptyList(), ::inStrip)
                 val beside = anchor.parent?.let { parent -> rows.count { parent.holds(it) } } ?: 0
-                if (beside >= 2 && rows.count { strip.holds(it) } >= 2) column = strip
+                if (beside >= 2 && rows.count { strip.holds(it) } >= 2) {
+                    column = strip
+                    across = true
+                }
             }
             val rowSet = rows.toHashSet()
             val active = rows.filter { column.holds(it) }
@@ -270,6 +280,25 @@ object SkinExtract {
                 ?: over.maxByOrNull { it.node.bounds.height }?.takeIf { it.node.bounds.height * 5 >= nameHeight * 6 && nameHeight > 0 }
                 ?: all.firstOrNull { !column.holds(it) && loose(it) && titled(it) }
             val title = titleAt?.let(::label).orEmpty()
+
+            // A row cut off at the top or foot of their list, as the list scrolls: less tall than their rows are, at
+            // its edge. Its words are cut off with it, and squeezed onto one line, so where the list's whole rows
+            // have what they're set to (under the name in most, or beside it) is where its own goes.
+            val usual = active.map { it.node.bounds.height }.sorted().let { it[it.size / 2] }
+            val edges = list.node.bounds
+            fun cutOff(row: At): Boolean {
+                val place = row.node.bounds
+                if (across || place.height * 5 >= usual * 4) return false
+                return place.top <= edges.top + 1 || place.bottom >= edges.bottom - 1 || place.top <= 1 || place.bottom >= height - 1
+            }
+            val uncut = active.filter { !cutOff(it) }.mapNotNull { row(it, false) }
+            val linesUnder = uncut.count { it.second.isNotEmpty() }
+            val linesBeside = uncut.count { it.value.isNotEmpty() }
+            val usualPlace = if (linesUnder > linesBeside) true else if (linesBeside > linesUnder) false else null
+            // Where their rows' names are views called "title" (Android's lists are), a row cut off from the top down
+            // to the line under its name has no name to be read: what's left of it isn't one, and it's left out.
+            fun named(row: At) = under(row).any { label(it) != null && it.node.idName == "title" }
+            val titled = active.count { !cutOff(it) && named(it) } * 2 > active.count { !cutOff(it) }
 
             // The list's items, in its order: its rows, and between them its headers and notes.
             val items = ArrayList<SkinItem>()
@@ -291,7 +320,12 @@ object SkinExtract {
                 val at = all[i]
                 if (at in activeSet) {
                     closeBlock()
-                    val read = row(at, at === anchor)
+                    val cut = cutOff(at)
+                    if (cut && titled && !named(at) && at !== anchor) {
+                        i = at.last + 1
+                        continue
+                    }
+                    val read = row(at, at === anchor, if (cut) usualPlace else null)?.copy(partial = cut)
                     if (read != null) {
                         items += read
                         if (at === anchor) focusedRow = read
