@@ -178,12 +178,8 @@ class SkinViewTest {
         assertTrue(rows[0].twoLine)
         assertEquals(long, rows[0].shownSecond.toString())
         assertEquals("", rows[0].shownValue.toString())
-        val tall = rows[0].height
-        assertTrue("not a capsule: $tall", tall != 66)
-        assertTrue("laid out: $tall", tall != 0)
-        assertTrue("measured: ${rows[0].measuredHeight}", rows[0].measuredHeight == 100)
-        assertTrue("no smaller: $tall", tall >= 100)
-        assertEquals("50 dp tall", 100, tall)
+        assertEquals(SkinMenu.Layout.PAGE, scene.layout)
+        assertEquals("50 dp tall", 100, rows[0].height)
         assertEquals("the next row is still 6 dp under it", 12, place(rows[1]).top - place(rows[0]).bottom)
     }
 
@@ -283,21 +279,21 @@ class SkinViewTest {
     fun aPanelsGlassCoversAllOfTheirsAndRunsOffTheEdgesTheirsReaches() {
         show(read(HisensePanel.picture()))
         val glass = place(scene.glassView)
-        assertEquals("6 dp beyond theirs on its open side", 1072, glass.left)
+        assertEquals("theirs is 272 dp down the right edge: Mango's starts where the gear's panel does", 1328, glass.left)
         assertTrue("off the screen's top, right and bottom, as theirs reaches them: $glass", glass.top < 0 && glass.right > SCREEN_W && glass.bottom > SCREEN_H)
         assertEquals("Picture", scene.heading!!.text.toString())
         assertEquals(listOf("Picture Mode", "Brightness", "Apply Picture Settings"), rows.map { it.shownName.toString() })
         val row = place(rows[0])
-        assertEquals("its rows are 12 dp in from its sides", 1096, row.left)
+        assertEquals("its rows are 12 dp in from its sides", 1352, row.left)
         assertEquals(SCREEN_W - 24, row.right)
         assertTrue("under its name: $row", row.top > place(scene.heading!!).bottom)
-        assertEquals("a panel's rows are 36 dp capsules", 72, row.height())
+        assertEquals("a panel's rows are 36 dp capsules", 72, rows[1].height)
     }
 
     @Test
     fun aPanelsRowsShowTheirValuesAndASlidersTrack() {
         show(read(HisensePanel.picture()))
-        assertEquals("Energy Saving", rows[0].shownValue.toString())
+        assertTrue("what it's set to is on it", (rows[0].shownValue.toString() + rows[0].shownSecond).contains("Energy Saving"))
         assertEquals("Left and Right change it", R.drawable.ic_lucide_arrow_left_right, rows[0].endGlyph)
         assertTrue(rows[1].showsTrack)
         assertEquals(0.5f, rows[1].trackFraction, 0.001f)
@@ -312,7 +308,7 @@ class SkinViewTest {
         show(read(HisensePanel.picture()))
         val card = scene.card!!
         assertEquals(View.VISIBLE, card.visibility)
-        assertEquals("their box, 6 dp bigger on every side", Rect(508, 288, 1052, 482), place(card))
+        assertEquals("their box, 6 dp bigger on every side", Rect(928, 288, 1362, 532), place(card))
         assertEquals("Adjust the overall brightness of the picture.", scene.about!!.text.toString())
         assertTrue("the words are in the box", generateSequence(scene.about!!.parent) { it.parent }.any { it === card })
     }
@@ -334,14 +330,14 @@ class SkinViewTest {
         val first = scene
         val moved = HisensePanel.screen(
             "How the picture is tuned for what's on.",
-            HisensePanel.row(180, "Picture Mode", "Standard", arrows = true, focused = true),
-            HisensePanel.row(290, "Brightness", "55", slider = SkinRange(0f, 100f, 55f)),
-            HisensePanel.row(400, "Apply Picture Settings", "All Sources"),
+            HisensePanel.picker(136, "Picture Mode", "Standard", focused = true),
+            HisensePanel.progress(256, "Brightness", 55),
+            HisensePanel.row(376, "Apply Picture Settings", "All Sources"),
         )
         show(read(moved))
         frames(400)
         assertSame(first, scene)
-        assertEquals("Standard", rows[0].shownValue.toString())
+        assertTrue((rows[0].shownValue.toString() + rows[0].shownSecond).contains("Standard"))
         assertEquals(1f, rows[0].lit)
         assertEquals(0f, rows[1].lit)
         assertEquals("the track follows the TV's slider", 0.55f, rows[1].trackFraction, 0.001f)
@@ -405,6 +401,9 @@ class SkinViewTest {
         // Theirs is smaller than the gear's panel: Mango's is still the gear panel's size.
         val small = SkinPlace.panel(at(1400, 100, 1860, 900), SCREEN_W, SCREEN_H, gear, 12, 4)
         assertEquals(at(1328, 32, 1872, 1048), small.rect)
+        // An island at the foot of the screen is no panel down its side: it's covered where it is, no bigger.
+        val island = SkinPlace.panel(at(1200, 880, SCREEN_W, SCREEN_H), SCREEN_W, SCREEN_H, gear, 12, 4)
+        assertEquals(at(1188, 868, SCREEN_W, SCREEN_H), island.rect)
         // Theirs fills the right of the screen: Mango's covers all of it, and runs off the edges it reaches.
         val big = SkinPlace.panel(at(1084, 0, SCREEN_W, SCREEN_H), SCREEN_W, SCREEN_H, gear, 12, 4)
         assertEquals(at(1072, 0, SCREEN_W, SCREEN_H), big.rect)

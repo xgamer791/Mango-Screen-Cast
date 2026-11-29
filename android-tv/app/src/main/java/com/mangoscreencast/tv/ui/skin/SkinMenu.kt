@@ -24,7 +24,7 @@ data class SkinMenu(
         /** It's a panel over what was on screen (Hisense's Picture and Sound, a dialog). */
         PANEL,
 
-        /** It's only a small bar with one slider in it, as Hisense's is while a value is being set. */
+        /** It's only a small bar with one row in it, a slider mostly, as Hisense's is while a value is being set. */
         BAR,
     }
 

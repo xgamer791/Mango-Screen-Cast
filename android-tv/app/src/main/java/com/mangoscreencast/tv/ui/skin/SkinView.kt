@@ -39,13 +39,15 @@ internal object SkinPlace {
 
     /**
      * A panel over theirs at `theirs`: the gear panel's place when theirs isn't known yet; theirs, `grow`
-     * bigger on every side (which covers its corners, however square, under Mango's rounder ones), and at
-     * the gear's side of the screen at least the gear panel's place too. A side within `snap` of the
-     * screen's edge runs off it.
+     * bigger on every side (which covers its corners, however square, under Mango's rounder ones), and,
+     * when theirs runs down the gear's side of the screen (Hisense's is the gear panel's own 272 dp, hard
+     * against the right edge), at least the gear panel's place too. A side within `snap` of the screen's
+     * edge runs off it.
      */
     fun panel(theirs: SkinBounds, width: Int, height: Int, gear: SkinBounds, grow: Int, snap: Int): Panel {
         var rect = if (theirs.empty) gear else theirs.grown(grow, width, height)
-        if (!theirs.empty && theirs.left >= width * 0.4f && theirs.sharedAcross(gear) > 0) rect = rect.union(gear)
+        val downTheSide = theirs.left >= width * 0.4f && theirs.sharedAcross(gear) > 0 && theirs.height >= height * 0.5f
+        if (!theirs.empty && downTheSide) rect = rect.union(gear)
         val left = rect.left <= snap
         val top = rect.top <= snap
         val right = rect.right >= width - snap
@@ -413,7 +415,7 @@ class SkinView(context: Context) : FrameLayout(context) {
         }
     }
 
-    /** A menu that's a bar with one slider in it: a bar of the gear panel's glass where theirs is. */
+    /** A menu that's a bar with one row in it, a slider mostly: a bar of the gear panel's glass where theirs is. */
     private inner class Bar : Scene(SkinMenu.Layout.BAR) {
         private val bar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -463,7 +465,11 @@ class SkinView(context: Context) : FrameLayout(context) {
             }
             val row = menu.rows.firstOrNull()
             heading.text = row?.name.orEmpty()
-            about.text = row?.value.orEmpty()
+            about.text = when {
+                row == null -> ""
+                row.kind == SkinItem.Kind.SWITCH -> context.getString(if (row.on) R.string.on else R.string.off)
+                else -> row.value.ifEmpty { row.second }
+            }
             val fraction = row?.fraction
             track.visibility = if (fraction == null) View.INVISIBLE else View.VISIBLE
             if (fraction != null) track.moveTo(fraction, glide && !moved)

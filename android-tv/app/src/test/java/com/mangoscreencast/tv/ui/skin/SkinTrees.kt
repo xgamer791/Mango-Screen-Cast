@@ -193,44 +193,156 @@ internal object TvSettingsViews {
 }
 
 /**
- * A panel as Hisense's Picture is described (com.vt.customsettings): at the right over the picture, its
- * name over capsule rows, a value with an arrow each side of it on some, and to its left a box that says
- * what the row with the focus is for. Its real tree isn't known yet; this is the shape of it.
+ * Hisense's menus (com.vt.customsettings) as its own layouts lay them out, read from its APK with the REA
+ * skill (leanback_settings_fragment, onepanel_preference_fragment, onepanel_preference and its _for_picker
+ * and _for_progress with their widgets, onepanel_popup_layout, island_preference_fragment and
+ * bottom_settings_fragment): a pane 272 dp wide down the right edge, its name over rows that hold a title,
+ * a summary and a widget, as Android's do; a row whose value is picked has it under its name between a
+ * glyph at each end; a row with a number has it at the end of its name's line and a bar under it; and
+ * what the row with the focus is for is a tip 205 dp wide beside the pane, in a window of its own. They
+ * haven't been seen on the TV yet: the places here are worked out from the layouts' sizes.
  */
 internal object HisensePanel {
     const val PKG = "com.vt.customsettings"
-    val PANEL = at(1084, 0, SCREEN_W, SCREEN_H)
-    val BOX = at(520, 300, 1040, 470)
 
-    fun row(top: Int, name: String, value: String? = null, arrows: Boolean = false, focused: Boolean = false, slider: SkinRange? = null): SkinNode {
-        val children = ArrayList<SkinNode>()
-        children += words(name, at(1164, top + 30, 1164 + name.length * 16, top + 70), "$PKG:id/title")
-        if (arrows) children += SkinNode(className = "android.widget.ImageView", viewId = "$PKG:id/start_arrow", bounds = at(1500, top + 34, 1532, top + 66))
-        if (slider != null) children += SkinNode(className = "android.widget.SeekBar", viewId = "$PKG:id/slider", bounds = at(1480, top + 40, 1760, top + 60), range = slider)
-        if (value != null) children += words(value, at(1560, top + 30, 1560 + value.length * 16, top + 70), "$PKG:id/tv_value")
-        if (arrows) children += SkinNode(className = "android.widget.ImageView", viewId = "$PKG:id/end_arrow", bounds = at(1820, top + 34, 1852, top + 66))
-        return SkinNode(
-            className = "android.widget.LinearLayout", bounds = at(1124, top, 1880, top + 100), focusable = true, clickable = true,
-            focused = focused, children = children,
-        )
-    }
+    /** The pane, and the tip beside it. */
+    val PANEL = at(1376, 0, SCREEN_W, SCREEN_H)
+    val BOX = at(940, 300, 1350, 520)
 
-    fun screen(aside: String?, vararg rows: SkinNode): SkinNode {
-        val pieces = ArrayList<SkinNode>()
-        if (aside != null) pieces += box(BOX, words(aside, at(550, 330, 1010, 440), "$PKG:id/description"), cls = "android.widget.LinearLayout")
-        pieces += box(
-            PANEL,
-            words("Picture", at(1164, 70, 1360, 130), "$PKG:id/decor_title"),
-            SkinNode(className = "androidx.recyclerview.widget.RecyclerView", bounds = at(1084, 170, SCREEN_W, SCREEN_H), focusable = true, children = rows.toList()),
+    private val whole = at(0, 0, SCREEN_W, SCREEN_H)
+
+    private fun said(text: String, place: SkinBounds, id: String) = words(text, place, "$PKG:id/$id")
+
+    private fun glyph(id: String, place: SkinBounds) = SkinNode(className = "android.widget.ImageView", viewId = "$PKG:id/$id", bounds = place)
+
+    private fun container(top: Int, tall: Int, focused: Boolean, vararg children: SkinNode) = SkinNode(
+        className = "android.widget.LinearLayout", viewId = "$PKG:id/container", bounds = at(1392, top, 1904, top + tall),
+        focusable = true, clickable = true, focused = focused, children = children.toList(),
+    )
+
+    /** A plain row, its summary under its name: onepanel_preference.xml. */
+    fun row(top: Int, name: String, summary: String? = null, focused: Boolean = false) = container(
+        top, 96, focused,
+        box(
+            at(1424, top + 12, 1872, top + 84),
+            *listOfNotNull(
+                said(name, at(1424, top + 14, 1424 + name.length * 14, top + 46), "title"),
+                summary?.let { said(it, at(1424, top + 52, 1424 + it.length * 12, top + 80), "summary") },
+            ).toTypedArray(),
             cls = "android.widget.LinearLayout",
-        )
-        return box(at(0, 0, SCREEN_W, SCREEN_H), *pieces.toTypedArray(), pkg = PKG)
-    }
+        ),
+    )
+
+    /** A row whose value Left and Right pick, under its name: onepanel_preference_for_picker.xml and its widget. */
+    fun picker(top: Int, name: String, value: String, focused: Boolean = false) = container(
+        top, 112, focused,
+        said(name, at(1424, top + 12, 1424 + name.length * 14, top + 44), "title"),
+        box(
+            at(1424, top + 56, 1872, top + 100),
+            glyph("indicator_start", at(1424, top + 62, 1456, top + 94)),
+            said(value, at(1456, top + 58, 1840, top + 98), "indicator"),
+            glyph("indicator_end", at(1840, top + 62, 1872, top + 94)),
+            id = "$PKG:id/widget_root", cls = "android.widget.LinearLayout",
+        ),
+    )
+
+    /** A row with a number at the end of its name's line and a bar under it: onepanel_preference_for_progress.xml. */
+    fun progress(top: Int, name: String, value: Int, focused: Boolean = false) = container(
+        top, 112, focused,
+        said(name, at(1424, top + 12, 1424 + name.length * 14, top + 44), "title"),
+        said(value.toString(), at(1820, top + 12, 1872, top + 44), "summary"),
+        SkinNode(
+            className = "android.widget.ProgressBar", viewId = "$PKG:id/preference_progress_view", bounds = at(1424, top + 64, 1872, top + 96),
+            range = SkinRange(0f, 100f, value.toFloat()),
+        ),
+    )
+
+    /** The pane's window: all the screen, the pane down its right edge. */
+    fun pane(vararg rows: SkinNode): SkinNode = box(
+        whole,
+        box(
+            PANEL,
+            box(
+                PANEL,
+                box(at(1376, 0, SCREEN_W, 120), said("Picture", at(1392, 36, 1904, 84), "decor_title"), id = "$PKG:id/decor_title_container", cls = "android.widget.LinearLayout"),
+                SkinNode(
+                    className = "androidx.recyclerview.widget.RecyclerView", viewId = "$PKG:id/list", bounds = at(1376, 120, SCREEN_W, SCREEN_H),
+                    focusable = true, children = rows.toList(),
+                ),
+                id = "$PKG:id/main_frame", cls = "android.widget.LinearLayout",
+            ),
+            id = "$PKG:id/settings_preference_fragment_container",
+        ),
+        id = "$PKG:id/settings_dialog_container", pkg = PKG,
+    )
+
+    /** The tip's window: onepanel_popup_layout.xml. */
+    fun tip(text: String): SkinNode = box(
+        BOX,
+        glyph("popup_img", at(940, 300, 1350, 430)),
+        said(text, at(960, 440, 1330, 500), "popup_text"),
+        cls = "android.widget.LinearLayout", pkg = PKG,
+    )
+
+    /** The pane, and beside it the tip saying `aside`: two windows of theirs, as the service reads them together. */
+    fun screen(aside: String?, vararg rows: SkinNode): SkinNode =
+        if (aside == null) pane(*rows) else SkinNode(bounds = whole, packageName = PKG, children = listOf(pane(*rows), tip(aside)))
 
     fun picture(): SkinNode = screen(
         "Adjust the overall brightness of the picture.",
-        row(180, "Picture Mode", "Energy Saving", arrows = true),
-        row(290, "Brightness", "50", focused = true, slider = SkinRange(0f, 100f, 50f)),
-        row(400, "Apply Picture Settings", "All Sources"),
+        picker(136, "Picture Mode", "Energy Saving"),
+        progress(256, "Brightness", 50, focused = true),
+        row(376, "Apply Picture Settings", "All Sources"),
+    )
+
+    /** The island: one row in a box 360 by 100 dp at the foot of the screen's right, while its value is set. */
+    val ISLAND = at(1200, 880, SCREEN_W, SCREEN_H)
+
+    fun island(name: String, value: Int): SkinNode = box(
+        whole,
+        box(
+            ISLAND,
+            SkinNode(
+                className = "android.widget.LinearLayout", viewId = "$PKG:id/container", bounds = at(1216, 944, 1904, 1016),
+                focusable = true, clickable = true, focused = true,
+                children = listOf(
+                    said(name, at(1232, 960, 1232 + name.length * 14, 1000), "title"),
+                    SkinNode(
+                        className = "android.widget.ProgressBar", viewId = "$PKG:id/preference_progress_view", bounds = at(1500, 964, 1800, 996),
+                        range = SkinRange(0f, 100f, value.toFloat()),
+                    ),
+                    said(value.toString(), at(1820, 960, 1880, 1000), "summary"),
+                ),
+            ),
+            id = "$PKG:id/main_frame",
+        ),
+        pkg = PKG,
+    )
+
+    /** The quick menu: a strip 135 dp tall along the foot of the screen, its tiles 110 dp wide side by side. */
+    val STRIP = at(0, 810, SCREEN_W, SCREEN_H)
+
+    fun quickMenu(focus: String, vararg tiles: Pair<String, String>): SkinNode = box(
+        whole,
+        box(
+            STRIP,
+            SkinNode(
+                className = "androidx.recyclerview.widget.RecyclerView", bounds = at(60, 810, SCREEN_W, SCREEN_H), focusable = true,
+                children = tiles.mapIndexed { i, (name, value) ->
+                    val left = 60 + i * 228
+                    SkinNode(
+                        className = "android.widget.RelativeLayout", viewId = "$PKG:id/container", bounds = at(left, 826, left + 220, 1064),
+                        focusable = true, clickable = true, focused = name == focus,
+                        children = listOf(
+                            glyph("icon", at(left + 68, 846, left + 152, 930)),
+                            said(name, at(left + 20, 946, left + 200, 986), "title"),
+                            said(value, at(left + 20, 992, left + 200, 1028), "summary"),
+                        ),
+                    )
+                },
+            ),
+            id = "$PKG:id/main_list_container", cls = "android.widget.RelativeLayout",
+        ),
+        pkg = PKG,
     )
 }

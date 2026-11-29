@@ -18,7 +18,8 @@ package com.mangoscreencast.tv.ui.skin
  * - The **aside** is everything said outside that column: the rows of the next level that the TV's
  *   settings preview beside the list, Hisense's box of what a row is for.
  * - It **fills the screen** if tall pieces of it reach right across, or what it says is spread across the
- *   screen from its left side; else it's a panel, or a bar when it's a single slider in a strip of the screen.
+ *   screen from its left side; else it's a panel, or a bar when it's a single row in a strip of the screen
+ *   with nothing else said (Hisense's, while one value is being set).
  *
  * A screen it can't make sense of (no row, or no telling which row has the focus) gives null, and the TV's
  * own menu is left showing: a wrong menu is worse than theirs.
@@ -210,11 +211,13 @@ object SkinExtract {
             // The glyphs its app calls arrows or chevrons: one at its end says it opens something, a pair that
             // Left and Right change it. Without one, OK on a plain row of settings opens something; a button
             // (a dialog's) or an answer to a question (a guided step's Yes and No) does what it says instead.
-            val arrows = parts.count {
-                !it.node.bounds.empty && it.node.className.contains("Image") &&
-                    (it.node.idName.contains("arrow", ignoreCase = true) || it.node.idName.contains("chevron", ignoreCase = true))
+            val glyphs = parts.filter { !it.node.bounds.empty && it.node.className.contains("Image") }
+            val arrows = glyphs.count {
+                it.node.idName.contains("arrow", ignoreCase = true) || it.node.idName.contains("chevron", ignoreCase = true)
             }
-            val steps = arrows >= 2
+            // Hisense's picker has one at each end of its value (indicator_start, indicator_end).
+            val ends = glyphs.count { it.node.idName.endsWith("_start") } > 0 && glyphs.count { it.node.idName.endsWith("_end") } > 0
+            val steps = arrows >= 2 || ends
             val answer = at.node.className.endsWith("Button") || parts.any { it.node.idName.startsWith("guidedactions_item") }
             return SkinItem.Row(
                 name = name.take(120),
@@ -352,7 +355,7 @@ object SkinExtract {
             val content = all.filter { it in rowSet || loose(it) }
             val everything = boundsOf(content)
             val paged = fillsTheScreen(everything)
-            val single = rows.size == 1 && focused.kind == SkinItem.Kind.SLIDER && everything.height <= height * 0.3f
+            val single = rows.size == 1 && title.isEmpty() && aside.isEmpty() && everything.height <= height * 0.3f
             val layout = when {
                 paged -> SkinMenu.Layout.PAGE
                 single -> SkinMenu.Layout.BAR
@@ -361,7 +364,8 @@ object SkinExtract {
             val whole = boxOf(commonTo(content)) { true }
             if (!wide(whole.node.bounds)) return SkinMenu(title.take(120), items, aside, layout, whole.node.bounds)
             val mine = content.filter { column.holds(it) }
-            val box = boxOf(column) { parent -> content.none { parent.holds(it) && !column.holds(it) } }
+            // Their panel: from the list upwards, as far as it's still a piece of the screen with nothing but the list's column in it.
+            val box = boxOf(list) { parent -> content.none { parent.holds(it) && !column.holds(it) } }
             val bounds = if (wide(box.node.bounds)) boundsOf(mine) else box.node.bounds.union(boundsOf(mine))
             val asideBounds = asideAt
                 .map { at -> boxOf(at) { parent -> !parent.holds(column) }.node.bounds.takeUnless(::wide) ?: at.node.bounds }
@@ -382,8 +386,8 @@ object SkinExtract {
 
         /**
          * Whether the menu fills the screen: its tall pieces (panes, columns) reach right across it, or what
-         * it says is spread across it from its left side. The TV's settings app fills it unless it shows itself as a
-         * panel at one side.
+         * it says is spread across it from its left side. The TV's settings app fills it unless all it shows is a
+         * panel down the right of the screen.
          */
         private fun fillsTheScreen(everything: SkinBounds): Boolean {
             val tall = all.map { it.node.bounds }
@@ -399,7 +403,8 @@ object SkinExtract {
             val across = covered.toFloat() / width
             if (across >= 0.85f) return true
             if (everything.left <= width * 0.15f && everything.width >= width * 0.8f && everything.height >= height * 0.6f) return true
-            return top.node.packageName == TV_SETTINGS && across < 0.05f
+            // The TV's settings: a page, unless all there is of them is down the right of the screen (Help's panel).
+            return top.node.packageName == TV_SETTINGS && (across < 0.05f || tall.first().left < width * 0.4f)
         }
 
         /**

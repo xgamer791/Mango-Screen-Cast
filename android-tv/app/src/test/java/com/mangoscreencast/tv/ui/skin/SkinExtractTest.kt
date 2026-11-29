@@ -237,26 +237,61 @@ class SkinExtractTest {
     }
 
     @Test
-    fun aPanelsRowsHaveTheirValuesOnTheirOwnLine() {
+    fun aPanelsRowsHaveWhatTheyreSetTo() {
         val rows = read(HisensePanel.picture())!!.rows
-        assertEquals("Energy Saving", rows[0].value)
-        assertEquals("", rows[0].second)
-        assertTrue("an arrow each side of its value: Left and Right change it", rows[0].steps)
+        // A value that's picked is under its name, a glyph at each end of it: Left and Right change it.
+        assertEquals("Energy Saving", rows[0].second)
+        assertEquals("", rows[0].value)
+        assertTrue(rows[0].steps)
         assertFalse(rows[0].opens)
+        // A number is at the end of its name's line, over its bar.
         assertEquals(SkinItem.Kind.SLIDER, rows[1].kind)
         assertEquals(0.5f, rows[1].fraction!!, 0.001f)
         assertEquals("50", rows[1].value)
+        assertEquals("", rows[1].second)
         assertTrue(rows[1].focused)
-        assertEquals("All Sources", rows[2].value)
+        assertEquals("All Sources", rows[2].second)
         assertTrue(rows[2].opens)
+        assertFalse(rows[2].steps)
     }
 
     @Test
     fun aPanelWithNothingBesideItHasNoAside() {
-        val menu = read(HisensePanel.screen(null, HisensePanel.row(180, "Picture Mode", "Standard", focused = true), HisensePanel.row(290, "Backlight")))!!
+        val menu = read(HisensePanel.screen(null, HisensePanel.picker(136, "Picture Mode", "Standard", focused = true), HisensePanel.row(256, "Backlight")))!!
         assertEquals("", menu.aside)
         assertNull(menu.asideBounds)
         assertEquals(SkinMenu.Layout.PANEL, menu.layout)
+        assertEquals("their pane, though its window is the whole screen", HisensePanel.PANEL, menu.bounds)
+    }
+
+    @Test
+    fun hisensesIslandIsABarWhereItIs() {
+        val menu = read(HisensePanel.island("Backlight", 80))!!
+        assertEquals(SkinMenu.Layout.BAR, menu.layout)
+        assertEquals(HisensePanel.ISLAND, menu.bounds)
+        val row = menu.rows.single()
+        assertEquals("Backlight", row.name)
+        assertEquals("80", row.value)
+        assertEquals(0.8f, row.fraction!!, 0.001f)
+        assertTrue(row.focused)
+    }
+
+    @Test
+    fun hisensesQuickMenuIsItsTilesInOrderInItsStrip() {
+        val menu = read(HisensePanel.quickMenu("Sound Mode", "Picture Mode" to "Standard", "Sound Mode" to "Theater", "Sleep Timer" to "Off"))!!
+        assertEquals(listOf("Picture Mode", "Sound Mode", "Sleep Timer"), names(menu))
+        assertEquals("Sound Mode", menu.focused?.name)
+        assertEquals("Theater", menu.focused?.second)
+        assertEquals(SkinMenu.Layout.PANEL, menu.layout)
+        assertEquals(HisensePanel.STRIP, menu.bounds)
+        assertNull(menu.asideBounds)
+    }
+
+    @Test
+    fun theTvsSettingsWithOnePaneAreStillAPage() {
+        val p = TvSettingsViews.MAIN
+        val one = TvSettingsViews.screen(TvSettingsViews.pane(p, TvSettingsViews.PREVIEW, "System", TvSettingsViews.row(p, 270, "About", focused = true)))
+        assertEquals(SkinMenu.Layout.PAGE, read(one)!!.layout)
     }
 
     @Test
