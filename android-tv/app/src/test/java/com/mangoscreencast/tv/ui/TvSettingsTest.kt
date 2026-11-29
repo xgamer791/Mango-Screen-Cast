@@ -38,8 +38,13 @@ class TvSettingsTest {
         val groups = TvSettings.top.filterIsInstance<TvSettings.Group>()
         assertEquals(listOf("System"), groups.map { name(it.title) })
         assertEquals(
-            listOf("About", "Date & Time", "Language", "Keyboard", "Storage", "Developer Options", "More System Settings"),
+            listOf("About", "Date & Time", "Language", "Keyboard", "Storage", "Developer Options", "Restart", "More System Settings"),
             groups[0].screens.map { name(it.title) },
+        )
+        // The ones Settings has a page of its own for, on the glass; Language and the rest open the TV's.
+        assertEquals(
+            listOf("about", "date_time", null, "keyboard", "storage", "developer", "restart", null),
+            groups[0].screens.map { it.page },
         )
         val more = screen("More System Settings")
         assertEquals("com.android.settings.TWO_PANEL_SETTINGS", more.action)
@@ -57,7 +62,7 @@ class TvSettingsTest {
     @Test
     fun everyScreenOpensInOneOfTheTvsOwnAppsByName() {
         val theirs = setOf("com.android.tv.settings", "com.vt.customsettings", "com.vt.tv.input")
-        assertEquals(17, TvSettings.screens.size)
+        assertEquals(18, TvSettings.screens.size)
         for (screen in TvSettings.screens) {
             val intent = screen.open(context)
             val app = intent.`package` ?: intent.component?.packageName

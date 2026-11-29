@@ -42,6 +42,7 @@ import com.mangoscreencast.tv.WidePictures
 import com.mangoscreencast.tv.display.DisplayCapabilities
 import com.mangoscreencast.tv.display.FrameRateSetting
 import com.mangoscreencast.tv.display.ResolutionSetting
+import com.mangoscreencast.tv.shell.TvShell
 import com.mangoscreencast.tv.update.AppUpdater
 import kotlin.math.roundToInt
 
@@ -56,9 +57,12 @@ import kotlin.math.roundToInt
  * with the focus it's tvOS's focus material, white with near black words, and comes out 4.5 pt beyond the
  * row on every side, on a shadow.
  *
- * Its first page is the TV's settings: a row for each of the TV's own screens (TvSettings), which open over
- * this one, some of them gathered on a page of their own (System), and Mango Screen Cast's. On Mango's
- * page OK on a row changes it. Back leaves a page for the first, then Settings.
+ * Its first page is the TV's settings: a row for each of the TV's own screens (TvSettings), and Mango
+ * Screen Cast's. A row that ends in a chevron opens another page of Settings, on the glass: System, the
+ * pages under it that Mango can show and change itself (TvSystem: About, Date & Time, Keyboard, Storage,
+ * Developer Options), and Mango's own, where OK on a row changes it. A row that ends in an arrow leaving
+ * (Lucide's arrow-up-right) opens one of the TV's own screens over this one: those are the TV's app, and
+ * keep its look. Back leaves a page for the one before it, then Settings.
  */
 class SettingsActivity : Activity(), AppUpdater.Listener {
     private lateinit var heading: TextView
@@ -79,11 +83,11 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
     private val updater get() = MangoApp.instance.updater
     private val dp get() = resources.displayMetrics.density
 
-    /** The page that's up: [TV], [MANGO], or one of the TV's groups of screens (TvSettings.Group). */
-    private var page: Any = TV
+    /** The pages from the first, the TV's settings, down to the one that's up. */
+    private val path = ArrayList<Level>()
 
-    /** The row each page was left on. */
-    private val leftOn = HashMap<Any, Int>()
+    /** The row each page was left on, by the page's key. */
+    private val leftOn = HashMap<String, Int>()
 
     /** The page's rows, and the one with the focus. */
     private val rows = ArrayList<Row>()
@@ -98,12 +102,20 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
     /** The rows and headers on the page, to draw again when the ink turns. */
     private val dress = ArrayList<() -> Unit>()
 
-    /** A page: its name, the glyph beside its list, and its headers (String) and rows (Row) in order. */
+    /** A page on the way down: what it's kept under, and what makes it (again each time it comes up). */
+    private class Level(val key: String, val make: () -> Page)
+
+    /**
+     * A page: its name, the glyph beside its list (0 for the one before it's), and its headers (String) and
+     * rows (Row) in order.
+     */
     private class Page(val title: String, val art: Int, val items: List<Any>, val foot: String? = null)
 
     /**
      * A row: its name, its value at its right end, what it's for (shown beside the list while it has the
-     * focus), its glyph there, and whether OK opens something (a chevron) rather than changing it here.
+     * focus), its glyph there, and what's at its end: a chevron if OK opens another page of Settings
+     * (`opens`), an arrow leaving if it opens one of the TV's own screens (`leaves`), a check if it's the
+     * one chosen (`checked`), and nothing if OK changes it here.
      */
     private class Row(
         val title: String,
@@ -111,6 +123,8 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
         val about: () -> String = { "" },
         val icon: Int = 0,
         val opens: Boolean = false,
+        val leaves: Boolean = false,
+        val checked: Boolean = false,
         val choose: () -> Unit,
     ) {
         var view: View? = null
@@ -129,6 +143,7 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
         about = findViewById(R.id.settings_about)
         findViewById<View>(R.id.settings_page).background = glass
         art.background = artPlatter
+        if (path.isEmpty()) path += Level(TV, ::tvPage)
         writePage()
         // Its glass: Home's wallpaper frosted as the dock frosts it, and the ink that shows on that.
         PanelFrost.wallpaper(this) { frost ->
@@ -163,14 +178,13 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
         super.onStop()
     }
 
-    @Deprecated("Back leaves a page for the TV's settings, and those for where Settings was opened")
+    @Deprecated("Back leaves a page for the one before it, and the first for where Settings was opened")
     override fun onBackPressed() {
-        if (page === TV) {
+        if (path.size > 1) {
+            back()
+        } else {
             @Suppress("DEPRECATION")
             super.onBackPressed()
-        } else {
-            page = TV
-            build()
         }
     }
 
@@ -197,13 +211,10 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
     // ---- The pages ----
 
     private fun build() {
-        val shown = when (val up = page) {
-            MANGO -> mangoPage()
-            is TvSettings.Group -> groupPage(up)
-            else -> tvPage()
-        }
+        val level = path.last()
+        val shown = level.make()
         heading.text = shown.title
-        pageArt = shown.art
+        if (shown.art != 0) pageArt = shown.art
         list.removeAllViews()
         dress.clear()
         rows.clear()
@@ -227,8 +238,20 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
         }
         shown.foot?.let { list.addView(foot(it)) }
         scroll.scrollTo(0, 0)
-        val at = (leftOn[page] ?: 0).coerceIn(0, (rows.size - 1).coerceAtLeast(0))
+        val at = (leftOn[level.key] ?: 0).coerceIn(0, (rows.size - 1).coerceAtLeast(0))
         rows.getOrNull(at)?.view?.requestFocus()
+    }
+
+    /** Opens a page under the one that's up. */
+    private fun turnTo(key: String, make: () -> Page) {
+        path += Level(key, make)
+        build()
+    }
+
+    /** Back to the page before. */
+    private fun back() {
+        if (path.size > 1) path.removeAt(path.size - 1)
+        build()
     }
 
     /** The TV's settings: its own screens and groups of them, Mango Screen Cast's page, and the TV's settings home. */
@@ -238,18 +261,18 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
             items += when (entry) {
                 is TvSettings.Group -> Row(
                     getString(entry.title), about = { getString(entry.about) }, icon = entry.icon, opens = true,
-                ) { turnTo(entry) }
+                ) { turnTo(getString(entry.title)) { groupPage(entry) } }
                 else -> screenRow(entry as TvSettings.Screen)
             }
         }
         items += Row(
             getString(R.string.settings_mango), value = { BuildConfig.VERSION_NAME },
-            about = { getString(R.string.settings_mango_about) }, icon = R.drawable.logo, opens = true,
-        ) { turnTo(MANGO) }
+            about = { getString(R.string.settings_mango_about) }, icon = R.drawable.ic_cast, opens = true,
+        ) { turnTo(MANGO, ::mangoPage) }
         // Last, so the gear can open this screen without losing the TV's own settings.
         items += Row(
             getString(R.string.setting_google_tv), about = { getString(R.string.setting_google_tv_hint) },
-            icon = R.drawable.ic_panel_all_settings, opens = true,
+            icon = R.drawable.ic_panel_all_settings, opens = true, leaves = true,
         ) { openGoogleTvSettings() }
         return Page(getString(R.string.settings), R.drawable.ic_panel_all_settings, items)
     }
@@ -258,14 +281,162 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
     private fun groupPage(group: TvSettings.Group) =
         Page(getString(group.title), group.icon, group.screens.map(::screenRow))
 
-    /** A row for one of the TV's own screens, which opens over this page. */
-    private fun screenRow(screen: TvSettings.Screen) = Row(
-        getString(screen.title), about = { getString(screen.about) }, icon = screen.icon, opens = true,
-    ) { openTv(screen.open(this)) }
+    /**
+     * A row for one of the TV's own screens: it opens Settings' own page for it where there's one, and
+     * else the TV's screen, over this page.
+     */
+    private fun screenRow(screen: TvSettings.Screen): Row {
+        val title = getString(screen.title)
+        val about = { getString(screen.about) }
+        if (screen.page == TvSettings.RESTART) return Row(title, about = about, icon = screen.icon) { askToRestart(screen) }
+        val own = ownPage(screen)
+        return if (own != null) {
+            Row(title, about = about, icon = screen.icon, opens = true) { turnTo(title, own) }
+        } else {
+            Row(title, about = about, icon = screen.icon, opens = true, leaves = true) { openTv(screen.open(this)) }
+        }
+    }
 
-    private fun turnTo(next: Any) {
-        page = next
-        build()
+    // ---- The TV's settings on pages of Settings' own (TvSystem) ----
+
+    /** Settings' own page for one of the TV's screens, if it has one and Mango may change what's on it. */
+    private fun ownPage(screen: TvSettings.Screen): (() -> Page)? {
+        val changes = screen.page == TvSettings.DATE_TIME || screen.page == TvSettings.KEYBOARD || screen.page == TvSettings.DEVELOPER
+        if (changes && !TvSystem.canChange(this)) return null
+        return when (screen.page) {
+            TvSettings.ABOUT -> ({ aboutPage(screen) })
+            TvSettings.STORAGE -> ({ storagePage(screen) })
+            TvSettings.DATE_TIME -> ({ dateTimePage(screen) })
+            TvSettings.KEYBOARD -> ({ keyboardPage(screen) })
+            TvSettings.DEVELOPER -> ({ developerPage(screen) })
+            else -> null
+        }
+    }
+
+    /** A row that's on or off: OK turns it. */
+    private fun toggle(title: Int, about: Int, get: () -> Boolean, set: (Boolean) -> Unit) =
+        Row(getString(title), { onOff(get()) }, { getString(about) }) { set(!get()) }
+
+    /** A row that's one of a few things: OK opens them on a page of their own, the one it is checked. */
+    private fun <T> choice(title: Int, about: Int, options: List<Pair<String, T>>, get: () -> T, set: (T) -> Unit): Row {
+        val name = getString(title)
+        return Row(name, { options.firstOrNull { it.second == get() }?.first.orEmpty() }, { getString(about) }, opens = true) {
+            leftOn[name] = options.indexOfFirst { it.second == get() }.coerceAtLeast(0)
+            turnTo(name) {
+                Page(name, 0, options.map { (label, value) ->
+                    Row(label, about = { getString(about) }, checked = value == get()) {
+                        set(value)
+                        back()
+                    }
+                })
+            }
+        }
+    }
+
+    /** A row that only says something. */
+    private fun fact(title: Int, value: String) = Row(getString(title), { value }) {}
+
+    /** A page's last row: the TV's own screen, for what Settings' page of it hasn't got. */
+    private fun rest(title: Int, about: Int, screen: TvSettings.Screen) =
+        Row(getString(title), about = { getString(about) }, opens = true, leaves = true) { openTv(screen.open(this)) }
+
+    private fun developerPage(screen: TvSettings.Screen): Page {
+        fun turned(title: Int, about: Int, key: String) =
+            toggle(title, about, { TvSystem.on(this, key) }, { TvSystem.turn(this, key, it) })
+        fun scale(title: Int, key: String) = choice(
+            title, R.string.dev_scale_about, TvSystem.SCALES.map { TvSystem.scaleName(it, getString(R.string.off)) to it },
+            { TvSystem.scale(this, key) }, { TvSystem.setScale(this, key, it) },
+        )
+        return Page(
+            getString(screen.title), 0,
+            listOf(
+                getString(R.string.dev_debugging),
+                turned(R.string.dev_wireless, R.string.dev_wireless_about, TvSystem.ADB_WIFI),
+                turned(R.string.dev_usb, R.string.dev_usb_about, SystemSettings.Global.ADB_ENABLED),
+                turned(R.string.dev_verify, R.string.dev_verify_about, TvSystem.VERIFY_ADB_INSTALLS),
+                getString(R.string.dev_screen),
+                toggle(R.string.dev_awake, R.string.dev_awake_about, { TvSystem.staysAwake(this) }, { TvSystem.stayAwake(this, it) }),
+                scale(R.string.dev_window_scale, SystemSettings.Global.WINDOW_ANIMATION_SCALE),
+                scale(R.string.dev_transition_scale, SystemSettings.Global.TRANSITION_ANIMATION_SCALE),
+                scale(R.string.dev_animator_scale, SystemSettings.Global.ANIMATOR_DURATION_SCALE),
+                getString(R.string.tv_more),
+                rest(R.string.dev_all, R.string.dev_all_about, screen),
+            ),
+        )
+    }
+
+    private fun dateTimePage(screen: TvSettings.Screen) = Page(
+        getString(screen.title), 0,
+        listOf(
+            toggle(
+                R.string.date_auto, R.string.date_auto_about,
+                { TvSystem.on(this, SystemSettings.Global.AUTO_TIME) }, { TvSystem.turn(this, SystemSettings.Global.AUTO_TIME, it) },
+            ),
+            toggle(
+                R.string.date_auto_zone, R.string.date_auto_zone_about,
+                { TvSystem.on(this, SystemSettings.Global.AUTO_TIME_ZONE) }, { TvSystem.turn(this, SystemSettings.Global.AUTO_TIME_ZONE, it) },
+            ),
+            fact(R.string.date_zone, java.util.TimeZone.getDefault().let { it.getDisplayName(it.inDaylightTime(java.util.Date()), java.util.TimeZone.LONG) }),
+            rest(R.string.date_all, R.string.date_all_about, screen),
+        ),
+    )
+
+    private fun keyboardPage(screen: TvSettings.Screen): Page {
+        val keyboards = TvSystem.keyboards(this)
+        // One keyboard, or none Mango can see: there's nothing to choose between.
+        val current = if (keyboards.size > 1) {
+            choice(
+                R.string.keyboard_current, R.string.keyboard_current_about, keyboards.map { it.name to it.id },
+                { TvSystem.keyboard(this) }, { TvSystem.setKeyboard(this, it) },
+            )
+        } else {
+            fact(R.string.keyboard_current, keyboards.firstOrNull()?.name.orEmpty())
+        }
+        return Page(getString(screen.title), 0, listOf(current, rest(R.string.keyboard_all, R.string.keyboard_all_about, screen)))
+    }
+
+    private fun storagePage(screen: TvSettings.Screen): Page {
+        val storage = TvSystem.storage()
+        return Page(
+            getString(screen.title), 0,
+            listOf(
+                fact(R.string.storage_available, TvSystem.size(this, storage.free)),
+                fact(R.string.storage_used, TvSystem.size(this, storage.used)),
+                fact(R.string.storage_total, TvSystem.size(this, storage.total)),
+                rest(R.string.storage_all, R.string.storage_all_about, screen),
+            ),
+        )
+    }
+
+    private fun aboutPage(screen: TvSettings.Screen) = Page(
+        getString(screen.title), R.drawable.ic_lucide_info,
+        listOf(
+            fact(R.string.about_name, SystemSettings.Global.getString(contentResolver, SystemSettings.Global.DEVICE_NAME) ?: Build.MODEL),
+            fact(R.string.about_model, Build.MODEL),
+            fact(R.string.about_version, Build.VERSION.RELEASE),
+            fact(R.string.about_patch, Build.VERSION.SECURITY_PATCH),
+            fact(R.string.about_build, Build.DISPLAY),
+            fact(R.string.about_address, TvSystem.address(this) ?: getString(R.string.about_no_network)),
+            rest(R.string.about_all, R.string.about_all_about, screen),
+        ),
+    )
+
+    /** Restart: asked first, as the TV asks, then through Mango's line to the TV's shell; the TV's System page without it. */
+    private fun askToRestart(screen: TvSettings.Screen) {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.tv_restart_ask)
+            .setPositiveButton(R.string.tv_restart) { _, _ ->
+                Thread {
+                    val answer = try {
+                        TvShell.run(this, listOf("svc power reboot"))
+                    } catch (e: RuntimeException) {
+                        TvShell.Answer.Unreachable(e.toString())
+                    }
+                    if (answer !is TvShell.Answer.Said) runOnUiThread { if (!isDestroyed) openTv(screen.open(this)) }
+                }.start()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     /** Mango Screen Cast's own settings, under tvOS's headers; OK on a row changes it. */
@@ -331,7 +502,7 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
                 showDiagnostics()
             },
         )
-        return Page(getString(R.string.settings_mango), R.drawable.logo, items, getString(R.string.about, BuildConfig.VERSION_NAME))
+        return Page(getString(R.string.settings_mango), R.drawable.ic_cast, items, getString(R.string.about, BuildConfig.VERSION_NAME))
     }
 
     // ---- What a page is made of ----
@@ -380,7 +551,15 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
         val medium = ResourcesCompat.getFont(this, R.font.inter_display_medium)
         val name = words(row.title)
         val value = words(row.value()).apply { typeface = medium }
-        val chevron = if (row.opens) ImageView(this).apply { setImageResource(R.drawable.ic_lucide_chevron_right) } else null
+        // What's at its end: a check for the one chosen, an arrow leaving for the TV's own screen, a chevron
+        // for another page of Settings.
+        val end = when {
+            row.checked -> R.drawable.ic_lucide_check
+            row.leaves -> R.drawable.ic_lucide_arrow_up_right
+            row.opens -> R.drawable.ic_lucide_chevron_right
+            else -> 0
+        }
+        val chevron = if (end != 0) ImageView(this).apply { setImageResource(end) } else null
         val view = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -394,12 +573,14 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
                 marginStart = (12 * dp).roundToInt()
             })
             if (chevron != null) {
-                addView(chevron, LinearLayout.LayoutParams((CHEVRON_W * dp).roundToInt(), (CHEVRON_H * dp).roundToInt()).apply {
+                val w = if (end == R.drawable.ic_lucide_chevron_right) CHEVRON_W else END_GLYPH
+                val h = if (end == R.drawable.ic_lucide_chevron_right) CHEVRON_H else END_GLYPH
+                addView(chevron, LinearLayout.LayoutParams((w * dp).roundToInt(), (h * dp).roundToInt()).apply {
                     marginStart = (13 * dp).roundToInt()
                 })
             }
             setOnClickListener {
-                leftOn[page] = rows.indexOf(row)
+                leftOn[path.last().key] = rows.indexOf(row)
                 row.choose()
                 refresh()
             }
@@ -444,20 +625,12 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
         showArt()
     }
 
-    /** The glyph beside the list: the focused row's, or the page's; Mango's logo in its own colours. */
+    /** The glyph beside the list, one of Lucide's, in the ink: the focused row's, or the page's. */
     private fun showArt() {
         val icon = focused?.icon?.takeIf { it != 0 } ?: pageArt
         if (icon == 0) return
-        val logo = icon == R.drawable.logo
-        val size = ((if (logo) ART_LOGO else ART_GLYPH) * dp).roundToInt()
-        if (artIcon.layoutParams.width != size) {
-            artIcon.layoutParams = artIcon.layoutParams.apply {
-                width = size
-                height = size
-            }
-        }
         artIcon.setImageResource(icon)
-        artIcon.imageTintList = if (logo) null else ColorStateList.valueOf(ink.content)
+        artIcon.imageTintList = ColorStateList.valueOf(ink.content)
     }
 
     /** After OK on a row: every row's value as it is now, and the focused row's words beside the list. */
@@ -650,9 +823,9 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
     )
 
     private companion object {
-        /** The first page, the TV's settings, and Mango Screen Cast's own. */
-        val TV = Any()
-        val MANGO = Any()
+        /** The keys of the first page, the TV's settings, and of Mango Screen Cast's own. */
+        const val TV = "tv"
+        const val MANGO = "mango"
 
         // tvOS's Settings list, in dp (a dp is two of Apple's points).
 
@@ -664,9 +837,10 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
         /** A row's words: tvOS's Headline is 38 pt; Inter runs wider than SF, so a point under it. */
         const val ROW_TEXT = 18f
 
-        /** The chevron at the end of a row that opens something: 20 pt wide by 35 pt. */
+        /** The chevron at the end of a row that opens something: 20 pt wide by 35 pt. The other glyphs there: 36 pt. */
         const val CHEVRON_W = 13f
         const val CHEVRON_H = 20.8f
+        const val END_GLYPH = 18f
 
         /** A header's room: 76 pt over a page's first rows, 79 pt between one lot of rows and the next. */
         const val HEADER_FIRST = 38f
@@ -679,11 +853,9 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
         const val TURN_FROM = 0.35f
         const val TURN_OVER = 0.3f
 
-        /** The glyph's platter beside the list: its corners, its rim (white at 28%), and the glyph or logo on it. */
+        /** The glyph's platter beside the list: its corners and its rim (white at 28%). */
         const val ART_RADIUS = 48f
         const val ART_RIM = 0x47FFFFFF
-        const val ART_GLYPH = 96f
-        const val ART_LOGO = 150f
     }
 }
 

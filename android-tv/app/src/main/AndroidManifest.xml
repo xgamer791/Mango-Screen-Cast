@@ -50,6 +50,10 @@
             <action android:name="android.settings.SETTINGS" />
             <category android:name="android.intent.category.DEFAULT" />
         </intent>
+        <!-- So Settings' Keyboard page can name the TV's keyboards (ui/TvSystem.kt). -->
+        <intent>
+            <action android:name="android.view.InputMethod" />
+        </intent>
         <!-- The home screen's streaming apps (apps/StreamingApps.kt): Android 11 and
              later hide other apps, their banners and their launch intents otherwise. -->
         <package android:name="com.netflix.ninja" />

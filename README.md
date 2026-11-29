@@ -77,10 +77,17 @@ iPad: put your Mac's screen on it, or use it as a second display. See
   for the row with the focus and what that row is for. Its first page has a
   row for each of the TV's own settings (Inputs, Picture, Sound, Network &
   Internet, Accounts & Profiles, Privacy, Apps, System, Accessibility, Remotes
-  & Accessories, Help & Feedback), each opening the TV's own screen for it
-  (those screens are the TV maker's and keep its look); **Mango Screen Cast**,
-  the settings in the table below; and **Google TV settings**, the TV's own
-  settings home, for anything else.
+  & Accessories, Help & Feedback); **Mango Screen Cast**, the settings in the
+  table below; and **Google TV settings**, the TV's own settings home, for
+  anything else. A row that ends in a chevron opens another page of Settings
+  on the glass: System, and under it About, Date & Time, Keyboard, Storage and
+  Developer Options, which Mango shows and changes itself (the same settings
+  the TV's own screens change; it needs the secure-settings permission
+  granted over adb, and opens the TV's screens without it), and Restart. A
+  row that ends in an arrow leaving opens one of the TV's own screens: those
+  are the TV maker's app, drawn its own way, and nothing of Mango's glass can
+  be put behind them (their windows are opaque, and re-colouring another app
+  takes root), so they keep the TV's look. Every glyph is one of Lucide's.
 - **Sharp screens:** the home screen and Settings are drawn at 1440p
   (2560 × 1440) whatever size the TV runs its menus at. Most 4K TVs run apps
   at 1920 × 1080 and stretch them 2× onto the panel; these two pages go to a
