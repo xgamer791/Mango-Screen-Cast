@@ -40,6 +40,9 @@ import com.mangoscreencast.tv.Settings as MangoSettings
 import com.mangoscreencast.tv.apps.AppLauncher
 import com.mangoscreencast.tv.apps.StreamingApp
 import com.mangoscreencast.tv.apps.StreamingApps
+import com.mangoscreencast.tv.shell.AppRemover
+import com.mangoscreencast.tv.shell.Pairing
+import com.mangoscreencast.tv.shell.TvShell
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -57,13 +60,16 @@ import kotlin.math.roundToInt
  * menu, which lifts the tile to be moved (AppGrid.lift); Open, App info (the TV's
  * own screen for the app: force stop, storage and cache, notifications,
  * permissions); for an app the TV came with that's been updated, Uninstall updates;
- * and last, in red as tvOS's, Delete App, on every tile. An app the TV can
- * uninstall goes through its uninstaller, which asks first, and its tile with it;
- * anything else (an app built into the TV, which Android TV won't uninstall, a
- * streaming app the TV doesn't have, News, Mango's own pages) Mango asks about as
- * tvOS does ("Delete “Sports”?", Cancel first) and Home leaves off until the
- * Streaming Store puts it back. A streaming app the TV doesn't have gets Install,
- * its app store page, in place of Open. A tile with no app behind it (News,
+ * and last, in red as tvOS's, Delete App, on every tile. Mango asks as tvOS
+ * does ("Delete “YouTube”?", Cancel first); an app is then deleted from the TV,
+ * with its data, through the TV's own shell (shell/TvShell, shell/AppRemover),
+ * one the TV came with too (Android TV's uninstaller offers to, then says it
+ * couldn't), and its tile goes with it. The first time, Mango pairs with the TV
+ * (shell/Pairing); until it has, an app the TV can uninstall goes through its
+ * uninstaller, which asks. A streaming app the TV doesn't have, News and Mango's
+ * own pages just come off Home. The Streaming Store puts any of them back.
+ * A streaming app the TV doesn't have gets Install, its app store page, in
+ * place of Open. A tile with no app behind it (News,
  * Mango's own pages) has its name, Edit Home Screen and Delete App. While the
  * Streaming Store tile is itself deleted, every sheet has Put Back Deleted Apps. The rows are plain on the glass; the one with the
  * focus is tvOS's focus material, white, its words and glyph black, lifted on a
@@ -184,7 +190,7 @@ class AppOptionsActivity : Activity() {
             head(tileName, null)
             addEditRow()
             addPutBackRow()
-            addDeleteRow(tileName, uninstall = null, builtIn = false)
+            addDeleteRow(tileName, app = null)
             return true
         }
         if (packageName == null) {
@@ -197,7 +203,7 @@ class AppOptionsActivity : Activity() {
                 opener.app(streaming)
                 finishNow()
             }
-            addDeleteRow(streaming.name, uninstall = null, builtIn = false)
+            addDeleteRow(streaming.name, app = null)
             return true
         }
         val info = try {
@@ -231,43 +237,49 @@ class AppOptionsActivity : Activity() {
                 launch(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", packageName, null)), uninstall)
             }
         }
-        // Android TV's uninstaller offers to uninstall an app the TV came with, then says it couldn't: Home takes
-        // its tile off instead.
-        addDeleteRow(name, uninstall = packageName.takeUnless { builtIn }, builtIn = builtIn)
+        addDeleteRow(name, Installed(packageName, builtIn))
         return true
     }
 
+    /** An app on the TV, as Delete App deletes it. */
+    private data class Installed(val packageName: String, val builtIn: Boolean)
+
     /**
-     * Delete App, last and red, as on tvOS. With `uninstall` (an app the TV can uninstall), the TV's uninstaller,
-     * which asks first, and Home takes the tile off once the app's gone; without, Mango asks as tvOS does and
-     * Home takes the tile off.
+     * Delete App, last and red, as on tvOS. Mango asks first, as tvOS does; an app (`app`) is deleted from the TV,
+     * a tile without one comes off Home. Before Mango has paired with the TV, an app the TV can uninstall goes
+     * through its uninstaller, which asks, and Home takes the tile off once the app's gone.
      */
-    private fun addDeleteRow(name: CharSequence, uninstall: String?, builtIn: Boolean) {
+    private fun addDeleteRow(name: CharSequence, app: Installed?) {
         val key = intent.getStringExtra(EXTRA_KEY) ?: return
         val label = getString(R.string.options_delete)
         addRow(R.drawable.ic_lucide_trash, label, destructive = true) {
-            if (uninstall != null) {
-                settings.homeDeleting = settings.homeDeleting + (key to uninstall)
-                launch(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", uninstall, null)), label)
+            if (app != null && !app.builtIn && !TvShell.paired(this)) {
+                settings.homeDeleting = settings.homeDeleting + (key to app.packageName)
+                launch(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", app.packageName, null)), label)
             } else {
-                confirmDelete(key, name, builtIn)
+                confirmDelete(key, name, app)
             }
         }
     }
 
     /** tvOS's question: "Delete “Sports”?", Cancel with the focus, Delete in red. */
-    private fun confirmDelete(key: String, name: CharSequence, builtIn: Boolean) {
+    private fun confirmDelete(key: String, name: CharSequence, app: Installed?) {
         val message = when {
-            key == HomeTiles.key(HomeTiles.Page.STORE) -> R.string.options_delete_store
-            builtIn -> R.string.options_delete_built_in
-            else -> R.string.options_delete_tile
+            key == HomeTiles.key(HomeTiles.Page.STORE) -> getString(R.string.options_delete_store)
+            app == null -> getString(R.string.options_delete_tile)
+            else -> listOfNotNull(
+                getString(R.string.options_delete_app),
+                WARNINGS[app.packageName]?.let(::getString),
+                getString(R.string.options_delete_built_in).takeIf { app.builtIn },
+                getString(R.string.options_delete_pair).takeIf { !TvShell.paired(this) },
+            ).joinToString(" ")
         }
         val dialog = AlertDialog.Builder(this)
             .setTitle(getString(R.string.options_delete_title, name))
             .setMessage(message)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.options_delete_confirm) { _, _ ->
-                deleteHome?.invoke(key)
+                if (app == null) deleteHome?.invoke(key) else deleteApp(key, name, app)
                 close()
             }
             .create()
@@ -276,6 +288,22 @@ class AppOptionsActivity : Activity() {
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.requestFocus()
         }
         dialog.show()
+    }
+
+    /**
+     * Deletes `app` from the TV through its shell. Paired, its tile comes off Home at once (and back if the TV
+     * won't); not yet, Mango pairs first and the tile goes once the app has.
+     */
+    private fun deleteApp(key: String, name: CharSequence, app: Installed) {
+        val context = applicationContext
+        val order = settings.homeOrder
+        val delete = { AppRemover.delete(context, app.packageName) { deleted(context, key, name, it, order) } }
+        if (TvShell.paired(this)) {
+            deleteHome?.invoke(key)
+            delete()
+        } else if (!Pairing.start(context, delete)) {
+            Toast.makeText(context, getString(R.string.options_delete_no_pairing), Toast.LENGTH_LONG).show()
+        }
     }
 
     /** While the Streaming Store, where deleted tiles are put back, is itself deleted: all of them back on Home. */
@@ -473,6 +501,38 @@ class AppOptionsActivity : Activity() {
 
         /** Home, showing the tiles put back (Put Back Deleted Apps); set while Home is up. */
         var putBackHome: (() -> Unit)? = null
+
+        /** Apps whose going stops something else working, and what: said as they're deleted. */
+        private val WARNINGS = mapOf(
+            "com.android.vending" to R.string.options_delete_warn_play_store,
+            "com.android.tv.settings" to R.string.options_delete_warn_settings,
+            "com.vt.tv.tvcenter" to R.string.options_delete_warn_live_tv,
+        )
+
+        /**
+         * What deleting tile `key`'s app came to, after its sheet has gone: deleted, its tile is off Home;
+         * not, its tile is back where it was (Home's `order` before), and Mango says why.
+         */
+        internal fun deleted(context: Context, key: String, name: CharSequence, result: AppRemover.Result, order: List<String>) {
+            val settings = MangoSettings(context)
+            if (result == AppRemover.Result.Done) {
+                if (key !in settings.homeDeleted) {
+                    settings.homeDeleted = settings.homeDeleted + (key to System.currentTimeMillis())
+                    settings.homeOrder = settings.homeOrder - key
+                }
+                putBackHome?.invoke()
+                return
+            }
+            if (key in settings.homeDeleted) settings.homeDeleted = settings.homeDeleted - key
+            settings.homeOrder = order
+            putBackHome?.invoke()
+            val said = when (result) {
+                AppRemover.Result.NotPaired -> context.getString(R.string.options_delete_pair_again, name)
+                is AppRemover.Result.Failed -> context.getString(R.string.options_delete_failed, name, result.why)
+                AppRemover.Result.Done -> return
+            }
+            Toast.makeText(context, said, Toast.LENGTH_LONG).show()
+        }
 
         /** A row at rest has no platter; with the focus, tvOS's focus material (white at 97%). */
         private const val ROW_REST = 0x00FFFFFF

@@ -52,6 +52,9 @@
     <string name="store_deleted">Deleted from Home</string>
     <string name="store_deleted_about">It goes back at the end of Home.</string>
     <string name="store_put_back">Press OK to put %1$s back on Home</string>
+    <!-- Said when an app the TV came with couldn't go back on the TV. -->
+    <string name="store_put_back_failed">Couldn’t put %1$s back: %2$s</string>
+    <string name="store_put_back_pair">Mango has to pair with the TV again to put %1$s back.</string>
     <string name="store_play">Google Play</string>
     <string name="store_all_apps">App store</string>
     <string name="store_about_play">Every app for this TV, from Google.</string>

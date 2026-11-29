@@ -5,3 +5,11 @@
 -keepclasseswithmembernames class * {
     native <methods>;
 }
+
+# Mango's line to the TV's shell (shell/TvShell.kt): LibADB finds Conscrypt's provider by name, and
+# Conscrypt's and SPAKE2's native code find their classes over JNI.
+-keep class io.github.muntashirakon.adb.** { *; }
+-keep class io.github.muntashirakon.crypto.spake2.** { *; }
+-keep class org.conscrypt.** { *; }
+-dontwarn com.android.org.conscrypt.SSLParametersImpl
+-dontwarn org.apache.harmony.xnet.provider.jsse.SSLParametersImpl

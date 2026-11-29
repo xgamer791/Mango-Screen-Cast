@@ -9,6 +9,9 @@ import android.content.pm.PackageInfo
 import android.widget.LinearLayout
 import com.mangoscreencast.tv.R
 import com.mangoscreencast.tv.Settings
+import com.mangoscreencast.tv.shell.AppRemover
+import com.mangoscreencast.tv.shell.Pairing
+import com.mangoscreencast.tv.shell.TvShell
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,12 +26,15 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import org.robolectric.shadows.ShadowAlertDialog
+import org.robolectric.shadows.ShadowToast
+import java.util.concurrent.Executor
 
 /**
- * Delete App, on every tile's options as on tvOS's: an app the TV can uninstall goes through the TV's uninstaller
- * (which asks), and its tile goes once it has; an app built into the TV (which Android TV won't uninstall), and
- * News and Mango's own pages, Mango asks about as tvOS does (Cancel with the focus) and Home takes off. While the
- * Streaming Store, where they're put back, is itself deleted, every tile's options can put them all back.
+ * Delete App, on every tile's options as on tvOS's: Mango asks as tvOS does (Cancel with the focus); an app is then
+ * deleted from the TV through its shell, one the TV came with too (pairing with the TV first, once), and News and
+ * Mango's own pages come off Home. Before Mango has paired, an app the TV can uninstall goes through the TV's
+ * uninstaller (which asks). While the Streaming Store, where they're put back, is itself deleted, every tile's
+ * options can put them all back.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h540dp-xhdpi")
@@ -39,10 +45,24 @@ class AppOptionsDeleteTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val home by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
+    /** What the TV's shell was asked, and what it says. */
+    private val asked = mutableListOf<String>()
+    private var says = "Success"
+
     @After
     fun noHome() {
         AppOptionsActivity.deleteHome = null
         AppOptionsActivity.putBackHome = null
+        Pairing.stop()
+        AppRemover.shell = TvShell::run
+    }
+
+    /** The TV has paired with Mango, and its shell answers at once. */
+    private fun paired() {
+        app.getSharedPreferences("tv_shell", 0).edit().putBoolean("paired", true).commit()
+        AppRemover.worker = Executor { it.run() }
+        AppRemover.main = Executor { it.run() }
+        AppRemover.shell = { _, commands -> asked += commands; TvShell.Answer.Said(commands.map { says }) }
     }
 
     private fun sheet(open: (Activity) -> Unit): AppOptionsActivity {
@@ -105,17 +125,77 @@ class AppOptionsDeleteTest {
     }
 
     @Test
-    fun anAppBuiltIntoTheTvComesOffHomeAndStaysInstalled() {
+    fun anAppBuiltIntoTheTvPairsWithTheTvFirstAndGoesOnceDeleted() {
         install("com.example.builtin", "Built In", ApplicationInfo.FLAG_SYSTEM)
         val options = sheet { AppOptionsActivity.open(it, "com.example.builtin", "pkg:com.example.builtin") }
         assertEquals(listOf("Edit Home Screen", "Open", "App info", "Delete App"), rowNames(options))
         choose(options, "Delete App")
         val dialog = ShadowAlertDialog.getLatestAlertDialog()
-        assertEquals(app.getString(R.string.options_delete_built_in), shadowOf(dialog).message.toString())
+        assertEquals("Delete “Built In”?", shadowOf(dialog).title.toString())
+        assertEquals(listOf(R.string.options_delete_app, R.string.options_delete_built_in, R.string.options_delete_pair).joinToString(" ", transform = app::getString),
+            shadowOf(dialog).message.toString())
+        assertTrue("Cancel has the focus", dialog.getButton(AlertDialog.BUTTON_NEGATIVE).isFocused)
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         frames(50)
+        assertEquals(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS, shadowOf(app).nextStartedActivity.action)
+        assertTrue("pairing", Pairing.underWay)
+        assertEquals("the tile stays until the app's deleted", emptyList<String>(), deleted)
+    }
+
+    @Test
+    fun pairedAnAppBuiltIntoTheTvIsDeletedWithItsUpdatesAndItsTileGoes() {
+        paired()
+        install("com.example.builtin", "Built In", ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)
+        val options = sheet { AppOptionsActivity.open(it, "com.example.builtin", "pkg:com.example.builtin") }
+        choose(options, "Delete App")
+        val dialog = ShadowAlertDialog.getLatestAlertDialog()
+        assertEquals(listOf(R.string.options_delete_app, R.string.options_delete_built_in).joinToString(" ", transform = app::getString),
+            shadowOf(dialog).message.toString())
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        frames(50)
+        assertEquals(listOf("pm uninstall-system-updates com.example.builtin", "pm uninstall --user 0 com.example.builtin"), asked)
         assertEquals(listOf("pkg:com.example.builtin"), deleted)
-        assertNull("nothing for the TV to uninstall", shadowOf(options).nextStartedActivity)
+        assertTrue("pkg:com.example.builtin" in Settings(app).homeDeleted)
+        assertFalse(Pairing.underWay)
+    }
+
+    @Test
+    fun pairedAnAppTheTvCanUninstallIsDeletedAfterMangosQuestion() {
+        paired()
+        install("com.example.mine", "Mine", 0)
+        val options = sheet { AppOptionsActivity.open(it, "com.example.mine", "pkg:com.example.mine") }
+        choose(options, "Delete App")
+        val dialog = ShadowAlertDialog.getLatestAlertDialog()
+        assertEquals(app.getString(R.string.options_delete_app), shadowOf(dialog).message.toString())
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        frames(50)
+        assertEquals(listOf("pm uninstall com.example.mine"), asked)
+        assertNull("no second question from the TV's uninstaller", shadowOf(options).nextStartedActivity)
+        assertEquals(listOf("pkg:com.example.mine"), deleted)
+    }
+
+    @Test
+    fun anAppTheTvWontDeleteComesBackWhereItWasAndMangoSaysWhy() {
+        paired()
+        says = "Failure [DELETE_FAILED_INTERNAL_ERROR]"
+        Settings(app).homeOrder = listOf("app:YouTube", "pkg:com.example.builtin", "page:SPORTS")
+        install("com.example.builtin", "Built In", ApplicationInfo.FLAG_SYSTEM)
+        val options = sheet { AppOptionsActivity.open(it, "com.example.builtin", "pkg:com.example.builtin") }
+        choose(options, "Delete App")
+        // Home takes it off as it's asked to (as HomeActivity's delete does).
+        AppOptionsActivity.deleteHome = { key ->
+            deleted += key
+            Settings(app).apply {
+                homeDeleted = homeDeleted + (key to 1L)
+                homeOrder = homeOrder - key
+            }
+        }
+        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        frames(50)
+        assertEquals(emptyMap<String, Long>(), Settings(app).homeDeleted)
+        assertEquals(listOf("app:YouTube", "pkg:com.example.builtin", "page:SPORTS"), Settings(app).homeOrder)
+        assertTrue("Home drawn again", putBack > 0)
+        assertEquals("Couldn’t delete Built In: DELETE_FAILED_INTERNAL_ERROR", ShadowToast.getTextOfLatestToast())
     }
 
     @Test

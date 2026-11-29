@@ -10,6 +10,8 @@ import android.os.Looper
 import android.view.Display
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import com.mangoscreencast.tv.shell.Pairing
 import java.lang.ref.WeakReference
 import java.util.concurrent.Executor
 
@@ -37,6 +39,10 @@ import java.util.concurrent.Executor
  * And it gives the gear's panel its Liquid Glass over another app: a picture of the screen as the
  * panel opens ([screenshot]), frosted at once for the panel to be glass over, and nothing else.
  *
+ * And while Mango is pairing with the TV (Pairing: once, so Delete App can delete an app built into the
+ * TV), and only then, it reads the TV's settings on screen, takes them to Wireless debugging's Pair device
+ * with pairing code, and reads the code there. It reads no other app, and nothing at any other time.
+ *
  * It's turned on once over adb, as the TV's own settings are off:
  * `adb shell settings put secure enabled_accessibility_services
  * com.mangoscreencast.tv/com.mangoscreencast.tv.ui.GearKeyService`
@@ -62,9 +68,63 @@ class GearKeyService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        event ?: return
+        if (watching) {
+            if (!Pairing.underWay) watchSettings(false)
+            else if (event.packageName == Pairing.SETTINGS_PACKAGE && !stepWaiting) {
+                stepWaiting = true
+                main.postDelayed(pairingStep, STEP_MS)
+            }
+        }
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         front = "${event.packageName}/${event.className}"
         FrontWindow.seen(event.packageName?.toString().orEmpty(), event.className?.toString().orEmpty())
+    }
+
+    /** Whether it's reading the TV's settings for a pairing (Pairing). */
+    private var watching = false
+    private var labels: Pairing.Labels? = null
+    private var stepWaiting = false
+
+    /** The TV's settings, read for a pairing as they settle: a step on (Pairing.seen). */
+    private val pairingStep: Runnable = Runnable {
+        stepWaiting = false
+        if (!Pairing.underWay) return@Runnable watchSettings(false)
+        rootInActiveWindow?.takeIf { it.packageName == Pairing.SETTINGS_PACKAGE }?.let { root ->
+            val words = labels ?: Pairing.labels(this).also { labels = it }
+            Pairing.seen(this, ScreenNode(root, null), words) { performGlobalAction(GLOBAL_ACTION_HOME) }
+        }
+        // And again in a moment: a step that changed nothing on screen sends no event.
+        stepWaiting = true
+        main.postDelayed(pairingStep, POLL_MS)
+    }
+
+    /** Hears the TV's settings change on screen, with their views' names, only while a pairing is under way. */
+    private fun watchSettings(on: Boolean) {
+        if (watching == on) return
+        watching = on
+        labels = null
+        val info = serviceInfo ?: return
+        info.eventTypes = if (on) AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+            else AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        info.flags = if (on) info.flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+            else info.flags and AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS.inv()
+        serviceInfo = info
+        main.removeCallbacks(pairingStep)
+        stepWaiting = on
+        if (on) main.postDelayed(pairingStep, STEP_MS)
+    }
+
+    /** A node of the screen, for Pairing. */
+    private class ScreenNode(private val info: AccessibilityNodeInfo, override val parent: Pairing.Node?) : Pairing.Node {
+        override val text get() = info.text?.toString()
+        override val viewId: String? get() = info.viewIdResourceName
+        override val clickable get() = info.isClickable
+        override val checkable get() = info.isCheckable
+        override val scrollable get() = info.isScrollable
+        override val children by lazy { (0 until info.childCount).mapNotNull { at -> info.getChild(at)?.let { ScreenNode(it, this) } } }
+        override fun click() = info.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        override fun scrollForward() = info.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
     }
 
     override fun onInterrupt() {}
@@ -115,10 +175,14 @@ class GearKeyService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         sleepTimer()
+        Pairing.started = { main.post { watchSettings(true) } }
+        if (Pairing.underWay) watchSettings(true)
     }
 
     override fun onDestroy() {
         main.removeCallbacks(sleep)
+        main.removeCallbacks(pairingStep)
+        Pairing.started = null
         if (running?.get() === this) running = null
         super.onDestroy()
     }
@@ -140,6 +204,10 @@ class GearKeyService : AccessibilityService() {
 
     companion object {
         private var running: WeakReference<GearKeyService>? = null
+
+        /** How long the TV's settings are left to settle before a pairing reads them. */
+        private const val STEP_MS = 300L
+        private const val POLL_MS = 700L
 
         /** Moonlight's games for one computer (its AppView), with its list of computers behind. */
         private const val MOONLIGHT_GAMES = "com.limelight/com.limelight.AppView"

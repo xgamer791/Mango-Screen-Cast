@@ -18,7 +18,17 @@
     <string name="options_delete_title">Delete “%1$s”?</string>
     <string name="options_delete_confirm">Delete</string>
     <string name="options_delete_tile">It comes off Home. The Streaming Store can put it back.</string>
-    <string name="options_delete_built_in">It’s built into the TV, so it stays installed, but it comes off Home. The Streaming Store can put it back.</string>
+    <!-- Asked before an app is deleted from the TV: as tvOS says it, then the lines that apply. -->
+    <string name="options_delete_app">Deleting it also deletes its data from the TV.</string>
+    <string name="options_delete_built_in">It came with the TV, so the Streaming Store can put it back.</string>
+    <string name="options_delete_pair">First Mango pairs with the TV, once: it opens Wireless debugging in the TV’s settings and does the rest itself.</string>
+    <string name="options_delete_warn_play_store">Apps can’t be installed or updated until it’s back.</string>
+    <string name="options_delete_warn_settings">The TV’s own settings won’t open until it’s back.</string>
+    <string name="options_delete_warn_live_tv">The TV’s inputs and channels won’t open until it’s back.</string>
+    <!-- Said when an app couldn't be deleted (its tile comes back). -->
+    <string name="options_delete_failed">Couldn’t delete %1$s: %2$s</string>
+    <string name="options_delete_pair_again">Mango has to pair with the TV again. Delete %1$s again to pair.</string>
+    <string name="options_delete_no_pairing">Mango couldn’t open the TV’s settings to pair with it.</string>
     <string name="options_delete_store">It comes off Home. Until it’s back, holding OK on any app has Put Back Deleted Apps.</string>
     <!-- While the Streaming Store tile is itself deleted. -->
     <string name="options_put_back">Put Back Deleted Apps</string>
