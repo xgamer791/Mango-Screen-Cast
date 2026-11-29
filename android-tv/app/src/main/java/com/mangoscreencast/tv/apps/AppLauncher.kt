@@ -3,9 +3,11 @@ package com.mangoscreencast.tv.apps
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Process
 
 /**
  * Finds which of the [StreamingApps] this TV has, and opens them: an
@@ -68,6 +70,35 @@ class AppLauncher(private val packageManager: PackageManager, private val onFire
 
     /** Moonlight, for the Moonlight tile, if the TV has it. */
     fun moonlight(): Intent? = MOONLIGHT_PACKAGES.firstNotNullOfOrNull { launchIntent(it) }
+
+    /**
+     * Opens Moonlight straight on its computer's games, skipping its list of computers: Moonlight
+     * keeps a shortcut for each computer it has reached (its dynamic shortcuts), and the TV's home
+     * screen may open another app's shortcuts. The computer reached most recently, if several.
+     * False if there's none, or this app isn't the TV's home screen.
+     */
+    fun moonlightComputer(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) return false
+        val apps = context.getSystemService(LauncherApps::class.java) ?: return false
+        return try {
+            if (!apps.hasShortcutHostPermission()) return false
+            val query = LauncherApps.ShortcutQuery()
+                .setPackage(MOONLIGHT_PACKAGES.first())
+                .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC)
+            val computer = apps.getShortcuts(query, Process.myUserHandle())
+                ?.filter { it.isEnabled }
+                ?.maxByOrNull { it.lastChangedTimestamp }
+                ?: return false
+            apps.startShortcut(computer, null, null)
+            true
+        } catch (_: SecurityException) {
+            false
+        } catch (_: IllegalStateException) {
+            false
+        } catch (_: ActivityNotFoundException) {
+            false
+        }
+    }
 
     /** The first of `packages` this TV has (RetroArch's or Moonlight's, for their tiles' options). */
     fun firstInstalled(packages: List<String>): String? = packages.firstOrNull { launchIntent(it) != null }
