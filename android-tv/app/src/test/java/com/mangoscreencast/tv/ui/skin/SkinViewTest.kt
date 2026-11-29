@@ -178,7 +178,12 @@ class SkinViewTest {
         assertTrue(rows[0].twoLine)
         assertEquals(long, rows[0].shownSecond.toString())
         assertEquals("", rows[0].shownValue.toString())
-        assertEquals("50 dp tall", 100, rows[0].height)
+        val tall = rows[0].height
+        assertTrue("not a capsule: $tall", tall != 66)
+        assertTrue("laid out: $tall", tall != 0)
+        assertTrue("measured: ${rows[0].measuredHeight}", rows[0].measuredHeight == 100)
+        assertTrue("no smaller: $tall", tall >= 100)
+        assertEquals("50 dp tall", 100, tall)
         assertEquals("the next row is still 6 dp under it", 12, place(rows[1]).top - place(rows[0]).bottom)
     }
 
