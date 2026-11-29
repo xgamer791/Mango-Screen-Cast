@@ -32,6 +32,10 @@ class AudioPlayer {
     @Volatile
     var enabled = true
 
+    /** Kept quiet for now, whatever the setting: mirroring started during a game in Moonlight, whose sound is the TV's until it's over (MangoApp). */
+    @Volatile
+    var held = false
+
     @Synchronized
     fun configure(ct: Int, samplesPerFrame: Int) {
         release()
@@ -65,7 +69,7 @@ class AudioPlayer {
 
     @Synchronized
     fun submit(frame: ByteBuffer, ct: Int) {
-        if (!enabled) return
+        if (!enabled || held) return
         when (ct) {
             CT_PCM -> {
                 // UxPlay hands PCM over as 16-bit little-endian, which is what AudioTrack takes.
