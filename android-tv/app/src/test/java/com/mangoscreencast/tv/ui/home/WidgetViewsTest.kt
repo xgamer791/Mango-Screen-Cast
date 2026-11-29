@@ -228,6 +228,57 @@ class WidgetViewsTest {
         data.stop(this)
     }
 
+    /** Every TextView in [view] showing [text]. */
+    private fun textViews(view: View, text: String): List<TextView> = when (view) {
+        is TextView -> listOf(view).filter { it.text.toString() == text }
+        is ViewGroup -> (0 until view.childCount).flatMap { textViews(view.getChildAt(it), text) }
+        else -> emptyList()
+    }
+
+    @Test
+    fun withNothingFreshAWidgetSaysItsNameAndUpdating() {
+        val data = WidgetData.of(activity).apply { now = { halfPastThree } }
+        for (size in WidgetSize.entries) {
+            val weather = WeatherWidget(activity, size)
+            assertFalse(weather.bind(data))
+            assertEquals(size.name, listOf("San Antonio", "Updating…"), texts(weather.view))
+            assertEquals("San Antonio, Updating…", weather.view.contentDescription)
+            val spurs = SpursWidget(activity, size)
+            assertFalse(spurs.bind(data))
+            assertEquals(size.name, listOf("Spurs", "Updating…"), texts(spurs.view))
+        }
+    }
+
+    @Test
+    fun updatingIsInTheWidgetsOwnTypeInTheSecondaryGrey() {
+        val data = WidgetData.of(activity).apply { now = { halfPastThree } }
+        val sp = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 1f, activity.resources.displayMetrics)
+        for ((size, words) in listOf(SMALL to 9.5f, MEDIUM to 10f, LARGE to 10f)) {
+            val weather = WeatherWidget(activity, size).apply { bind(data) }
+            val updating = textViews(weather.view, "Updating…").single()
+            assertEquals(WIDGET_SECONDARY, updating.currentTextColor)
+            assertEquals(size.name, words * sp, updating.textSize, 0.01f)
+            val name = textViews(weather.view, "San Antonio").single()
+            assertEquals(WIDGET_TEXT, name.currentTextColor)
+            assertEquals(11 * sp, name.textSize, 0.01f)
+        }
+    }
+
+    @Test
+    fun updatingGoesOnceThereIsSomethingToShow() {
+        val data = WidgetData.of(activity).apply { now = { halfPastThree } }
+        val weather = WeatherWidget(activity, MEDIUM).apply { bind(data) }
+        weather.show(forecast, Weather.SAN_ANTONIO, halfPastThree)
+        assertEquals(weatherTop + hours, texts(weather.view))
+        val now = at(Calendar.NOVEMBER, 29, 15, 15)
+        val spurs = SpursWidget(activity, LARGE).apply { bind(data) }
+        spurs.show(live, noLogo, upcoming)
+        assertEquals(texts(spurs(LARGE, live, now).view), texts(spurs.view))
+        // And back to Updating… if what it had goes stale.
+        assertFalse(spurs.bind(data))
+        assertEquals(listOf("Spurs", "Updating…"), texts(spurs.view))
+    }
+
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun aBigScoreShrinksToFitASmallWidget() {

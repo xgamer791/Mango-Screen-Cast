@@ -163,6 +163,51 @@ private class Lay(private val context: Context) {
 }
 
 /**
+ * What a widget shows while it has nothing fresh (just started, or no answer for over three hours): its name and
+ * "Updating…" in the secondary grey where its words begin, in its own type, so it keeps its cell on Home and
+ * nothing there jumps. Showing it hides the widget's own parts; clearing it gives them back as they were.
+ */
+private class Updating(context: Context, private val glass: LiquidGlassLayout, lay: Lay, words: Float) {
+    private val name = widgetText(context, 11f, R.font.inter_display_semibold)
+    private val column = lay.column().apply {
+        addView(name, lay.at())
+        addView(widgetText(context, words, color = WIDGET_SECONDARY).apply { text = UPDATING }, lay.at(top = 3f))
+        visibility = View.GONE
+    }
+
+    /** The widget's own parts and how each was, while this shows. */
+    private val hidden = LinkedHashMap<View, Int>()
+
+    init {
+        glass.addView(column, lay.at().apply { gravity = Gravity.START })
+    }
+
+    fun show(title: String) {
+        name.text = title
+        glass.contentDescription = "$title, $UPDATING"
+        if (column.visibility == View.VISIBLE) return
+        for (i in 0 until glass.childCount) {
+            val part = glass.getChildAt(i)
+            if (part === column) continue
+            hidden[part] = part.visibility
+            part.visibility = View.GONE
+        }
+        column.visibility = View.VISIBLE
+    }
+
+    fun clear() {
+        if (column.visibility != View.VISIBLE) return
+        column.visibility = View.GONE
+        for ((part, visibility) in hidden) part.visibility = visibility
+        hidden.clear()
+    }
+
+    companion object {
+        const val UPDATING = "Updating…"
+    }
+}
+
+/**
  * A day's temperatures on the Large Weather widget's scale: a track the width of the scale ([min] to [max]),
  * filled from the day's [low] to its [high], and on today's a dot where it is [now].
  */
@@ -224,6 +269,7 @@ class WeatherWidget(private val context: Context, val size: WidgetSize = WidgetS
     private val highLow = widgetText(context, if (size == SMALL) 9.5f else 10f, color = WIDGET_SECONDARY)
     private val hours = lay.row(Gravity.TOP)
     private val days = lay.column()
+    private val updating: Updating
 
     /** The Large widget's day ranges, today first (tests). */
     internal val rangeBars = mutableListOf<RangeBar>()
@@ -263,9 +309,11 @@ class WeatherWidget(private val context: Context, val size: WidgetSize = WidgetS
                 view.addView(days, lay.at(Lay.MATCH))
             }
         }
+        updating = Updating(context, view, lay, if (size == SMALL) 9.5f else 10f)
     }
 
     fun show(forecast: Weather.Forecast, place: Weather.Place, now: Long) {
+        updating.clear()
         city.text = place.name
         temperature.text = "${forecast.temperature}°"
         sky.setImageResource(Weather.icon(forecast.code, forecast.isDay))
@@ -289,9 +337,13 @@ class WeatherWidget(private val context: Context, val size: WidgetSize = WidgetS
         }
     }
 
-    /** Shows what [data] has; false when it has no weather fresh enough to show. */
+    /** Shows what [data] has; false when it has no weather fresh enough to show, and it says it's updating. */
     fun bind(data: WidgetData): Boolean {
-        val forecast = data.forecast ?: return false
+        val forecast = data.forecast
+        if (forecast == null) {
+            updating.show(data.place.name)
+            return false
+        }
         show(forecast, data.place, data.now())
         return true
     }
@@ -372,6 +424,7 @@ class SpursWidget(private val context: Context, val size: WidgetSize = WidgetSiz
     private val leaders = lay.column()
     private val leadersRule = lay.rule(7f, 7f)
     private val nextGames = lay.column()
+    private val updating: Updating
 
     init {
         view.widgetGlass()
@@ -424,10 +477,12 @@ class SpursWidget(private val context: Context, val size: WidgetSize = WidgetSiz
                 addView(venue, lay.at(start = 8f))
             }, lay.at(Lay.MATCH))
         }
+        updating = Updating(context, view, lay, if (size == SMALL) 9.5f else 10f)
     }
 
     /** Shows [face]; [logo] gives a team's logo by its abbreviation; [upcoming] are the games coming up (for Large). */
     fun show(face: SpursFace, logo: (String) -> Bitmap?, upcoming: List<Spurs.Upcoming> = emptyList()) {
+        updating.clear()
         val pre = face.state == Spurs.State.PRE
         spursLogo.setImageBitmap(logo(face.spurs.abbreviation))
         opponentLogo.setImageBitmap(logo(face.opponent.abbreviation))
@@ -462,9 +517,13 @@ class SpursWidget(private val context: Context, val size: WidgetSize = WidgetSiz
             .filter { it.isNotEmpty() }.joinToString(", ")
     }
 
-    /** Shows what [data] has; false when it has no game fresh enough to show. */
+    /** Shows what [data] has; false when it has no game fresh enough to show, and it says it's updating. */
     fun bind(data: WidgetData): Boolean {
-        val face = data.spurs ?: return false
+        val face = data.spurs
+        if (face == null) {
+            updating.show(NAME)
+            return false
+        }
         show(face, data::logo, data.upcoming(WidgetData.SCHEDULE_KEPT))
         return true
     }
@@ -588,6 +647,8 @@ class SpursWidget(private val context: Context, val size: WidgetSize = WidgetSiz
     internal val topText: CharSequence get() = line.text
 
     private companion object {
+        /** Its name while it has nothing to show. */
+        const val NAME = "Spurs"
         const val NO_TV = "TV not announced"
         const val NEXT_GAMES = 3
 
