@@ -396,7 +396,7 @@ class StockMenuSkin internal constructor(private val context: Context, private v
         const val EXPECT_MS = 2000L
 
         /** How long the last drawing stays while their menu can't be read, and how soon it's looked at again. */
-        const val GRACE_MS = 350L
+        const val GRACE_MS = 900L
         const val AGAIN_MS = 50L
 
         /** A frame, and how often a menu is read afresh in case it changed without saying so. */
