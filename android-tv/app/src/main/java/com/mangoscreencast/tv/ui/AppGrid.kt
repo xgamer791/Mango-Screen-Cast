@@ -17,6 +17,7 @@ import android.view.animation.PathInterpolator
 import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
 import com.mangoscreencast.tv.R
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -131,10 +132,19 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         name(at)
     }
 
-    /** Where the grid is scrolled to with row `row` focused, in px. */
+    /**
+     * Where the grid is scrolled to with row `row` focused, in px: the dock at the top, then a whole row
+     * further for as long as the focused icon, grown, and its name under it would run into the bottom
+     * [BOTTOM_SAFE] of the screen. Rows under it can run off the bottom; the focused one never does.
+     */
     fun scrollFor(row: Int): Int {
         if (row <= 0) return 0
-        return ((GRID_SCROLL + max(0, row - LAST_ROW_ON_SCREEN) * AppleTv.ROW_PITCH) * dp).roundToInt()
+        val page = (if (height > 0) height else resources.displayMetrics.heightPixels) / dp
+        title.measure(MeasureSpec.makeMeasureSpec((TITLE_WIDTH * dp).roundToInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        val bottom = AppleTv.DOCK_ROW_TOP + row * AppleTv.ROW_PITCH + (AppleTv.ICON_H + AppleTv.ICON_FOCUSED_H) / 2 +
+            TITLE_GAP + title.measuredHeight / dp + BOTTOM_SAFE
+        val rows = max(0f, ceil((bottom - GRID_SCROLL - page) / AppleTv.ROW_PITCH))
+        return ((GRID_SCROLL + rows * AppleTv.ROW_PITCH) * dp).roundToInt()
     }
 
     /** The name of tile `at`, faded in under it at its focused size. */
@@ -252,11 +262,13 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     companion object {
         /**
          * Scrolled into the rows, the dock's icons sit 106 pt from the top (measured on tvOS 26's Home), so the
-         * grid has moved up 824 - 106 pt; rows up to the fourth are then on screen, and each further one moves
-         * it a row more.
+         * grid has moved up 824 - 106 pt; rows up to the third are then on screen with room for the focused
+         * one's name, and each further one moves it a row more (scrollFor).
          */
         const val GRID_SCROLL = AppleTv.DOCK_ROW_TOP - 53f
-        const val LAST_ROW_ON_SCREEN = 3
+
+        /** tvOS's safe area at the bottom of the screen (60 pt), kept clear under the focused icon's name. */
+        const val BOTTOM_SAFE = 30f
 
         /** The grid's glide to a row. */
         const val GLIDE_MS = 420L
