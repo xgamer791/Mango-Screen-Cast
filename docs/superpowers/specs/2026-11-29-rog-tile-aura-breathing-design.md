@@ -22,8 +22,12 @@ breath every 4 seconds.
 - No glow: only the eye's own colour changes; nothing is drawn around it.
 - The phase comes from the clock (`SystemClock.uptimeMillis() % 4000`), so the breath carries on smoothly
   when the tile moves, and any copy of the tile breathes in step.
-- It runs only while the tile is on screen: while its window is visible and it's attached. Home behind an
-  app, the screensaver or standby stops it, and nothing is scheduled then.
+- It runs only while the eye is seen: attached, its window visible and focused, and within the screen.
+  Every new colour redraws Home's whole 1440p page, so: Home behind an app, the screensaver or standby
+  schedules nothing; the gear's panel or an app's options over Home (which take the focus, Home only
+  frosted behind them) stop it; scrolled out of sight it draws nothing and looks again every 250 ms; a frame
+  whose colour hasn't moved isn't drawn. (Measured on the TV with the first version: Home kept drawing
+  24+ frames a second behind the idle gear panel.)
 - 30 updates a second (every 33 ms) are plenty for a 4 s fade and keep the 1440p canvas's redraws light.
 - With Android's animations turned off (animator duration scale 0), the eye is steady Aura red.
 - Edit Home Screen moves the same view, so the tile keeps breathing wherever it's put. Only Home's tile
