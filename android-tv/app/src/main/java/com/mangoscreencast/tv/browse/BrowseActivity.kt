@@ -18,11 +18,13 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
+import android.widget.Toast
 import com.mangoscreencast.tv.R
 import com.mangoscreencast.tv.Settings
 import com.mangoscreencast.tv.apps.AppLauncher
 import com.mangoscreencast.tv.apps.StreamingApp
 import com.mangoscreencast.tv.apps.StreamingApps
+import com.mangoscreencast.tv.shell.AppRemover
 import com.mangoscreencast.tv.ui.Canvas1440Layout
 import com.mangoscreencast.tv.ui.HomeTiles
 import com.mangoscreencast.tv.ui.HomeWallpaper
@@ -232,8 +234,30 @@ class BrowseActivity : Activity() {
         return if (tiles.isEmpty()) null else RowsView.Row(getString(R.string.store_deleted), tiles)
     }
 
-    /** Puts tile `key` back on Home, at the end; the focus stays in the row, or goes to the first tile once it's empty. */
+    /**
+     * Puts tile `key` back on Home, at the end; the focus stays in the row, or goes to the first tile once it's empty.
+     * An app the TV came with that Delete App deleted goes back on the TV first, from its own copy (AppRemover).
+     */
     private fun putBack(key: String) {
+        val builtIn = AppRemover.deletedBuiltIn(this, HomeTiles.packagesOf(key))
+        if (builtIn == null) return shown(key)
+        AppRemover.putBack(this, builtIn) { result ->
+            when (result) {
+                AppRemover.Result.Done -> if (!isDestroyed) shown(key) else Settings(applicationContext).let { settings ->
+                    // Left before it was back: Home has it all the same.
+                    settings.homeDeleted = settings.homeDeleted - key
+                    settings.homeOrder = settings.homeOrder - key
+                }
+                AppRemover.Result.NotPaired ->
+                    Toast.makeText(applicationContext, getString(R.string.store_put_back_pair, HomeTiles.name(this, key)), Toast.LENGTH_LONG).show()
+                is AppRemover.Result.Failed ->
+                    Toast.makeText(applicationContext, getString(R.string.store_put_back_failed, HomeTiles.name(this, key), result.why), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    /** Tile `key` is back on Home: off the row. */
+    private fun shown(key: String) {
         val settings = Settings(this)
         val row = rows.frames.indexOfFirst { frames -> frames.any { it.hasFocus() } }
         val at = rows.frames.getOrNull(row)?.indexOfFirst { it.hasFocus() } ?: 0

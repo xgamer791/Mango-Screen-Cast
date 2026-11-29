@@ -36,13 +36,21 @@ iPad: put your Mac's screen on it, or use it as a second display. See
   on a tile brings up its options in a panel like the gear's: Edit Home
   Screen first, as on Apple TV, then for an app Open and App info (the TV's
   own screen for the app: force stop, storage and cache, permissions), and
-  last **Delete App**, on every tile. An app the TV can uninstall goes
-  through the TV's uninstaller, which asks first, and its tile goes with it.
-  Anything else (an app built into the TV, which Android TV won't uninstall,
-  News, Mango's own pages like Sports, a streaming app the TV doesn't have)
-  is asked about as Apple TV asks ("Delete “Sports”?") and taken off Home;
-  the Streaming Store's **Deleted from Home** row puts any of them back, at
-  the end, and an app installed again comes back by itself. While the
+  last **Delete App**, on every tile. Mango asks as Apple TV asks ("Delete
+  “YouTube”?"), then deletes the app from the TV with its data, through the
+  TV's own shell: an app built into the TV too (YouTube, Netflix, Prime Video,
+  Google Play), which Android TV's uninstaller can't remove, its updates
+  first. For that Mango uses adb from the TV to itself, over Wireless
+  debugging (`shell/TvShell.kt`), and pairs with the TV once, the first time:
+  it turns Wireless debugging on, opens Developer options, and its
+  accessibility service goes to Pair device with pairing code and reads the
+  code itself (`shell/Pairing.kt`), then comes back Home and deletes the app.
+  Until it has paired, an app the TV can uninstall goes through the TV's
+  uninstaller. News, Mango's own pages like Sports, and a streaming app the
+  TV doesn't have just come off Home. The Streaming Store's **Deleted from
+  Home** row puts any of them back, at the end: an app built into the TV
+  goes back on it from its own copy (`cmd package install-existing`), and
+  an app installed again comes back by itself. While the
   Streaming Store tile is itself deleted, every tile's options have Put Back
   Deleted Apps. **Edit Home Screen**, or holding OK for 1.5 seconds, lifts the
   tile: it jiggles as Apple TV's do, the arrows move it anywhere on the grid,

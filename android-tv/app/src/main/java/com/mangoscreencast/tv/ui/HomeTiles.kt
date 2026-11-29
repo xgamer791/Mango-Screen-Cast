@@ -1,6 +1,7 @@
 package com.mangoscreencast.tv.ui
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -190,14 +191,28 @@ object HomeTiles {
 
     // ---- Deleted tiles, as the Streaming Store shows them to put back ----
 
-    /** Tile `key`'s name, or null if there's no such tile now (its app has gone). */
+    /**
+     * The packages that can be behind tile `key`: its own, its streaming app's, or its shortcut's (emulation,
+     * Moonlight); none for News and Mango's pages.
+     */
+    fun packagesOf(key: String): List<String> =
+        packageOf(key)?.let(::listOf)
+            ?: streamingOf(key)?.packages
+            ?: when (shortcutOf(key)) {
+                Shortcut.EMULATION -> AppLauncher.EMULATION_PACKAGES
+                Shortcut.MOONLIGHT -> AppLauncher.MOONLIGHT_PACKAGES
+                else -> emptyList()
+            }
+
+    /** Tile `key`'s name, or null if there's no such tile now (its app has gone, and the TV didn't come with it). */
     fun name(context: Context, key: String): String? {
         shortcutOf(key)?.let { return context.getString(it.label) }
         pageOf(key)?.let { return context.getString(it.label) }
         streamingOf(key)?.let { return it.name }
         val packageName = packageOf(key) ?: return null
         return try {
-            context.packageManager.getApplicationInfo(packageName, 0).loadLabel(context.packageManager).toString()
+            context.packageManager.getApplicationInfo(packageName, PackageManager.MATCH_UNINSTALLED_PACKAGES)
+                .loadLabel(context.packageManager).toString()
         } catch (_: Exception) {
             null
         }
@@ -225,7 +240,7 @@ object HomeTiles {
         val packageName = packageOf(key) ?: return false
         val pm = context.packageManager
         val banner = try {
-            pm.getApplicationInfo(packageName, 0).let { it.loadBanner(pm) ?: it.loadIcon(pm) }
+            pm.getApplicationInfo(packageName, PackageManager.MATCH_UNINSTALLED_PACKAGES).let { it.loadBanner(pm) ?: it.loadIcon(pm) }
         } catch (_: Exception) {
             return false
         }

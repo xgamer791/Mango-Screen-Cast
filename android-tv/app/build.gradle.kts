@@ -94,11 +94,22 @@ android {
     }
 }
 
+// Robolectric brings Conscrypt for the JVM; Android's (for shell/TvShell.kt) can't load its native code there.
+configurations.matching { it.name.contains("UnitTest") }.configureEach {
+    exclude(group = "org.conscrypt", module = "conscrypt-android")
+}
+
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     // Prebuilt OpenSSL for the NDK, published by Google. UxPlay uses it for
     // AirPlay pairing and stream decryption.
     implementation("com.android.ndk.thirdparty:openssl:1.1.1q-beta-1")
+    // Mango's line to the TV's own shell, over Wireless debugging (shell/TvShell.kt), to delete an app
+    // built into the TV: LibADB Android's adb client and pairing, Conscrypt for adb's TLS 1.3, and
+    // Bouncy Castle to make the certificate the TV pairs with.
+    implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
+    implementation("org.conscrypt:conscrypt-android:2.5.3")
+    implementation("org.bouncycastle:bcpkix-jdk15to18:1.81")
 
     testImplementation("junit:junit:4.13.2")
     // Real org.json for JVM tests (android.jar only has stubs).
