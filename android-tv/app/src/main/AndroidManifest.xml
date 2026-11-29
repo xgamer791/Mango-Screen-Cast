@@ -192,6 +192,11 @@
             android:exported="false"
             android:launchMode="singleTop" />
 
+        <activity
+            android:name=".ui.home.SpursPageActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
+
         <!-- The gear's panel (ui/SettingsMenuActivity.kt), a copy of the Hisense's: its own
              task, over the app the gear was pressed in, which it goes back to as it closes. -->
         <activity
