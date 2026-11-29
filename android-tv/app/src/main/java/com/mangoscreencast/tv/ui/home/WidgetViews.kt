@@ -29,7 +29,7 @@ internal const val WIDGET_RULE = 0x66DADFE7
 
 /** A widget's size on Home's 960 x 540 dp page, its corners and its inset. */
 internal const val WIDGET_W_DP = 288f
-internal const val WIDGET_H_DP = 176f
+internal const val WIDGET_H_DP = 196f
 internal const val WIDGET_RADIUS_DP = 20f
 internal const val WIDGET_INSET_DP = 16f
 
@@ -82,8 +82,8 @@ internal fun widgetIcon(context: Context, @DrawableRes res: Int, color: Int = WI
 internal fun widgetRule(context: Context, dp: Float) = View(context).apply {
     setBackgroundColor(WIDGET_RULE)
     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (0.75f * dp).roundToInt().coerceAtLeast(1)).apply {
-        topMargin = (10 * dp).roundToInt()
-        bottomMargin = (10 * dp).roundToInt()
+        topMargin = (8 * dp).roundToInt()
+        bottomMargin = (8 * dp).roundToInt()
     }
 }
 
@@ -101,7 +101,7 @@ class WeatherWidget(private val context: Context) {
     val view = LiquidGlassLayout(context)
     private val dp = context.resources.displayMetrics.density
     private val city = widgetText(context, 13f, R.font.inter_display_semibold)
-    private val temperature = widgetText(context, 50f, R.font.inter_display_regular, spacing = -0.04f)
+    private val temperature = widgetText(context, 46f, R.font.inter_display_regular, spacing = -0.04f)
     private val sky = widgetIcon(context, R.drawable.ic_lucide_cloud)
     private val words = widgetText(context, 12f)
     private val highLow = widgetText(context, 12f, color = WIDGET_SECONDARY)

@@ -22,6 +22,8 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.mangoscreencast.tv.MangoApp
 import com.mangoscreencast.tv.R
+import com.mangoscreencast.tv.ui.home.GlassTheme
+import com.mangoscreencast.tv.ui.home.HomeWidgets
 import com.mangoscreencast.tv.ReceiverService
 import com.mangoscreencast.tv.airplay.AirPlayReceiver
 import com.mangoscreencast.tv.airplay.AirPlayReceiver.State
@@ -52,6 +54,7 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
     private lateinit var wallpaper: HomeWallpaper
     private lateinit var wallpaperBlur: ImageView
     private lateinit var grid: AppGrid
+    private lateinit var widgets: HomeWidgets
 
     private val receiver get() = MangoApp.receiver
     private val updater get() = MangoApp.instance.updater
@@ -114,16 +117,21 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         updateButton = findViewById(R.id.update_button)
         wallpaperBlur = findViewById(R.id.wallpaper_blur)
         grid = findViewById(R.id.app_grid)
+        widgets = findViewById(R.id.home_widgets)
         // A new wallpaper fades in; the dock's glass then frosts it, and the grid's blurred copy is made again.
         // Settings is a whole page of the dock's glass over it: frosted for that now, it's there as Settings opens.
         wallpaper = HomeWallpaper(findViewById(R.id.wallpaper), findViewById(R.id.wallpaper_next), changed = {
             grid.dock.refresh()
+            widgets.refreshGlass()
             blurWallpaper()
             PanelFrost.wallpaper(this)
         })
         grid.onScrolled = { into ->
             intoRows = into
             if (!wallpaperOnly) wallpaperBlur.alpha = into
+            // The widgets go up with the wallpaper's top shelf as the rows come up, fading as they go.
+            widgets.translationY = -into * AppGrid.GRID_SCROLL * resources.displayMetrics.density
+            if (!wallpaperOnly) widgets.alpha = 1f - into
         }
         // A tile set down: Home keeps the order, as Apple TV keeps its Home screen's.
         grid.onDropped = { MangoApp.settings.homeOrder = grid.tiles.mapNotNull(HomeTiles::keyOf) }
@@ -394,11 +402,15 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         handler.postDelayed(recheckUpdates, AppUpdater.RECHECK_INTERVAL_MS)
         wallpaper.start()
         blurWallpaper()
+        widgets.start()
     }
 
     override fun onResume() {
         super.onResume()
         resumed = true
+        // Back from the gear's panel: its Home Screen page may have turned a widget on or off, or the glass dark.
+        grid.dock.shade = GlassTheme.shade(this)
+        widgets.applySettings()
         // Back from the TV's uninstaller: its app's tile goes if it went.
         if (MangoApp.settings.homeDeleting.isNotEmpty()) fillWall()
     }
@@ -423,6 +435,7 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         unregisterReceiver(packages)
         handler.removeCallbacks(recheckUpdates)
         wallpaper.stop()
+        widgets.stop()
         updater.removeListener(this)
         receiver.removeListener(this)
         receiver.release(this)

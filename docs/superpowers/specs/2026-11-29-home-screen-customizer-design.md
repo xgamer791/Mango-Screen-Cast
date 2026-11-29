@@ -43,7 +43,7 @@ and beautiful". Decided with him in the brainstorm (mockups in `~/mango-home-cus
 ## 3. The widgets
 
 - Above Home's top row, on the wallpaper, left-aligned with the row's first tile: Weather, then Spurs (each
-  288 × 176 dp, 16 dp apart, 20 dp corners, Mango's glass in the theme's tint). A widget switched off
+  288 × 196 dp, 16 dp apart, ending 16 dp above the dock, 20 dp corners, Mango's glass in the theme's tint). A widget switched off
   leaves its place to the next. None is ever focused; the remote's focus moves exactly as before.
 - Type: Mango's Inter Display (no new faces); text white, secondary text `#DADFE7`; no accent colours.
   Icons: Lucide only.
