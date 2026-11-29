@@ -58,10 +58,10 @@ class HomeScreenSettingsTest {
     }
 
     @Test
-    fun atFirstWeatherMediumAtTheDocksStartAndTheSpursSmallBesideIt() {
+    fun atFirstUnderTheTimeWeatherMediumAtTheLeftAndTheSpursSmallBesideIt() {
         val settings = HomeScreenSettings(context)
-        assertEquals(Placed("widget:WEATHER", WidgetSize.MEDIUM, 0, 0), settings.placed(Widget.WEATHER))
-        assertEquals(Placed("widget:SPURS", WidgetSize.SMALL, 2, 0), settings.placed(Widget.SPURS))
+        assertEquals(Placed("widget:WEATHER", WidgetSize.MEDIUM, 0, -2), settings.placed(Widget.WEATHER))
+        assertEquals(Placed("widget:SPURS", WidgetSize.SMALL, 2, -2), settings.placed(Widget.SPURS))
         assertEquals(listOf(settings.placed(Widget.WEATHER), settings.placed(Widget.SPURS)), settings.shown())
     }
 
@@ -78,7 +78,7 @@ class HomeScreenSettingsTest {
     fun onlyTheWidgetsThatAreOnAreShown() {
         val settings = HomeScreenSettings(context)
         settings.weather = false
-        assertEquals(listOf(Placed("widget:SPURS", WidgetSize.SMALL, 2, 0)), settings.shown())
+        assertEquals(listOf(Placed("widget:SPURS", WidgetSize.SMALL, 2, -2)), settings.shown())
         assertFalse(settings.on(Widget.WEATHER))
         assertTrue(settings.on(Widget.SPURS))
     }
@@ -88,21 +88,22 @@ class HomeScreenSettingsTest {
         val settings = HomeScreenSettings(context)
         settings.save(Placed("widget:WEATHER", WidgetSize.LARGE, 2, 3))
         settings.weather = false
-        settings.save(Placed("widget:SPURS", WidgetSize.SMALL, 0, 0))
+        settings.save(Placed("widget:SPURS", WidgetSize.SMALL, 0, -1))
         settings.weather = true
-        assertEquals(Placed("widget:WEATHER", WidgetSize.LARGE, 1, 0), settings.placed(Widget.WEATHER))
-        // The Spurs off and on again: Small still, in the first place it fits.
+        // A Large takes both rows above the dock: beside the Spurs.
+        assertEquals(Placed("widget:WEATHER", WidgetSize.LARGE, 1, -2), settings.placed(Widget.WEATHER))
+        // The Spurs off and on again: Small still, in the first place it fits under the time.
         HomeScreenSettings(context).apply { spurs = false; spurs = true }
-        assertEquals(Placed("widget:SPURS", WidgetSize.SMALL, 0, 0), HomeScreenSettings(context).placed(Widget.SPURS))
+        assertEquals(Placed("widget:SPURS", WidgetSize.SMALL, 0, -2), HomeScreenSettings(context).placed(Widget.SPURS))
     }
 
     @Test
     fun aNewWidgetNeverSizedIsItsFirstSize() {
         val settings = HomeScreenSettings(context)
-        settings.save(Placed("widget:WEATHER", WidgetSize.MEDIUM, 2, 0))
+        settings.save(Placed("widget:WEATHER", WidgetSize.MEDIUM, 2, -1))
         settings.spurs = false
         settings.spurs = true
-        assertEquals(Placed("widget:SPURS", WidgetSize.SMALL, 0, 0), settings.placed(Widget.SPURS))
+        assertEquals(Placed("widget:SPURS", WidgetSize.SMALL, 0, -2), settings.placed(Widget.SPURS))
     }
 
     @Test

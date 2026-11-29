@@ -112,7 +112,8 @@ class AppOptionsWidgetTest {
     fun aSizeIsSavedAndHomeLaysItsWidgetsOutAgain() {
         val options = sheet(Widget.SPURS)
         row(options, "Large").performClick()
-        assertEquals(Placed("widget:SPURS", WidgetSize.LARGE, 2, 0), HomeScreenSettings(app).placed(Widget.SPURS))
+        // A Large under the time takes both rows above the dock.
+        assertEquals(Placed("widget:SPURS", WidgetSize.LARGE, 2, -2), HomeScreenSettings(app).placed(Widget.SPURS))
         assertEquals(1, laidOut)
         frames(AppOptionsActivity.CLOSE_MS + 100)
         assertTrue(options.isFinishing)
@@ -130,7 +131,7 @@ class AppOptionsWidgetTest {
     fun theSizeItIsAlreadyChangesNothing() {
         row(sheet(Widget.WEATHER), "Medium").performClick()
         assertEquals(0, laidOut)
-        assertEquals(Placed("widget:WEATHER", WidgetSize.MEDIUM, 0, 0), HomeScreenSettings(app).placed(Widget.WEATHER))
+        assertEquals(Placed("widget:WEATHER", WidgetSize.MEDIUM, 0, -2), HomeScreenSettings(app).placed(Widget.WEATHER))
     }
 
     @Test

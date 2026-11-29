@@ -51,11 +51,11 @@ class AppGridWidgetsTest {
         contentDescription = key
     }
 
-    /** A widget's card as Home makes one: it grows a little with the focus. */
+    /** A widget's card as Home makes one: it keeps its size with the focus. */
     private fun widget(key: String, size: WidgetSize, column: Int, row: Int) = AppGrid.Widget(
         card(key).apply {
-            focusScaleX = 1.04f
-            focusScaleY = 1.04f
+            focusScaleX = 1f
+            focusScaleY = 1f
         },
         Placed(key, size, column, row),
     )
@@ -93,37 +93,6 @@ class AppGridWidgetsTest {
     }
 
     @Test
-    fun weatherMediumAndSpursSmallInTheDockAsTheMockup() {
-        val grid = grid(14, widget("widget:WEATHER", MEDIUM, 0, 0), widget("widget:SPURS", SMALL, 2, 0))
-        // The dock grows up to the widgets' height and 20 dp round them; its bottom stays where it was.
-        assertEquals(listOf(342f, 165f), dock(grid))
-        assertEquals(listOf(x(0), 362f, 274f, 125f), box(item(grid, "widget:WEATHER")))
-        assertEquals(listOf(x(2), 362f, 125f, 125f), box(item(grid, "widget:SPURS")))
-        // The dock's apps centred in its height, beside them.
-        assertEquals(listOf(x(3), 387f, 125f, 75f), box(item(grid, "t0")))
-        assertEquals(listOf(x(5), 387f, 125f, 75f), box(item(grid, "t2")))
-        // The rows below never move.
-        assertEquals(listOf(x(0), 542f, 125f, 75f), box(item(grid, "t3")))
-        assertEquals(listOf(x(0), 672f, 125f, 75f), box(item(grid, "t9")))
-        // Reading order: the widgets where their corners are.
-        assertEquals(listOf("widget:WEATHER", "widget:SPURS", "t0", "t1", "t2", "t3"), grid.items.take(6).map { HomeTiles.keyOf(it) })
-        assertEquals((0 until 14).map { "t$it" }, grid.tiles.map { HomeTiles.keyOf(it) })
-    }
-
-    @Test
-    fun theDockIsAsTallAsItsTallestWidget() {
-        for ((size, top) in listOf(SMALL to 342f, MEDIUM to 342f, LARGE to 212f)) {
-            val grid = grid(8, widget("widget:SPURS", size, 0, 0))
-            val tall = size.heightDp + 40f
-            assertEquals(size.name, listOf(top, tall), dock(grid))
-            assertEquals(size.name, top + 20f, box(item(grid, "widget:SPURS"))[1])
-            assertEquals(size.name, top + 20f + (size.heightDp - 75f) / 2f, box(item(grid, "t0"))[1])
-            // A Large in the dock takes its row alone: the next row's apps are where they always are.
-            assertEquals(size.name, 542f, box(grid.tiles.first { (it.top / dp).roundToInt() > 500 })[1])
-        }
-    }
-
-    @Test
     fun widgetsInTheRowsSitOnTheirRowsTop() {
         val grid = grid(14, widget("widget:WEATHER", LARGE, 0, 1), widget("widget:SPURS", MEDIUM, 2, 2))
         assertEquals(listOf(392f, 115f), dock(grid))
@@ -137,7 +106,7 @@ class AppGridWidgetsTest {
 
     @Test
     fun theNameShowsUnderTilesOnly() {
-        val grid = grid(8, widget("widget:WEATHER", MEDIUM, 0, 0))
+        val grid = grid(8, widget("widget:WEATHER", MEDIUM, 0, -1))
         item(grid, "t0").requestFocus()
         frames(400)
         assertEquals("t0", grid.title.text.toString())
@@ -150,31 +119,68 @@ class AppGridWidgetsTest {
     }
 
     @Test
-    fun aFocusedWidgetGrowsALittleAndLiftsOnItsShadow() {
-        val grid = grid(8, widget("widget:WEATHER", MEDIUM, 0, 0))
+    fun aFocusedWidgetLiftsOnItsShadow() {
+        val grid = grid(8, widget("widget:WEATHER", MEDIUM, 0, -1))
         val weather = item(grid, "widget:WEATHER") as AppleTvCard
         weather.requestFocus()
         frames(AppleTv.FOCUS_IN_MS + 100)
-        assertEquals(1.04f, weather.scaleX, 0.001f)
         assertEquals(1f, weather.light, 0.001f)
     }
 
     @Test
+    fun theFirstTimeTheWidgetsSitUnderTheTimeAndTheDocksAllApps() {
+        val grid = grid(14, widget("widget:WEATHER", MEDIUM, 0, -2), widget("widget:SPURS", SMALL, 2, -2))
+        // On the wallpaper, 16 dp under the time; the dock as it always was.
+        assertEquals(listOf(392f, 115f), dock(grid))
+        assertEquals(listOf(x(0), 64f, 274f, 125f), box(item(grid, "widget:WEATHER")))
+        assertEquals(listOf(x(2), 64f, 125f, 125f), box(item(grid, "widget:SPURS")))
+        assertEquals((0..5).map { listOf(x(it), 412f) }, (0..5).map { box(item(grid, "t$it")).take(2) })
+        assertEquals(listOf(x(0), 542f), box(item(grid, "t6")).take(2))
+        // Reading order: the widgets first, as they're highest.
+        assertEquals(listOf("widget:WEATHER", "widget:SPURS", "t0", "t1"), grid.items.take(4).map { HomeTiles.keyOf(it) })
+        assertEquals((0 until 14).map { "t$it" }, grid.tiles.map { HomeTiles.keyOf(it) })
+    }
+
+    @Test
+    fun aWidgetSavedInTheDockGoesJustAboveItAndTheDockStaysAllApps() {
+        for (size in listOf(SMALL, MEDIUM)) {
+            val grid = grid(8, widget("widget:SPURS", size, 0, 0))
+            assertEquals(size.name, Placed("widget:SPURS", size, 0, -1), grid.widgets[0].placed)
+            assertEquals(size.name, listOf(392f, 115f), dock(grid))
+            assertEquals(size.name, listOf(x(0), 412f), box(item(grid, "t0")).take(2))
+        }
+        // A Large: under the dock is nearer than two rows up.
+        val large = grid(8, widget("widget:SPURS", LARGE, 0, 0))
+        assertEquals(Placed("widget:SPURS", LARGE, 0, 1), large.widgets[0].placed)
+        assertEquals(listOf(392f, 115f), dock(large))
+    }
+
+    @Test
+    fun widgetsAboveTheDockSitOnTheWallpaperUnderTheTime() {
+        val grid = grid(8, widget("widget:SPURS", SMALL, 3, -1), widget("widget:NEWS", SMALL, 5, -2))
+        // The rows hang from the time: row -2 16 dp under it, row -1 a row (130 dp) lower, 73 dp over the dock.
+        assertEquals(listOf(x(3), 194f, 125f, 125f), box(item(grid, "widget:SPURS")))
+        assertEquals("a row up", listOf(x(5), 64f, 125f, 125f), box(item(grid, "widget:NEWS")))
+        assertEquals("under the time", HomeGrid.UNDER_THE_TIME, item(grid, "widget:NEWS").top / dp, 0.5f)
+        // A Large above the dock takes both rows.
+        val large = grid(8, widget("widget:WEATHER", LARGE, 0, -2))
+        assertEquals(listOf(45f, 64f, 274f, 255f), box(item(large, "widget:WEATHER")))
+        assertEquals("nothing above the dock scrolls the grid", 0, large.scrollFor(item(large, "widget:WEATHER")))
+    }
+
+    @Test
     fun theFocusGoesToTheNearestItemEachWay() {
-        val grid = grid(14, widget("widget:WEATHER", MEDIUM, 0, 0), widget("widget:SPURS", SMALL, 2, 0))
+        val grid = grid(14, widget("widget:WEATHER", MEDIUM, 0, -1), widget("widget:SPURS", SMALL, 2, -1))
         fun next(from: String, direction: Int) = HomeTiles.keyOf(item(grid, from).focusSearch(direction)!!)
         assertEquals("widget:SPURS", next("widget:WEATHER", View.FOCUS_RIGHT))
-        assertEquals("t0", next("widget:SPURS", View.FOCUS_RIGHT))
-        assertEquals("widget:SPURS", next("t0", View.FOCUS_LEFT))
         assertEquals("widget:WEATHER", next("widget:SPURS", View.FOCUS_LEFT))
-        // Up from the row under them: onto the widget above.
-        assertEquals("widget:WEATHER", next("t3", View.FOCUS_UP))
-        assertEquals("widget:WEATHER", next("t4", View.FOCUS_UP))
-        assertEquals("widget:SPURS", next("t5", View.FOCUS_UP))
-        assertEquals("t0", next("t6", View.FOCUS_UP))
-        // Down from them: into the row under them.
-        assertTrue(next("widget:WEATHER", View.FOCUS_DOWN) in setOf("t3", "t4"))
-        assertEquals("t5", next("widget:SPURS", View.FOCUS_DOWN))
+        // Up from the dock: onto the widget above.
+        assertEquals("widget:WEATHER", next("t0", View.FOCUS_UP))
+        assertEquals("widget:WEATHER", next("t1", View.FOCUS_UP))
+        assertEquals("widget:SPURS", next("t2", View.FOCUS_UP))
+        // Down from them: into the dock under them.
+        assertTrue(next("widget:WEATHER", View.FOCUS_DOWN) in setOf("t0", "t1"))
+        assertEquals("t2", next("widget:SPURS", View.FOCUS_DOWN))
     }
 
     @Test
@@ -206,73 +212,32 @@ class AppGridWidgetsTest {
     }
 
     @Test
-    fun scrolledIntoTheRowsAGrownDockIsWhollyOnScreen() {
-        // The dock with no widget in it, scrolled to row 1: its top where Apple TV's is.
-        val plain = grid(20)
-        val plainTop = plain.dock.top - plain.scrollFor(1)
-        val grid = grid(20, widget("widget:WEATHER", MEDIUM, 0, 0))
-        assertEquals("grown for the widget, its top at the same place", plainTop, grid.dock.top - grid.scrollFor(1))
-        assertTrue("none of it off the screen", grid.dock.top - grid.scrollFor(1) >= 0)
-    }
-
-    @Test
-    fun widgetsAboveTheDockSitOnTheWallpaperUnderTheTime() {
-        // The dock grown 50 dp for the Medium in it (its top at 342): row -1's bottom 24 dp over it, row -2's a row up.
-        val grid = grid(8, widget("widget:WEATHER", MEDIUM, 0, 0), widget("widget:SPURS", SMALL, 3, -1), widget("widget:NEWS", SMALL, 5, -2))
-        assertEquals(listOf(342f, 165f), dock(grid))
-        assertEquals(listOf(x(3), 193f, 125f, 125f), box(item(grid, "widget:SPURS")))
-        assertEquals(listOf(x(5), 63f, 125f, 125f), box(item(grid, "widget:NEWS")))
-        assertTrue("under the time", item(grid, "widget:NEWS").top / dp >= HomeGrid.UNDER_THE_TIME)
-        assertEquals("the apps start in the dock", listOf(x(2), 387f), box(item(grid, "t0")).take(2))
-        // A Large above a dock of icons: its bottom 24 dp over the dock's top (392).
-        val large = grid(8, widget("widget:WEATHER", LARGE, 0, -2))
-        assertEquals(listOf(45f, 113f, 274f, 255f), box(item(large, "widget:WEATHER")))
-        assertEquals(listOf(392f, 115f), dock(large))
-        assertEquals("nothing above the dock scrolls the grid", 0, large.scrollFor(item(large, "widget:WEATHER")))
-    }
-
-    @Test
-    fun aWidgetAtTheDocksEndGrowsTheDockThatWay() {
-        val grid = grid(8, widget("widget:WEATHER", MEDIUM, 4, 0))
-        val right = grid.dock.right
-        item(grid, "widget:WEATHER").requestFocus()
-        frames(AppleTv.FOCUS_IN_MS + 100)
-        assertEquals(right + AppleTv.DOCK_EDGE_GROWTH * dp, grid.dock.right.toFloat(), 1f)
-        item(grid, "t0").requestFocus()
-        frames(AppleTv.FOCUS_IN_MS + 100)
-        assertEquals("t0 is at the dock's left end", right.toFloat(), grid.dock.right.toFloat(), 1f)
-    }
-
-    @Test
-    fun aLiftedWidgetMovesACellAtATimeAndTheAppsFlowRoundIt() {
-        val grid = grid(14, widget("widget:WEATHER", MEDIUM, 0, 0), widget("widget:SPURS", SMALL, 2, 0))
+    fun aLiftedWidgetMovesACellAtATimeJumpingOverTheDock() {
+        val grid = grid(14, widget("widget:WEATHER", MEDIUM, 0, -1), widget("widget:SPURS", SMALL, 2, -1))
         val spurs = item(grid, "widget:SPURS")
         grid.lift(spurs)
         assertSame(spurs, grid.liftedItem)
         assertTrue(spurs.isFocused)
         assertEquals("only an app's place among the tiles", -1, grid.lifted)
         press(grid, KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(Placed("widget:SPURS", SMALL, 3, -1), grid.widgets[1].placed)
+        press(grid, KeyEvent.KEYCODE_DPAD_UP)
+        assertEquals(Placed("widget:SPURS", SMALL, 3, -2), grid.widgets[1].placed)
+        press(grid, KeyEvent.KEYCODE_DPAD_UP)
+        assertEquals("not above the top row", Placed("widget:SPURS", SMALL, 3, -2), grid.widgets[1].placed)
+        press(grid, KeyEvent.KEYCODE_DPAD_DOWN)
+        press(grid, KeyEvent.KEYCODE_DPAD_DOWN)
         frames(16)
-        assertEquals(Placed("widget:SPURS", SMALL, 3, 0), grid.widgets[1].placed)
-        // t0 took its old cell and springs there from where it was.
-        assertEquals(listOf(x(2), 387f), box(item(grid, "t0")).take(2))
-        assertNotEquals(0f, item(grid, "t0").translationX)
+        // Over the dock into row 1: the apps there flow round it and spring to their new cells.
+        assertEquals(Placed("widget:SPURS", SMALL, 3, 1), grid.widgets[1].placed)
+        assertEquals(listOf(x(4), 542f), box(item(grid, "t9")).take(2))
+        assertNotEquals(0f, item(grid, "t9").translationX)
         frames(AppGrid.MOVE_MS + 100)
-        assertEquals(0f, item(grid, "t0").translationX, 0f)
-        // Up out of the dock onto the wallpaper above it, and back down. Left past the Medium: the cell before
-        // it is the edge's.
+        assertEquals(0f, item(grid, "t9").translationX, 0f)
+        assertEquals("the dock's apps never move", listOf(x(3), 412f), box(item(grid, "t3")).take(2))
+        // Back up over the dock.
         press(grid, KeyEvent.KEYCODE_DPAD_UP)
         assertEquals(Placed("widget:SPURS", SMALL, 3, -1), grid.widgets[1].placed)
-        press(grid, KeyEvent.KEYCODE_DPAD_DOWN)
-        assertEquals(Placed("widget:SPURS", SMALL, 3, 0), grid.widgets[1].placed)
-        press(grid, KeyEvent.KEYCODE_DPAD_LEFT)
-        press(grid, KeyEvent.KEYCODE_DPAD_LEFT)
-        assertEquals(Placed("widget:SPURS", SMALL, 2, 0), grid.widgets[1].placed)
-        // Down a row; the dock's apps flow into the cell it left.
-        press(grid, KeyEvent.KEYCODE_DPAD_DOWN)
-        frames(16)
-        assertEquals(Placed("widget:SPURS", SMALL, 2, 1), grid.widgets[1].placed)
-        assertEquals(listOf(x(2), 387f), box(item(grid, "t0")).take(2))
         grid.liftedKey(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0))
         assertEquals(1, dropped)
         assertEquals(null, grid.liftedItem)
@@ -280,8 +245,8 @@ class AppGridWidgetsTest {
     }
 
     @Test
-    fun aWidgetMovedOutOfTheDockShrinksTheDockBackAndGoesNoFurtherThanARowPastTheApps() {
-        val grid = grid(8, widget("widget:WEATHER", MEDIUM, 0, 0))
+    fun aWidgetUnderTheDockGoesNoFurtherThanARowPastTheApps() {
+        val grid = grid(8, widget("widget:WEATHER", MEDIUM, 0, -1))
         grid.lift(item(grid, "widget:WEATHER"))
         press(grid, KeyEvent.KEYCODE_DPAD_DOWN)
         frames(AppGrid.MOVE_MS + 100)
@@ -315,13 +280,14 @@ class AppGridWidgetsTest {
 
     @Test
     fun anAppLiftedAmongWidgetsMovesThroughHomesOrderAsBefore() {
-        val grid = grid(14, widget("widget:WEATHER", MEDIUM, 0, 0), widget("widget:SPURS", SMALL, 2, 0))
+        val grid = grid(14, widget("widget:WEATHER", MEDIUM, 0, -1), widget("widget:SPURS", SMALL, 2, 1))
         grid.lift(0)
         press(grid, KeyEvent.KEYCODE_DPAD_RIGHT)
         frames(16)
         assertEquals(listOf("t1", "t0"), grid.tiles.take(2).map { HomeTiles.keyOf(it) })
         assertEquals(1, grid.lifted)
-        assertEquals(listOf(x(4), 387f), box(item(grid, "t0")).take(2))
-        assertEquals(Placed("widget:WEATHER", MEDIUM, 0, 0), grid.widgets[0].placed)
+        assertEquals(listOf(x(1), 412f), box(item(grid, "t0")).take(2))
+        assertEquals(Placed("widget:WEATHER", MEDIUM, 0, -1), grid.widgets[0].placed)
+        assertEquals(Placed("widget:SPURS", SMALL, 2, 1), grid.widgets[1].placed)
     }
 }
