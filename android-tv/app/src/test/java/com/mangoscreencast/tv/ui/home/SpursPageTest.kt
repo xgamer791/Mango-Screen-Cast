@@ -54,7 +54,7 @@ class SpursPageTest {
     private val noLogo: (String) -> Bitmap? = { null }
 
     @After
-    fun reset() = WidgetData.reset()
+    fun reset() = answers.reset()
 
     private fun page(face: SpursFace) = SpursPage(activity).apply { show(face, upcoming, standings, noLogo) }
 

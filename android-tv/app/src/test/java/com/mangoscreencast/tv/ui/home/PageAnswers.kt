@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import com.mangoscreencast.tv.ui.PanelFrost
 import java.io.ByteArrayOutputStream
 import java.util.Calendar
 import java.util.TimeZone
@@ -12,7 +13,8 @@ import java.util.concurrent.Executor
 /**
  * Saved real answers for the widgets' pages, as WidgetData asks for them (2026-11-29, San Antonio): Open-Meteo's
  * forecast at 3:30 PM, the Spurs before their 3 PM tip-off against the Celtics and, from [tipOff], the game in play
- * in its own feed; their schedule and the West. Asking and showing happen at once, on the test's thread.
+ * in its own feed; their schedule and the West. Asking and showing happen at once, on the test's thread, and so
+ * does frosting the wallpaper for a page's glass.
  */
 internal class PageAnswers(private val logo: (String) -> ByteArray? = { null }) {
     val chicago: TimeZone = TimeZone.getTimeZone("America/Chicago")
@@ -38,8 +40,11 @@ internal class PageAnswers(private val logo: (String) -> ByteArray? = { null }) 
 
     fun fixture(name: String) = javaClass.classLoader!!.getResource("home/$name")!!.readText()
 
+    private val frostWorker = PanelFrost.worker
+
     /** WidgetData asks these answers, on this thread; its clock is [clock]. */
     fun install(): WidgetData {
+        PanelFrost.worker = Executor { it.run() }
         WidgetData.worker = Executor { it.run() }
         WidgetData.main = Executor { it.run() }
         WidgetData.get = { url ->
@@ -58,6 +63,12 @@ internal class PageAnswers(private val logo: (String) -> ByteArray? = { null }) 
             }
         }
         return WidgetData.of(org.robolectric.RuntimeEnvironment.getApplication()).apply { now = { clock } }
+    }
+
+    /** WidgetData and PanelFrost as they were. */
+    fun reset() {
+        WidgetData.reset()
+        PanelFrost.worker = frostWorker
     }
 
     companion object {

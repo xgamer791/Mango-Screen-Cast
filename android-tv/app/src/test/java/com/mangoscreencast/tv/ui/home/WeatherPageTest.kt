@@ -15,6 +15,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,7 +40,7 @@ class WeatherPageTest {
     private val halfPastThree = answers.at(Calendar.NOVEMBER, 29, 15, 30)
 
     @After
-    fun reset() = WidgetData.reset()
+    fun reset() = answers.reset()
 
     private fun page() = WeatherPage(activity).apply { show(forecast, Weather.SAN_ANTONIO, halfPastThree) }
 
@@ -169,10 +170,10 @@ class WeatherPageTest {
     }
 
     @Test
-    fun itsOnMangosGlassPageUnderTheThemesVeil() {
+    fun itsOnMangosGlassPageOfHomesWallpaperUnderTheThemesVeil() {
         answers.install()
         val light = open().get().findViewById<View>(R.id.widget_page).background as LayerDrawable
-        assertTrue(light.getDrawable(0) is GlassPageDrawable)
+        assertNotNull("Home's wallpaper, frosted", (light.getDrawable(0) as GlassPageDrawable).frost)
         assertEquals(GlassTheme.LIGHT_PAGE_SHADE, (light.getDrawable(1) as ColorDrawable).color)
         HomeScreenSettings(activity).dark = true
         val dark = open().get().findViewById<View>(R.id.widget_page).background as LayerDrawable
