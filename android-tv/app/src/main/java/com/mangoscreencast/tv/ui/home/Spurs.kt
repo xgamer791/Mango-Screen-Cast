@@ -351,4 +351,9 @@ object Spurs {
     }
 
     fun finalWords(spurs: Int, opponent: Int) = if (spurs > opponent) "Final · Won" else "Final · Lost"
+
+    /** The league's own three letters for a team, where ESPN's differ: "SAS" for ESPN's "SA". */
+    fun tricode(abbreviation: String): String = TRICODES[abbreviation] ?: abbreviation
+
+    private val TRICODES = mapOf("SA" to "SAS", "GS" to "GSW", "NY" to "NYK", "NO" to "NOP", "UTAH" to "UTA", "WSH" to "WAS")
 }

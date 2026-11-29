@@ -13,16 +13,16 @@ import kotlin.math.roundToInt
 class HomeWidgets @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : LinearLayout(context, attrs) {
     private val dp = resources.displayMetrics.density
     private val data = WidgetData.of(context)
-    internal val weather = WeatherWidget(context)
-    internal val spurs = SpursWidget(context)
+    internal val weather = WeatherWidget(context, WidgetSize.MEDIUM)
+    internal val spurs = SpursWidget(context, WidgetSize.MEDIUM)
     private val changed = { show() }
 
     init {
         orientation = HORIZONTAL
         isFocusable = false
         descendantFocusability = FOCUS_BLOCK_DESCENDANTS
-        val w = (WIDGET_W_DP * dp).roundToInt()
-        val h = (WIDGET_H_DP * dp).roundToInt()
+        val w = (WidgetSize.MEDIUM.widthDp * dp).roundToInt()
+        val h = (WidgetSize.MEDIUM.heightDp * dp).roundToInt()
         addView(weather.view, LayoutParams(w, h))
         addView(spurs.view, LayoutParams(w, h))
         show()
@@ -61,7 +61,7 @@ class HomeWidgets @JvmOverloads constructor(context: Context, attrs: AttributeSe
         if (forecast != null) weather.show(forecast, data.place, data.now())
         weather.view.visibility = if (forecast != null) VISIBLE else GONE
         val face = data.spurs?.takeIf { settings.spurs }
-        if (face != null) spurs.show(face) { side -> data.logo(side.abbreviation) }
+        if (face != null) spurs.show(face, data::logo)
         spurs.view.visibility = if (face != null) VISIBLE else GONE
         (spurs.view.layoutParams as? LayoutParams)?.marginStart = if (forecast != null) (GAP_DP * dp).roundToInt() else 0
         visibility = if (forecast == null && face == null) GONE else VISIBLE

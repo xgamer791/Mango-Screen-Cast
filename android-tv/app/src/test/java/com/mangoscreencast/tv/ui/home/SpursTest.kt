@@ -239,6 +239,14 @@ class SpursTest {
     }
 
     @Test
+    fun theNbasThreeLettersForATeam() {
+        // ESPN shortens a few; the line score uses the league's own three letters.
+        assertEquals("SAS", Spurs.tricode("SA"))
+        assertEquals("BOS", Spurs.tricode("BOS"))
+        assertEquals(listOf("GSW", "NYK", "NOP", "UTA", "WAS"), listOf("GS", "NY", "NO", "UTAH", "WSH").map(Spurs::tricode))
+    }
+
+    @Test
     fun theScheduleAndStandingsAddresses() {
         assertEquals("https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/sa/schedule", Spurs.scheduleUrl("SA"))
         assertEquals("https://site.api.espn.com/apis/v2/sports/basketball/nba/standings", Spurs.STANDINGS_URL)
