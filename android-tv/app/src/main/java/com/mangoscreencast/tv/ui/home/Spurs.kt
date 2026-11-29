@@ -11,7 +11,7 @@ import java.util.TimeZone
  * The Spurs widget's game: ESPN's public NBA team feed (about 20 KB, no account) read into what the widget
  * shows: the Spurs' next or current game, its state, the two sides, the arena, and where to watch it (the
  * national broadcaster and the Spurs' own, never the opponent's local one), with the words for its day,
- * time, play and result.
+ * time, play and result. For the Spurs page: a game's quarters and leaders, the games coming up, and the West.
  */
 object Spurs {
     const val ABBREVIATION = "SA"
@@ -26,10 +26,51 @@ object Spurs {
     /** The league's games on a day (yyyyMMdd, about 180 KB): only to find a game Mango missed the tip-off of. */
     fun scoreboardUrl(day: String) = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=$day"
 
+    /** A team's whole season (about 1 MB): for the games coming up. */
+    fun scheduleUrl(abbreviation: String) =
+        "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/${abbreviation.lowercase(Locale.US)}/schedule"
+
+    /** The league's standings, both conferences (about 165 KB). */
+    const val STANDINGS_URL = "https://site.api.espn.com/apis/v2/sports/basketball/nba/standings"
+
     enum class State { PRE, LIVE, FINAL }
 
-    /** A side of a game: its abbreviation, its short name, its logo for dark backgrounds, its score once there is one. */
-    data class Side(val abbreviation: String, val name: String, val logo: String?, val score: Int?)
+    /**
+     * A side of a game: its abbreviation, its short name, its logo for dark backgrounds, its score once there is one,
+     * and, once the game's on (its own feed or the scoreboard), its score in each quarter (overtimes after) and
+     * its leaders.
+     */
+    data class Side(
+        val abbreviation: String,
+        val name: String,
+        val logo: String?,
+        val score: Int?,
+        val quarters: List<Int> = emptyList(),
+        val leaders: Leaders? = null,
+    )
+
+    /** A side's leader in one count: the player's short name ("V. Wembanyama") and the number. */
+    data class Leader(val player: String, val value: Int)
+
+    /** A side's leaders in points, rebounds and assists (each null until ESPN names one). */
+    data class Leaders(val points: Leader?, val rebounds: Leader?, val assists: Leader?)
+
+    /** A game coming up, from the team's schedule: when, against whom, home or away, and where to watch it. */
+    data class Upcoming(val id: String, val start: Long, val opponent: Side, val spursHome: Boolean, val watch: List<String>)
+
+    /**
+     * A row of the conference's standings: its place, the team, its wins and losses, and how many games it's
+     * behind the leader ("–" for the leader, "0.5", "3.5"…).
+     */
+    data class Standing(
+        val rank: Int,
+        val abbreviation: String,
+        val name: String,
+        val wins: Int,
+        val losses: Int,
+        val gamesBehind: String,
+        val logo: String?,
+    )
 
     data class Game(
         val id: String,
@@ -75,6 +116,62 @@ object Spurs {
         }?.optString("id")
     }
 
+    /** The Spurs' next [count] games that start after [after], from their schedule (scheduleUrl), soonest first. */
+    fun parseSchedule(json: String, after: Long, count: Int): List<Upcoming> {
+        val events = JSONObject(json).optJSONArray("events") ?: return emptyList()
+        return (0 until events.length()).mapNotNull { upcoming(events.getJSONObject(it)) }
+            .filter { it.start > after }
+            .sortedBy { it.start }
+            .take(count)
+    }
+
+    private fun upcoming(event: JSONObject): Upcoming? {
+        val competition = event.optJSONArray("competitions")?.optJSONObject(0) ?: return null
+        val (spurs, opponent) = spursAndOpponent(competition) ?: return null
+        val spursHome = spurs.optString("homeAway") == "home"
+        return Upcoming(
+            id = event.optString("id"),
+            start = parseTime(competition.optString("date").ifEmpty { event.optString("date") }),
+            opponent = side(opponent),
+            spursHome = spursHome,
+            watch = whereToWatch(broadcasts(competition.optJSONArray("broadcasts")), spursHome),
+        )
+    }
+
+    /**
+     * The Western Conference from the standings (STANDINGS_URL), best first: by win percentage, ties as ESPN
+     * seeds them. Empty when the answer has no West.
+     */
+    fun parseWestStandings(json: String): List<Standing> {
+        val children = JSONObject(json).optJSONArray("children") ?: return emptyList()
+        val west = (0 until children.length()).map { children.getJSONObject(it) }
+            .firstOrNull { it.optString("name") == "Western Conference" || it.optString("abbreviation") == "West" }
+            ?: return emptyList()
+        val entries = west.optJSONObject("standings")?.optJSONArray("entries") ?: return emptyList()
+        return (0 until entries.length()).map { entries.getJSONObject(it) }
+            .sortedWith(compareByDescending<JSONObject> { stat(it, "winPercent")?.optDouble("value") ?: 0.0 }
+                .thenBy { stat(it, "playoffSeed")?.optDouble("value") ?: Double.MAX_VALUE })
+            .mapIndexed { i, entry ->
+                val team = entry.getJSONObject("team")
+                val behind = stat(entry, "gamesBehind")?.optString("displayValue").orEmpty()
+                Standing(
+                    rank = i + 1,
+                    abbreviation = team.optString("abbreviation"),
+                    name = team.optString("shortDisplayName", team.optString("displayName")),
+                    wins = stat(entry, "wins")?.optDouble("value")?.toInt() ?: 0,
+                    losses = stat(entry, "losses")?.optDouble("value")?.toInt() ?: 0,
+                    gamesBehind = if (behind == "-" || behind.isEmpty()) "–" else behind,
+                    logo = darkLogo(team.optJSONArray("logos")),
+                )
+            }
+    }
+
+    /** One of a standings entry's numbers, by its name (wins, losses, winPercent, gamesBehind, playoffSeed…). */
+    private fun stat(entry: JSONObject, name: String): JSONObject? {
+        val stats = entry.optJSONArray("stats") ?: return null
+        return (0 until stats.length()).map { stats.getJSONObject(it) }.firstOrNull { it.optString("name") == name }
+    }
+
     /** A team's own record, from its feed: "12–7". */
     fun parseRecord(json: String): String? = record(JSONObject(json).getJSONObject("team"))
 
@@ -82,12 +179,18 @@ object Spurs {
         team.optJSONObject("record")?.optJSONArray("items")?.optJSONObject(0)?.optString("summary")
             ?.takeIf { it.isNotEmpty() }?.replace('-', '–')
 
-    private fun game(event: JSONObject): Game? {
-        val competition = event.optJSONArray("competitions")?.optJSONObject(0) ?: return null
+    /** A game's two competitors: the Spurs', and the other side's; null when the Spurs aren't in it. */
+    private fun spursAndOpponent(competition: JSONObject): Pair<JSONObject, JSONObject>? {
         val competitors = competition.optJSONArray("competitors") ?: return null
         val sides = (0 until competitors.length()).map { competitors.getJSONObject(it) }
-        val spurs = sides.firstOrNull { it.getJSONObject("team").optString("abbreviation") == ABBREVIATION } ?: return null
+        val spurs = sides.firstOrNull { it.optJSONObject("team")?.optString("abbreviation") == ABBREVIATION } ?: return null
         val opponent = sides.firstOrNull { it !== spurs } ?: return null
+        return spurs to opponent
+    }
+
+    private fun game(event: JSONObject): Game? {
+        val competition = event.optJSONArray("competitions")?.optJSONObject(0) ?: return null
+        val (spurs, opponent) = spursAndOpponent(competition) ?: return null
         val status = competition.optJSONObject("status") ?: event.optJSONObject("status") ?: JSONObject()
         val type = status.optJSONObject("type") ?: JSONObject()
         val spursHome = spurs.optString("homeAway") == "home"
@@ -124,16 +227,43 @@ object Spurs {
             logo = darkLogo(team.optJSONArray("logos"))
                 ?: (team.optString("logoDark").ifEmpty { null } ?: team.optString("logo").ifEmpty { null })?.replace("/scoreboard/", "/"),
             score = score(competitor.opt("score")),
+            quarters = quarters(competitor.optJSONArray("linescores")),
+            leaders = leaders(competitor.optJSONArray("leaders")),
         )
     }
 
-    /** The full-size logo made for dark backgrounds, else the first one. */
+    /** A side's score in each period, in order: [{value, displayValue, period}…]. */
+    private fun quarters(linescores: JSONArray?): List<Int> {
+        if (linescores == null) return emptyList()
+        return (0 until linescores.length()).map { linescores.getJSONObject(it) }
+            .sortedBy { it.optInt("period") }
+            .mapNotNull { score(it) }
+    }
+
+    /** A side's leaders: ESPN lists each count ([{name: "points", leaders: [{displayValue, athlete}]}…]), first is best. */
+    private fun leaders(list: JSONArray?): Leaders? {
+        if (list == null || list.length() == 0) return null
+        val counts = (0 until list.length()).map { list.getJSONObject(it) }
+        fun leader(name: String): Leader? {
+            val best = counts.firstOrNull { it.optString("name") == name }?.optJSONArray("leaders")?.optJSONObject(0) ?: return null
+            val player = best.optJSONObject("athlete")?.let { it.optString("shortName").ifEmpty { it.optString("displayName") } }
+            if (player.isNullOrEmpty()) return null
+            return Leader(player, score(best) ?: return null)
+        }
+        return Leaders(leader("points"), leader("rebounds"), leader("assists"))
+    }
+
+    /**
+     * The full-size logo made for dark backgrounds, else the first one. The standings list only the dark one made
+     * for the scoreboard: the full-size one is at the same address without "/scoreboard".
+     */
     private fun darkLogo(logos: JSONArray?): String? {
         if (logos == null) return null
         val all = (0 until logos.length()).map { logos.getJSONObject(it) }
         fun rel(logo: JSONObject) = logo.optJSONArray("rel")?.let { r -> (0 until r.length()).map { r.getString(it) } }.orEmpty()
-        val dark = all.firstOrNull { "dark" in rel(it) && "full" in rel(it) && "scoreboard" !in rel(it) }
-        return (dark ?: all.firstOrNull())?.optString("href")
+        all.firstOrNull { "dark" in rel(it) && "full" in rel(it) && "scoreboard" !in rel(it) }?.let { return it.optString("href") }
+        all.firstOrNull { "dark" in rel(it) }?.let { return it.optString("href").replace("/scoreboard/", "/") }
+        return all.firstOrNull()?.optString("href")
     }
 
     private fun score(value: Any?): Int? = when (value) {
@@ -194,6 +324,10 @@ object Spurs {
         }
         return utc.timeInMillis / 86_400_000L
     }
+
+    /** A game's date in the schedule's words: "Mon Nov 30". */
+    fun dateWords(start: Long, zone: TimeZone): String =
+        SimpleDateFormat("EEE MMM d", Locale.US).apply { timeZone = zone }.format(start)
 
     /** The tip-off time and its meridiem, set apart as Apple sets them: "3:00" to "PM". */
     fun timeWords(start: Long, zone: TimeZone): Pair<String, String> {
