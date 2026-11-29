@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Asus ROG (the Moonlight tile, named for GOAT): ASUS's Republic of Gamers eye, from Armoury Crate's
+     ROG-theme ROG-key icon (Assets/ROG/01_Function icon/ac_function_rogkey_n.svg), cropped to the eye.
+     Solid and wide like RetroArch's invader, so 68 dp across, in the tiles' white. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="68dp"
+    android:height="34dp"
+    android:viewportWidth="24"
+    android:viewportHeight="12">
+    <group android:translateY="-6">
+        <path
+            android:fillColor="#EBFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M21.445 6c-1.866 0-4.65.362-6.713 1.216-1.595.657-6.068 4.928-6.949 5.769l-.135.129c-.504.467-.63.566-1.356.327a22.401 22.401 0 0 1-2.945-1.315s1.962 2.922 2.645 3.805C7.048 17.293 8.866 18 8.866 18s-1.344-1.385-1.686-1.993c-.318-.556.078-1.04 1.974-2.432 3.125-2.297 5.884-4.161 8.631-5.535 1.964-.979 3.28-1.41 4.286-1.74.321-.106.61-.2.88-.3h-1.506ZM0 11.4s.804 2.117 1.548 2.818c.75.713 3.377 1.38 3.377 1.38L0 11.4Zm7.924 4.198s5.723-3.84 10.047-5.892h.006A19.052 19.052 0 0 1 24 8.04c0 .316-.348.994-.756 1.169l-.305.123c-1.54.615-8.234 3.286-12.736 6.207 0 0 2.874 1.105 5.345 1.105 2.136 0 3.977-3.992 3.977-3.992l-5.866 1.707s3.689-1.877 9.28-4.051c0 0-3.084 7.692-6.317 7.692-2.903 0-7.054-1.415-8.698-2.402Z" />
+    </group>
+</vector>
