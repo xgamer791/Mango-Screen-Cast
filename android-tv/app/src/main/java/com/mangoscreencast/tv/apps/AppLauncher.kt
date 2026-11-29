@@ -66,6 +66,9 @@ class AppLauncher(private val packageManager: PackageManager, private val onFire
     /** RetroArch, for the Emulation tile, if the TV has it. */
     fun emulation(): Intent? = EMULATION_PACKAGES.firstNotNullOfOrNull { launchIntent(it) }
 
+    /** The first of `packages` this TV has (Live TV's or RetroArch's, for their tiles' options). */
+    fun firstInstalled(packages: List<String>): String? = packages.firstOrNull { launchIntent(it) != null }
+
     /** The TV's app store: Google Play, or the Amazon Appstore on a Fire TV. */
     fun store(): Intent? =
         (if (onFireTv) listOf(AMAZON_APPSTORE, PLAY_STORE) else listOf(PLAY_STORE, AMAZON_APPSTORE))

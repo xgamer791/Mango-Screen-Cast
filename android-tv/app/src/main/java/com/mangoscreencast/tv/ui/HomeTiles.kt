@@ -33,11 +33,17 @@ object HomeTiles {
         LIVE_TV(R.string.shortcut_live_tv, R.drawable.ic_tile_live_tv),
     }
 
-    /** What OK on each kind of tile does. */
+    /**
+     * What OK on each kind of tile does, and what holding OK on it does: its app's options (AppOptionsActivity).
+     * A shortcut's says whether there's an app behind it (News has none); a tile without one opens as OK is let go.
+     */
     class Actions(
         val shortcut: (Shortcut) -> Unit = {},
         val app: (StreamingApp) -> Unit = {},
         val other: (AppLauncher.OtherApp) -> Unit = {},
+        val shortcutHeld: (Shortcut) -> Boolean = { false },
+        val appHeld: (StreamingApp) -> Unit = {},
+        val otherHeld: (AppLauncher.OtherApp) -> Unit = {},
     )
 
     /** One of the TV's other apps: its name and its TV banner (if it has one). */
@@ -65,6 +71,7 @@ object HomeTiles {
             tile.findViewById<TextView>(R.id.shortcut_label).setText(shortcut.words)
             tile.contentDescription = grid.context.getString(shortcut.label)
             tile.setOnClickListener { actions.shortcut(shortcut) }
+            tile.setOnLongClickListener { actions.shortcutHeld(shortcut) }
             grid.addView(tile)
         }
         for (app in StreamingApps.ALL) {
@@ -76,6 +83,7 @@ object HomeTiles {
                 fit(this, LOGO_WIDTH, app.logoHeight)
             }
             tile.setOnClickListener { actions.app(app) }
+            tile.setOnLongClickListener { actions.appHeld(app); true }
             grid.addView(tile)
         }
         for (other in others) {
@@ -94,6 +102,7 @@ object HomeTiles {
                 tile.setBackgroundResource(R.drawable.tile_bg_dark)
             }
             tile.setOnClickListener { actions.other(other.app) }
+            tile.setOnLongClickListener { actions.otherHeld(other.app); true }
             grid.addView(tile)
         }
     }

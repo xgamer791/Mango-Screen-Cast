@@ -34,6 +34,9 @@
     <!-- Self-updates from GitHub Releases. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <!-- An app's options (ui/AppOptionsActivity.kt) uninstall it through the TV's own
+         uninstaller, which asks for this from an app that targets Android 9 or later. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
     <queries>
         <!-- So Settings can tell whether this TV has a "Display over other apps" screen. -->
@@ -183,6 +186,14 @@
             android:excludeFromRecents="true"
             android:launchMode="singleTop"
             android:taskAffinity=""
+            android:theme="@style/Theme.Mango.Menu"
+            android:configChanges="keyboard|keyboardHidden|navigation|screenSize|screenLayout|smallestScreenSize|orientation|uiMode|density" />
+
+        <!-- An app's options (ui/AppOptionsActivity.kt): holding OK on a tile of Home's wall.
+             On the gear panel's card, over Home, in Home's task. -->
+        <activity
+            android:name=".ui.AppOptionsActivity"
+            android:exported="false"
             android:theme="@style/Theme.Mango.Menu"
             android:configChanges="keyboard|keyboardHidden|navigation|screenSize|screenLayout|smallestScreenSize|orientation|uiMode|density" />
 

@@ -422,31 +422,6 @@ class SettingsMenuActivity : Activity() {
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
-    /**
-     * Something with the focus grows to 1.025 and lights up in 300 ms (decelerating), and
-     * goes back in 200 ms (accelerating), as the dashboard's tiles do. `paint` gets how lit it is.
-     */
-    private fun focusMotion(view: View, paint: (Float) -> Unit) {
-        var lit = 0f
-        var animator: ValueAnimator? = null
-        paint(0f)
-        view.onFocusChangeListener = View.OnFocusChangeListener { _, focused ->
-            animator?.cancel()
-            animator = ValueAnimator.ofFloat(lit, if (focused) 1f else 0f).apply {
-                duration = if (focused) FOCUS_IN_MS else FOCUS_OUT_MS
-                interpolator = if (focused) DecelerateInterpolator() else AccelerateInterpolator()
-                addUpdateListener {
-                    lit = it.animatedValue as Float
-                    val scale = 1f + (TILE_SCALE - 1f) * lit
-                    view.scaleX = scale
-                    view.scaleY = scale
-                    paint(lit)
-                }
-                start()
-            }
-        }
-    }
-
     // ---- The sleep timer ----
 
     private fun showSleepLeft() {
@@ -643,6 +618,32 @@ class SettingsMenuActivity : Activity() {
         const val DOT_GAP_DP = 4f
         const val NOTIFICATION_GAP_DP = 8f
         const val NOTIFICATIONS_DIMMED = 0.6f
+
+        /**
+         * Something with the focus grows to 1.025 and lights up in 300 ms (decelerating), and
+         * goes back in 200 ms (accelerating), as the dashboard's tiles do. `paint` gets how lit it is.
+         * An app's options (AppOptionsActivity) light their rows the same way.
+         */
+        internal fun focusMotion(view: View, paint: (Float) -> Unit) {
+            var lit = 0f
+            var animator: ValueAnimator? = null
+            paint(0f)
+            view.onFocusChangeListener = View.OnFocusChangeListener { _, focused ->
+                animator?.cancel()
+                animator = ValueAnimator.ofFloat(lit, if (focused) 1f else 0f).apply {
+                    duration = if (focused) FOCUS_IN_MS else FOCUS_OUT_MS
+                    interpolator = if (focused) DecelerateInterpolator() else AccelerateInterpolator()
+                    addUpdateListener {
+                        lit = it.animatedValue as Float
+                        val scale = 1f + (TILE_SCALE - 1f) * lit
+                        view.scaleX = scale
+                        view.scaleY = scale
+                        paint(lit)
+                    }
+                    start()
+                }
+            }
+        }
 
         /** Opens the panel over whatever is on screen. NO_ANIMATION: the panel moves itself. */
         fun open(context: Context) {

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An app's options (ui/AppOptionsActivity.kt): holding OK on a tile of Home's wall. -->
+<resources>
+    <string name="options_open">Open</string>
+    <string name="options_app_info">App info</string>
+    <!-- Under App info: what the TV's own screen for the app has. -->
+    <string name="options_app_info_line">Force stop, storage, permissions</string>
+    <string name="options_uninstall">Uninstall</string>
+    <!-- For an app the TV came with: back to the copy it came with. -->
+    <string name="options_uninstall_updates">Uninstall updates</string>
+    <string name="options_install">Install</string>
+    <string name="options_not_installed">Not on this TV</string>
+    <string name="options_version">Version %1$s</string>
+</resources>

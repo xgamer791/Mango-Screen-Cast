@@ -32,7 +32,8 @@ import com.mangoscreencast.tv.update.AppUpdater
  * the left (Left from the wall opens it, see HomeMenu), the wall of tiles
  * four across (News, Emulation and Live TV on Liquid Glass, then the
  * streaming apps, then the TV's other apps) with the focused tile's name over
- * it, the clock and the number of tiles top right.
+ * it, the clock and the number of tiles top right. Holding OK on a tile opens
+ * its app's options (AppOptionsActivity): Open, App info, Uninstall.
  */
 class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
     private lateinit var updateArea: View
@@ -174,6 +175,9 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
             shortcut = ::openShortcut,
             app = opener::app,
             other = { launcher.start(this, it.launch) },
+            shortcutHeld = ::shortcutOptions,
+            appHeld = { AppOptionsActivity.open(this, it) },
+            otherHeld = { AppOptionsActivity.open(this, it.packageName) },
         ))
         leadLeftTo(cameFrom)
         focused?.let { grid.getChildAt(it.coerceAtMost(grid.childCount - 1))?.requestFocus() }
@@ -223,6 +227,17 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
             HomeTiles.Shortcut.LIVE_TV -> opener.liveTv()
             HomeTiles.Shortcut.NEWS -> opener.news()
         }
+    }
+
+    /** Holding OK on Emulation or Live TV: the options of the app it opens (RetroArch, the TV's Live TV). News has none. */
+    private fun shortcutOptions(shortcut: HomeTiles.Shortcut): Boolean {
+        val app = when (shortcut) {
+            HomeTiles.Shortcut.EMULATION -> launcher.firstInstalled(AppLauncher.EMULATION_PACKAGES)
+            HomeTiles.Shortcut.LIVE_TV -> launcher.firstInstalled(AppLauncher.LIVE_TV_PACKAGES)
+            HomeTiles.Shortcut.NEWS -> null
+        } ?: return false
+        AppOptionsActivity.open(this, app)
+        return true
     }
 
     /**
