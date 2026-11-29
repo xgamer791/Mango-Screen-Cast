@@ -75,8 +75,10 @@ class BrowseLayoutTest {
             repeat(40) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20)); rows.computeScroll() }
             tops += rows.scrollY
         }
-        // Each row is 380 px (190 dp) below the last; the last one stays put.
-        assertEquals(listOf(380, 760, 1140, 1140, 1140), tops)
+        // Each row in turn moves up to the top of the glass; the last one stays put.
+        val column = rows.getChildAt(0) as ViewGroup
+        val rowTops = (0 until column.childCount).map { column.getChildAt(it).top - column.paddingTop }
+        assertEquals((1..rows.frames.size).map { rowTops[minOf(it, rowTops.size - 1)] }, tops)
         assertEquals(rows.frames.last().first(), rows.findFocus())
     }
 

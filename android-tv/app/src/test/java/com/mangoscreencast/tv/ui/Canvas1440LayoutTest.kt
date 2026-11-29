@@ -113,8 +113,10 @@ class Canvas1440LayoutTest {
     @Test
     fun settingsIsDrawnTheSameWay() {
         val (activity, frame) = open(R.layout.activity_settings)
-        assertTrue(frame.page is android.widget.ScrollView)
-        assertNotNull(activity.findViewById<View>(R.id.settings_list))
+        // tvOS's Settings: the rows scroll on the right of a full-screen page.
+        val list = activity.findViewById<View>(R.id.settings_list)
+        assertNotNull(list)
+        assertTrue(list.parent.parent is android.widget.ScrollView)
         assertEquals(1920, frame.page!!.width)
         assertEquals(Size(2560, 1440), frame.requestedSize)
     }
