@@ -15,9 +15,14 @@ import android.widget.ImageView
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.mangoscreencast.tv.R
+import com.mangoscreencast.tv.Settings
 import com.mangoscreencast.tv.apps.AppLauncher
 import com.mangoscreencast.tv.apps.StreamingApp
 import com.mangoscreencast.tv.apps.StreamingApps
+import com.mangoscreencast.tv.ui.home.HomeGrid
+import com.mangoscreencast.tv.ui.home.HomeScreenSettings
+import com.mangoscreencast.tv.ui.home.WidgetCard
+import com.mangoscreencast.tv.ui.home.WidgetData
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -30,6 +35,9 @@ import kotlin.math.roundToInt
  * glyph. OK on a tile calls its action; holding OK, its options, every tile's with Edit Home Screen and
  * Delete App. A deleted tile is left off until it's put back (the Streaming Store) or its app is installed again.
  * The Asus ROG tile's eye breathes red, as an ROG laptop's logo does (AuraEyeView).
+ *
+ * The widgets that are on (Weather, the Spurs: the Home Screen page) are items of the grid too, each at its size
+ * on its cell (HomeScreenSettings), the apps round them. OK on one opens its page, holding OK its options.
  */
 object HomeTiles {
     /** A shortcut: its name, its glyph, and its icon's colours, top to bottom. */
@@ -72,6 +80,8 @@ object HomeTiles {
         val pageHeld: (Page, String) -> Unit = { _, _ -> },
         val appHeld: (StreamingApp, String) -> Unit = { _, _ -> },
         val otherHeld: (AppLauncher.OtherApp, String) -> Unit = { _, _ -> },
+        val widget: (HomeScreenSettings.Widget) -> Unit = {},
+        val widgetHeld: (HomeScreenSettings.Widget, String) -> Unit = { _, _ -> },
     )
 
     /** Each tile's key in Home's saved order: what it is, never where it is. */
@@ -103,9 +113,13 @@ object HomeTiles {
 
     /**
      * Fills `grid`, its tiles in the `saved` order (keys), the ones not in it after in Home's own order, and
-     * none of the `deleted` (Delete App).
+     * none of the `deleted` (Delete App); and the `widgets` that are on, where they are, each showing what
+     * WidgetData has.
      */
-    fun fill(grid: AppGrid, others: List<OtherTile>, actions: Actions, saved: List<String> = emptyList(), deleted: Set<String> = emptySet()) {
+    fun fill(
+        grid: AppGrid, others: List<OtherTile>, actions: Actions, saved: List<String> = emptyList(), deleted: Set<String> = emptySet(),
+        widgets: List<HomeGrid.Placed> = emptyList(),
+    ) {
         val context = grid.context
         val tiles = mutableListOf<AppleTvCard>()
         for (shortcut in Shortcut.entries) {
@@ -156,7 +170,26 @@ object HomeTiles {
         }
         tiles.removeAll { keyOf(it) in deleted }
         val byKey = tiles.associateBy { keyOf(it) }
-        grid.setTiles(HomeOrder.arrange(tiles.mapNotNull(::keyOf), saved).mapNotNull(byKey::get))
+        val data = WidgetData.of(context)
+        val cards = widgets.mapNotNull { placed ->
+            val widget = HomeScreenSettings.Widget.of(placed.key) ?: return@mapNotNull null
+            AppGrid.Widget(WidgetCard(context, widget, placed.size).apply {
+                setTag(R.id.home_tile_key, widget.key)
+                bind(data)
+                setOnClickListener { actions.widget(widget) }
+                setOnLongClickListener { actions.widgetHeld(widget, widget.key); true }
+            }, placed)
+        }
+        // Home's order is the apps': a widget's place is its cell.
+        val order = saved.filterNot { it.startsWith(HomeScreenSettings.Widget.KEY_PREFIX) }
+        grid.setTiles(HomeOrder.arrange(tiles.mapNotNull(::keyOf), order).mapNotNull(byKey::get), cards)
+    }
+
+    /** Keeps Home as it's been left (Edit Home Screen): the apps' order, and each widget's cell and size. */
+    fun keep(grid: AppGrid) {
+        Settings(grid.context).homeOrder = grid.tiles.mapNotNull(::keyOf)
+        val widgets = HomeScreenSettings(grid.context)
+        for (widget in grid.widgets) widgets.save(widget.placed)
     }
 
     private fun card(context: Context, name: String) = AppleTvCard(context).apply { contentDescription = name }
