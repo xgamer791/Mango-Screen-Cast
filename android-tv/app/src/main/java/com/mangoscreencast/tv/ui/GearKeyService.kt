@@ -42,9 +42,9 @@ import java.util.concurrent.Executor
  * computers behind them, so Back would land there. Back on Moonlight's games goes home instead;
  * the service hears which window is in front to know (only its name, never what's in it).
  *
- * And it shows GOAT's power plan as Moonlight opens and closes (GoatPower): a moment after a window comes to the
- * front, it looks which app is the active one (only its name), and Moonlight's arriving or going puts GOAT's
- * Performance or Silent badge top-right once GOAT says it has switched.
+ * And it shows GOAT's power plan each time it changes while Moonlight is in front or has just gone (GoatPower): a
+ * moment after a window comes to the front, it looks which app is the active one (only its name), and from
+ * Moonlight's arriving until a while after it goes, GOAT is asked what plan it's on; each change puts a badge top-right.
  *
  * And it gives the gear's panel its Liquid Glass over another app: a picture of the screen as the
  * panel opens ([screenshot]), frosted at once for the panel to be glass over, and nothing else.

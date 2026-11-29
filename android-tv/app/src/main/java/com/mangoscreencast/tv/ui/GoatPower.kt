@@ -36,22 +36,31 @@ import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
 
 /**
- * GOAT's power plan, the gaming PC the Asus ROG tile streams from: Performance or Silent, shown as a badge top-right
- * over the screen as Moonlight opens and after it closes (Chris, 2026-11-29: "visual proof my asus laptop goes from
- * silent to performance ... as soon as I open moonlight ... I want to see the silent badge after closing moonlight").
+ * GOAT's power plan, the gaming PC the Asus ROG tile streams from: a badge top-right over the screen each time GOAT
+ * changes plan while Moonlight is in front, or has just gone, and at no other time (Chris, 2026-11-29: "visual proof
+ * my asus laptop goes from silent to performance ... as soon as I open moonlight ... I want to see the silent badge
+ * after closing moonlight", then "only triggers when the laptop switches modes, even if mid game, that badge must
+ * show").
  *
  * GOAT switches by itself (game-power.ps1 there): Performance the moment Moonlight, on the TV or anywhere, starts
- * checking in with its Sunshine, and Silent once it stops. It writes the plan it's on to Sunshine's web folder, which
- * Sunshine serves to the home network without signing in. Mango only ever asks for that file, on Sunshine's web port:
- * never on Moonlight's own ports, or its asking would look to GOAT like Moonlight. GOAT is found the way Moonlight
- * finds it, by Sunshine's Bonjour name.
+ * checking in with its Sunshine, and Silent once it stops; and its plan can be changed by hand, mid-game too. It
+ * writes the plan it's on, and when it last changed, to Sunshine's web folder, which Sunshine serves to the home
+ * network without signing in. Mango only ever asks for that file, on Sunshine's web port: never on Moonlight's own
+ * ports, or its asking would look to GOAT like Moonlight. GOAT is found the way Moonlight finds it, by Sunshine's
+ * Bonjour name.
  *
- * Sunshine signs its own certificate, so none can be checked. Any is taken here: the file says only which of two
- * plans GOAT is on, nothing is sent, and all Mango does with it is draw the badge.
+ * Sunshine signs its own certificate, so none can be checked. Any is taken here: the file says only which plan GOAT
+ * is on, nothing is sent, and all Mango does with it is draw the badge.
  */
 object GoatPower {
     const val PERFORMANCE = "Performance"
     const val SILENT = "Silent"
+
+    /**
+     * What GOAT says: the plan it's on ("Performance", "Silent", or another plan's name), when it changed to it (GOAT's
+     * clock, in ms; 0 if it didn't say), which names that change, and whether that was only moments before it said so.
+     */
+    data class State(val mode: String, val since: Long, val fresh: Boolean)
 
     /** In the TV's log: what Mango saw of Moonlight, what GOAT said, and each badge (`adb logcat -s GoatPower`). */
     const val TAG = "GoatPower"
@@ -61,18 +70,15 @@ object GoatPower {
     private const val PREFS = "goat-power"
 
     /**
-     * GOAT's plan now: "Performance", "Silent", or the name of a plan picked by hand; null if GOAT can't be reached.
-     * Where GOAT was last time is asked first; with `look`, GOAT is looked for on the network if it isn't there.
-     * Slow: off the main thread.
+     * What GOAT says now; null if GOAT can't be reached. Where GOAT was last time is asked first; with `look`, GOAT
+     * is looked for on the network if it isn't there. Slow: off the main thread.
      */
-    fun mode(context: Context, look: Boolean): String? {
+    fun state(context: Context, look: Boolean): State? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val last = prefs.getString("host", null)
         last?.let { host -> ask(host)?.let { return it } }
         if (!look) return null
-        val hosts = discover(context)
-        if (hosts.isEmpty()) Log.i(TAG, "no Sunshine computer found on the network")
-        for (host in hosts) {
+        for (host in discover(context)) {
             if (host == last) continue
             ask(host)?.let {
                 prefs.edit().putString("host", host).apply()
@@ -83,24 +89,38 @@ object GoatPower {
         return null
     }
 
-    private fun ask(host: String): String? = try {
+    /**
+     * Asks the Sunshine at `host`. The connection is left open for the next asking (GOAT is asked every second or two
+     * while Moonlight is in front), so each isn't a new handshake.
+     */
+    private fun ask(host: String): State? = try {
         val conn = URL("https", host, WEB_PORT, PATH).openConnection() as HttpsURLConnection
         conn.sslSocketFactory = anyCertificate
-        conn.hostnameVerifier = HostnameVerifier { _, _ -> true }
+        conn.hostnameVerifier = anyName
         conn.connectTimeout = 1500
         conn.readTimeout = 2500
         conn.useCaches = false
-        try {
-            if (conn.responseCode != HttpsURLConnection.HTTP_OK) throw IOException("HTTP ${conn.responseCode}")
-            val json = JSONObject(conn.inputStream.use { it.readBytes().toString(Charsets.UTF_8) })
-            json.optString("mode").ifEmpty { null }
-        } finally {
+        val code = conn.responseCode
+        if (code != HttpsURLConnection.HTTP_OK) {
             conn.disconnect()
+            throw IOException("HTTP $code")
+        }
+        val json = JSONObject(conn.inputStream.use { it.readBytes().toString(Charsets.UTF_8) })
+        val since = json.optLong("sinceMs")
+        val said = json.optLong("updatedMs")
+        // Without a time (an older game-power.ps1), a change is still told from the plan's name.
+        json.optString("mode").ifEmpty { null }?.let { mode ->
+            if (since > 0) State(mode, since, said - since in 0 until FRESH_MS) else State(mode, mode.hashCode().toLong(), false)
         }
     } catch (e: Exception) {
-        Log.i(TAG, "GOAT's power plan not at $host: ${e.message}")
+        Log.d(TAG, "GOAT's power plan not at $host: ${e.message}")
         null
     }
+
+    private val anyName = HostnameVerifier { _, _ -> true }
+
+    /** How long after a change GOAT's saying so still counts as the change just made. */
+    private const val FRESH_MS = 12_000L
 
     private val anyCertificate by lazy {
         val all = object : X509TrustManager {
@@ -174,9 +194,14 @@ object GoatPower {
 }
 
 /**
- * GOAT's plan following Moonlight: as Moonlight comes to the front, GOAT is asked every second until it says
- * Performance, and the badge shows; as Moonlight goes, until it says Silent (GOAT waits a few seconds of quiet
- * first). A newer arrival or departure takes over from the one before. GearKeyService says when; on the main thread.
+ * GOAT's plan, followed while Moonlight is in front and for a while after it goes: GOAT is asked what plan it's on,
+ * and each change of plan it tells of puts the badge up, once. That's the change Moonlight opening makes (to
+ * Performance), the one its closing makes a few seconds later (to Silent), and any made in between, mid-game too.
+ * Opening Moonlight while GOAT is already on Performance changes nothing there, and shows nothing here.
+ *
+ * At the first asking there's nothing to compare with, so a change shows only if GOAT made it moments ago
+ * (GoatPower.State.fresh): the one Moonlight's opening just made does, the plan GOAT has been on all day doesn't.
+ * A newer arrival or departure of Moonlight takes over from the one before. GearKeyService says when; on the main thread.
  */
 internal class GoatPowerWatch(private val context: Context) {
     private val io = Executors.newSingleThreadExecutor { Thread(it, "goat-power").apply { isDaemon = true } }
@@ -184,51 +209,74 @@ internal class GoatPowerWatch(private val context: Context) {
     private val round = AtomicInteger()
     private val badge = GoatPowerBadge(context)
 
+    /** The change of plan last heard of (its State.since), shown or not; null before GOAT was first heard from. */
+    private var heard: Long? = null
+
+    @Volatile
+    private var stopped = false
+
     fun moonlight(open: Boolean) {
         val mine = round.incrementAndGet()
-        val wanted = if (open) GoatPower.PERFORMANCE else GoatPower.SILENT
-        val forMs = if (open) OPEN_WAIT_MS else CLOSE_WAIT_MS
-        io.execute {
-            val began = SystemClock.elapsedRealtime()
-            var lookedAt = 0L
-            var said: String? = null
-            while (round.get() == mine && SystemClock.elapsedRealtime() - began < forMs) {
-                val now = SystemClock.elapsedRealtime()
-                val look = now - lookedAt >= LOOK_EVERY_MS
-                if (look) lookedAt = now
-                val mode = GoatPower.mode(context, look)
-                if (mode != said) {
-                    said = mode
-                    Log.i(GoatPower.TAG, "GOAT says ${mode ?: "nothing"}, ${SystemClock.elapsedRealtime() - began} ms after Moonlight ${if (open) "came" else "went"}")
-                }
-                if (mode == wanted) {
-                    main.post { if (round.get() == mine) badge.show(wanted) }
-                    return@execute
-                }
-                SystemClock.sleep(ASK_EVERY_MS)
+        stopped = false
+        io.execute { follow(mine, open) }
+    }
+
+    /** Asks GOAT until Moonlight comes or goes again: for as long as it's in front, and for AFTER_MS once it has gone. */
+    private fun follow(mine: Int, open: Boolean) {
+        val began = SystemClock.elapsedRealtime()
+        var lookedAt = 0L
+        var said: String? = null
+        var answered = true
+        while (round.get() == mine) {
+            val now = SystemClock.elapsedRealtime()
+            val early = now - began < EAGER_MS
+            if (!open && now - began >= AFTER_MS) break
+            val look = now - lookedAt >= if (early) LOOK_EVERY_MS else LOOK_LATER_MS
+            if (look) lookedAt = now
+            val state = GoatPower.state(context, look)
+            if (state?.mode != said || (state == null) == answered) {
+                said = state?.mode
+                answered = state != null
+                Log.i(GoatPower.TAG, "GOAT says ${state?.mode ?: "nothing"}, ${now - began} ms after Moonlight ${if (open) "came" else "went"}")
             }
-            if (round.get() == mine) Log.i(GoatPower.TAG, "no $wanted badge: GOAT didn't say so within ${forMs / 1000} s")
+            if (state != null && state.since != heard) {
+                val first = heard == null
+                heard = state.since
+                if (!first || state.fresh) main.post { if (!stopped) badge.show(state.mode) }
+                else Log.i(GoatPower.TAG, "no badge: GOAT was on ${state.mode} already")
+            }
+            SystemClock.sleep(if (early) ASK_EVERY_MS else if (state != null) ASK_LATER_MS else ASK_UNREACHED_MS)
         }
     }
 
-    /** Finds GOAT now, so the first badge doesn't wait for that. */
+    /** Finds GOAT now, so the first badge doesn't wait for that; what it says now is where changes are counted from. */
     fun warm() {
-        io.execute { GoatPower.mode(context, true) }
+        io.execute {
+            val state = GoatPower.state(context, true) ?: return@execute
+            if (heard == null) heard = state.since
+        }
     }
 
     /** Stops asking, and takes the badge down. */
     fun stop() {
+        stopped = true
         round.incrementAndGet()
         main.post { badge.takeDown() }
     }
 
     private companion object {
-        /** How long GOAT gets to say Performance after Moonlight opens, and Silent after it closes. */
-        const val OPEN_WAIT_MS = 25_000L
-        const val CLOSE_WAIT_MS = 45_000L
+        /** How long after Moonlight comes or goes GOAT is asked every second: its changes come within a few seconds. */
+        const val EAGER_MS = 30_000L
         const val ASK_EVERY_MS = 1000L
-        /** How often GOAT is looked for by its Bonjour name while it can't be reached where it was. */
+        /** After that, while Moonlight stays in front (a game, mostly): often enough that a change mid-game shows at once. */
+        const val ASK_LATER_MS = 2000L
+        /** And while GOAT doesn't answer (asleep, or off). */
+        const val ASK_UNREACHED_MS = 10_000L
+        /** How long GOAT is asked after Moonlight has gone: it changes to Silent some ten seconds after. */
+        const val AFTER_MS = 45_000L
+        /** How often GOAT is looked for by its Bonjour name while it can't be reached where it was: early, and later. */
         const val LOOK_EVERY_MS = 3000L
+        const val LOOK_LATER_MS = 60_000L
     }
 }
 
@@ -286,18 +334,31 @@ internal class GoatPowerBadge(private val context: Context) {
         }
     }
 
-    /** A dark card: the plan's stripe and icon (Lucide zap or moon) in its colour, its name, and what it means. */
+    /**
+     * A dark card: the plan's stripe and icon in its colour, its name, and what it means. Performance is green with
+     * Lucide's zap, Silent blue with its moon, and any other plan (Turbo, Balanced, picked by hand) amber with the zap.
+     */
     private class Badge(context: Context, mode: String) : View(context) {
-        private val performance = mode == GoatPower.PERFORMANCE
-        private val accent = if (performance) GREEN else BLUE
+        private val accent = when (mode) {
+            GoatPower.PERFORMANCE -> GREEN
+            GoatPower.SILENT -> BLUE
+            else -> AMBER
+        }
         private val title = when (mode) {
             GoatPower.PERFORMANCE -> context.getString(R.string.goat_power_performance)
             GoatPower.SILENT -> context.getString(R.string.goat_power_silent)
             else -> context.getString(R.string.goat_power_other, mode)
         }
-        private val detail = context.getString(if (performance) R.string.goat_power_full else R.string.goat_power_quiet)
-        private val icon: Drawable? = ContextCompat.getDrawable(context, if (performance) R.drawable.ic_lucide_zap else R.drawable.ic_lucide_moon)
-            ?.mutate()?.apply { setTint(accent) }
+        private val detail = context.getString(
+            when (mode) {
+                GoatPower.PERFORMANCE -> R.string.goat_power_full
+                GoatPower.SILENT -> R.string.goat_power_quiet
+                else -> R.string.goat_power_changed
+            },
+        )
+        private val icon: Drawable? =
+            ContextCompat.getDrawable(context, if (mode == GoatPower.SILENT) R.drawable.ic_lucide_moon else R.drawable.ic_lucide_zap)
+                ?.mutate()?.apply { setTint(accent) }
         private val card = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARD }
         private val stripe = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
         /** A hairline of light round the card, so it stands off a dark screen (Moonlight's is dark grey). */
@@ -355,6 +416,7 @@ internal class GoatPowerBadge(private val context: Context) {
         /** GOAT's badge's own colours (power-toast.cs there): green for Performance, blue for Silent; the card at 94%. */
         val GREEN = 0xFF107C10.toInt()
         val BLUE = 0xFF4285F4.toInt()
+        val AMBER = 0xFFE89614.toInt()
         val CARD = 0xF018181C.toInt()
     }
 }
