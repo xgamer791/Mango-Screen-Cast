@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- A tvOS cell's value and second line: white at 55% at rest, black at 50% with the focus (the Settings app's
-     list: SettingsListStyleSheet's accessory tints). -->
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:color="#80000000" android:state_focused="true" />
-    <item android:color="#8CFFFFFF" />
-</selector>

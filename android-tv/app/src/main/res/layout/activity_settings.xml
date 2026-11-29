@@ -1,71 +1,95 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Mango's own settings, laid out as tvOS's Settings app: the screen's name centred at the top, the app's icon large
-     on the left half, its rows on the right (tvOS cells, SettingsActivity), and what it is under them. -->
+<!-- Settings (ui/SettingsActivity.kt), laid out as tvOS 26's Settings app (TVSettingKit's own numbers, in Apple's
+     points: a dp is two): a whole page of the dock's Liquid Glass, which the activity draws; the page's name centred
+     at the top; on the left, in the preview column (870 pt wide, 90 pt in), a glyph for the row with the focus and
+     what that row is for; on the right the list, 760 pt wide, 100 pt in from the right edge and 154 pt down. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/settings_page"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/settings_background">
+    android:background="@color/background">
 
+    <!-- Title 2 (57 pt), bold: its baseline 114 pt down. -->
     <TextView
         android:id="@+id/settings_title"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="top|center_horizontal"
-        android:layout_marginTop="32dp"
-        android:fontFamily="@font/inter_display_semibold"
+        android:layout_marginTop="29dp"
+        android:fontFamily="@font/inter_display_bold"
         android:includeFontPadding="false"
+        android:letterSpacing="-0.005"
+        android:maxLines="1"
         android:text="@string/settings"
         android:textColor="#FFFFFF"
-        android:textSize="19sp" />
+        android:textSize="28.5sp" />
 
-    <ImageView
-        android:id="@+id/settings_icon"
-        android:layout_width="230dp"
-        android:layout_height="230dp"
-        android:layout_gravity="center_vertical|start"
-        android:layout_marginStart="125dp"
-        android:contentDescription="@null"
-        android:scaleType="fitCenter"
-        android:src="@drawable/logo" />
+    <!-- The preview column: the glyph on a platter of the glass, and 17 dp under it what the focused row is for. -->
+    <LinearLayout
+        android:layout_width="435dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:layout_marginStart="45dp"
+        android:layout_marginTop="131dp"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
 
+        <FrameLayout
+            android:id="@+id/settings_art"
+            android:layout_width="210dp"
+            android:layout_height="210dp">
+
+            <ImageView
+                android:id="@+id/settings_art_icon"
+                android:layout_width="96dp"
+                android:layout_height="96dp"
+                android:layout_gravity="center"
+                android:contentDescription="@null"
+                android:scaleType="fitCenter" />
+        </FrameLayout>
+
+        <!-- Body (29 pt). -->
+        <TextView
+            android:id="@+id/settings_about"
+            android:layout_width="375dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="17dp"
+            android:ellipsize="end"
+            android:fontFamily="@font/inter_display_medium"
+            android:gravity="center_horizontal"
+            android:includeFontPadding="false"
+            android:lineSpacingMultiplier="1.12"
+            android:maxLines="9"
+            android:textColor="#FFFFFF"
+            android:textSize="14.5sp" />
+    </LinearLayout>
+
+    <!-- The list: its rows 380 dp wide and 50 dp in from the right edge, the first 77 dp down. It's 24 dp wider on each
+         side and starts 11 dp higher, room for the focused row's platter and shadow, and its rows fade out under the
+         page's name as they scroll up. -->
     <ScrollView
-        android:layout_width="430dp"
+        android:id="@+id/settings_scroll"
+        android:layout_width="428dp"
         android:layout_height="match_parent"
         android:layout_gravity="end"
-        android:layout_marginTop="76dp"
-        android:layout_marginEnd="45dp"
+        android:layout_marginTop="66dp"
+        android:layout_marginEnd="26dp"
         android:clipToPadding="false"
-        android:fadingEdgeLength="32dp"
+        android:fadingEdgeLength="24dp"
+        android:overScrollMode="never"
         android:requiresFadingEdge="vertical"
         android:scrollbars="none">
 
         <LinearLayout
+            android:id="@+id/settings_list"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:clipChildren="false"
             android:clipToPadding="false"
             android:orientation="vertical"
-            android:paddingTop="8dp"
-            android:paddingBottom="48dp">
-
-            <LinearLayout
-                android:id="@+id/settings_list"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:clipChildren="false"
-                android:orientation="vertical" />
-
-            <TextView
-                android:id="@+id/about"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:layout_marginTop="20dp"
-                android:layout_marginEnd="16dp"
-                android:fontFamily="@font/inter_display"
-                android:lineSpacingMultiplier="1.2"
-                android:textColor="@color/text_secondary"
-                android:textSize="11.5sp" />
-        </LinearLayout>
+            android:paddingStart="24dp"
+            android:paddingTop="11dp"
+            android:paddingEnd="24dp"
+            android:paddingBottom="48dp" />
     </ScrollView>
 </FrameLayout>

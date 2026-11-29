@@ -12,6 +12,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.graphics.Outline
 import android.graphics.Point
 import android.graphics.Rect
@@ -88,13 +89,22 @@ class AppOptionsActivity : Activity() {
 
     private val dp get() = resources.displayMetrics.density
 
+    /** Where the sheet is put on screen ([place]). */
+    private val placed = Rect()
+
+    /** What the sheet is written in: its glass's ink (GlassInk), known once its frost is. */
+    private var ink = GlassInk.WHITE
+
+    /** Everything in the sheet that's drawn in the ink, to draw again when the ink turns. */
+    private val dress = mutableListOf<() -> Unit>()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_app_options)
         panel = findViewById(R.id.options_panel)
         scrim = findViewById(R.id.options_scrim)
         rows = findViewById(R.id.options_rows)
-        val glass = PanelGlassDrawable(panel, resources.getDimension(R.dimen.options_corner_radius), DIM)
+        val glass = PanelGlassDrawable(panel, resources.getDimension(R.dimen.options_corner_radius))
         panel.background = glass
         panel.clipToOutline = true
         panel.elevation = resources.getDimension(R.dimen.options_elevation)
@@ -106,13 +116,32 @@ class AppOptionsActivity : Activity() {
         panel.scaleY = OPEN_FROM
         scrim.alpha = 0f
         rows.getChildAt(0)?.requestFocus()
-        // Its glass first (Home behind it, frosted: a moment at most), then it comes up.
+        // Its glass first (Home behind it, frosted: a moment at most) and the ink for it, then it comes up.
+        val frosted = { frost: Bitmap? ->
+            glass.frost = frost
+            write(inkOver(frost))
+        }
         PanelFrost.whenReady(intent.getIntExtra(PanelFrost.EXTRA, -1), ready = { frost ->
             if (!isDestroyed && !closing) {
-                glass.frost = frost
+                frosted(frost)
                 open()
             }
-        }, late = { frost -> if (!isDestroyed) glass.frost = frost })
+        }, late = { frost -> if (!isDestroyed) frosted(frost) })
+    }
+
+    /** The ink for the glass over the sheet's place on screen. */
+    private fun inkOver(frost: Bitmap?): GlassInk {
+        val screen = resources.displayMetrics
+        val w = screen.widthPixels.toFloat()
+        val h = screen.heightPixels.toFloat()
+        return GlassInk.over(frost, placed.left / w, placed.top / h, placed.right / w, placed.bottom / h)
+    }
+
+    /** Writes everything in the sheet in `next`, if that's not its ink already. */
+    private fun write(next: GlassInk) {
+        if (next === ink) return
+        ink = next
+        dress.forEach { it() }
     }
 
     override fun onDestroy() {
@@ -167,6 +196,7 @@ class AppOptionsActivity : Activity() {
             leftMargin = at.x
             topMargin = at.y
         }
+        placed.set(at.x, at.y, at.x + w, at.y + h)
         panel.pivotX = ((icon?.exactCenterX() ?: (at.x + w).toFloat()) - at.x).coerceIn(0f, w.toFloat())
         panel.pivotY = ((icon?.exactCenterY() ?: (at.y + h / 2f)) - at.y).coerceIn(0f, h.toFloat())
     }
@@ -297,17 +327,26 @@ class AppOptionsActivity : Activity() {
 
     /** The app's name, and a line under it. */
     private fun head(name: CharSequence, line: String?) {
-        findViewById<TextView>(R.id.options_name).text = name
-        findViewById<TextView>(R.id.options_line).apply {
-            text = line
-            visibility = if (line == null) View.GONE else View.VISIBLE
+        val title = findViewById<TextView>(R.id.options_name)
+        val under = findViewById<TextView>(R.id.options_line)
+        val rule = findViewById<View>(R.id.options_rule)
+        title.text = name
+        under.text = line
+        under.visibility = if (line == null) View.GONE else View.VISIBLE
+        val paint = {
+            title.setTextColor(ink.content)
+            under.setTextColor(ink.secondary)
+            for (text in listOf(title, under)) ink.shade(text)
+            rule.setBackgroundColor(ink.faint)
         }
+        paint()
+        dress += paint
     }
 
     /**
-     * A row as wide as the sheet: its Lucide glyph, its name and a line under it, plain on the glass. With
-     * the focus it's tvOS's focus material: white, its words and glyph black, a little larger, on a shadow.
-     * `destructive` (Uninstall) is red either way.
+     * A row as wide as the sheet: its Lucide glyph, its name and a line under it, plain on the glass, in
+     * the glass's ink. With the focus it's tvOS's focus material: white, its words and glyph near black, a
+     * little larger, on a shadow. `destructive` (Delete App) is red either way.
      */
     private fun addRow(icon: Int, name: String, line: String? = null, destructive: Boolean = false, choose: () -> Unit) {
         val background = ContinuousRectDrawable(ROW_REST, resources.getDimension(R.dimen.options_row_radius))
@@ -347,19 +386,17 @@ class AppOptionsActivity : Activity() {
             setOnClickListener { choose() }
         }
         val evaluator = ArgbEvaluator()
-        val content = getColor(if (destructive) R.color.options_destructive else R.color.options_content)
-        val contentLit = getColor(if (destructive) R.color.options_destructive_focused else R.color.options_content_focused)
-        val second = getColor(R.color.options_secondary)
-        val secondLit = getColor(R.color.options_secondary_focused)
+        val contentLit = if (destructive) getColor(R.color.options_destructive_focused) else GlassInk.ON_FOCUSED
         val lift = resources.getDimension(R.dimen.options_row_lift)
-        SettingsMenuActivity.focusMotion(row) { f ->
-            background.color = evaluator.evaluate(f, ROW_REST, ROW_FOCUSED) as Int
-            // The words turn over quickly, about the platter's half way: light on the glass, dark on the white,
-            // and never long the grey of a platter half lit.
+        dress += SettingsMenuActivity.focusMotion(row) { f ->
+            background.color = evaluator.evaluate(f, ROW_REST, GlassInk.FOCUSED) as Int
+            // The words turn over quickly, about the platter's half way: the glass's ink on the glass, dark on
+            // the white, and never long the grey of a platter half lit.
             val turned = ((f - TURN_FROM) / TURN_OVER).coerceIn(0f, 1f)
-            val c = evaluator.evaluate(turned, content, contentLit) as Int
+            val c = evaluator.evaluate(turned, if (destructive) ink.destructive else ink.content, contentLit) as Int
             label.setTextColor(c)
-            under?.setTextColor(evaluator.evaluate(turned, second, secondLit) as Int)
+            under?.setTextColor(evaluator.evaluate(turned, ink.secondary, GlassInk.ON_FOCUSED_SECONDARY) as Int)
+            for (text in listOfNotNull(label, under)) ink.shade(text, turned)
             image.imageTintList = ColorStateList.valueOf(c)
             row.translationZ = lift * f
         }
@@ -371,7 +408,7 @@ class AppOptionsActivity : Activity() {
         this.text = text
         typeface = ResourcesCompat.getFont(this@AppOptionsActivity, R.font.inter_display_medium)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
-        setTextColor(getColor(R.color.options_content))
+        setTextColor(ink.content)
         includeFontPadding = false
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -476,13 +513,12 @@ class AppOptionsActivity : Activity() {
 
         /** A row at rest has no platter; with the focus, tvOS's focus material (white at 97%). */
         private const val ROW_REST = 0x00FFFFFF
-        private const val ROW_FOCUSED = 0xF7FFFFFF.toInt()
 
         /** A row's words turn from light to dark between 35% and 65% of its platter's way to white. */
         private const val TURN_FROM = 0.35f
         private const val TURN_OVER = 0.3f
 
-        /** Home behind is dimmed by a fifth, and the glass with it. */
+        /** Home behind is dimmed by a fifth, so the sheet stands off it; its glass isn't, which is the dock's. */
         const val DIM = 0.2f
 
         /** It comes up in 280 ms from 88% of its size, settling gently, opaque a little before it's full size. */

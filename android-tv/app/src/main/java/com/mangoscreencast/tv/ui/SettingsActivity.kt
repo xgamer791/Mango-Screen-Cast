@@ -1,17 +1,32 @@
 package com.mangoscreencast.tv.ui
 
+import android.animation.ArgbEvaluator
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.graphics.drawable.StateListDrawable
+import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.Region
+import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings as SystemSettings
 import android.text.InputType
-import android.view.LayoutInflater
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -28,23 +43,100 @@ import com.mangoscreencast.tv.display.DisplayCapabilities
 import com.mangoscreencast.tv.display.FrameRateSetting
 import com.mangoscreencast.tv.display.ResolutionSetting
 import com.mangoscreencast.tv.update.AppUpdater
+import kotlin.math.roundToInt
 
-/** Mango's own settings, as tvOS's Settings app: a list of cells beside the app's icon; OK on a row changes it. */
+/**
+ * Settings, laid out as tvOS 26's Settings app is (TVSettingKit's numbers, read out of Apple's firmware with
+ * the REA reverse engineering skill, and a photo of its Video and Audio page): a whole page of the dock's
+ * Liquid Glass over Home's wallpaper (GlassPageDrawable); the page's name centred at the top; on the right
+ * the list, 760 pt wide, 100 pt in from the right edge and 154 pt down (TSKTableViewController), its rows
+ * 66 pt capsules 12 pt apart under their headers; and on the left, in the preview column
+ * (TSKPreviewViewController: 870 pt wide, 90 pt in), a glyph for the row with the focus and under it what
+ * that row is for. A row is a platter of lighter glass, its name and value in the glass's ink (GlassInk);
+ * with the focus it's tvOS's focus material, white with near black words, and comes out 4.5 pt beyond the
+ * row on every side, on a shadow.
+ *
+ * Its first page is the TV's settings: a row for each of the TV's own screens (TvSettings), which open over
+ * this one, some of them gathered on a page of their own (System), and Mango Screen Cast's. On Mango's
+ * page OK on a row changes it. Back leaves a page for the first, then Settings.
+ */
 class SettingsActivity : Activity(), AppUpdater.Listener {
+    private lateinit var heading: TextView
+    private lateinit var scroll: ScrollView
     private lateinit var list: LinearLayout
+    private lateinit var art: View
+    private lateinit var artIcon: ImageView
+    private lateinit var about: TextView
+    private val glass = GlassPageDrawable()
+    private val artPlatter by lazy {
+        ContinuousRectDrawable(ink.platter, ART_RADIUS * dp).apply {
+            rimWidth = dp
+            rimColor = ART_RIM
+        }
+    }
     private val settings get() = MangoApp.settings
     private val receiver get() = MangoApp.receiver
     private val updater get() = MangoApp.instance.updater
-    private var focusedRow = 0
-    /** The "Check for updates now" row's second line, which follows the updater. */
-    private var updateHint: TextView? = null
+    private val dp get() = resources.displayMetrics.density
+
+    /** The page that's up: [TV], [MANGO], or one of the TV's groups of screens (TvSettings.Group). */
+    private var page: Any = TV
+
+    /** The row each page was left on. */
+    private val leftOn = HashMap<Any, Int>()
+
+    /** The page's rows, and the one with the focus. */
+    private val rows = ArrayList<Row>()
+    private var focused: Row? = null
+
+    /** The glyph beside the list for a row that has none of its own. */
+    private var pageArt = 0
+
+    /** What the page is written in: its glass's ink, known once the wallpaper is frosted. */
+    private var ink = GlassInk.WHITE
+
+    /** The rows and headers on the page, to draw again when the ink turns. */
+    private val dress = ArrayList<() -> Unit>()
+
+    /** A page: its name, the glyph beside its list, and its headers (String) and rows (Row) in order. */
+    private class Page(val title: String, val art: Int, val items: List<Any>, val foot: String? = null)
+
+    /**
+     * A row: its name, its value at its right end, what it's for (shown beside the list while it has the
+     * focus), its glyph there, and whether OK opens something (a chevron) rather than changing it here.
+     */
+    private class Row(
+        val title: String,
+        val value: () -> String = { "" },
+        val about: () -> String = { "" },
+        val icon: Int = 0,
+        val opens: Boolean = false,
+        val choose: () -> Unit,
+    ) {
+        var view: View? = null
+        var valueView: TextView? = null
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Drawn at 1440p, whatever size the TV draws its screens at.
         Canvas1440Layout.setContentView(this, R.layout.activity_settings)
+        heading = findViewById(R.id.settings_title)
+        scroll = findViewById(R.id.settings_scroll)
         list = findViewById(R.id.settings_list)
-        findViewById<TextView>(R.id.about).text = getString(R.string.about, BuildConfig.VERSION_NAME)
+        art = findViewById(R.id.settings_art)
+        artIcon = findViewById(R.id.settings_art_icon)
+        about = findViewById(R.id.settings_about)
+        findViewById<View>(R.id.settings_page).background = glass
+        art.background = artPlatter
+        writePage()
+        // Its glass: Home's wallpaper frosted as the dock frosts it, and the ink that shows on that.
+        PanelFrost.wallpaper(this) { frost ->
+            if (!isDestroyed) {
+                glass.frost = frost
+                write(GlassInk.over(frost))
+            }
+        }
     }
 
     override fun onStart() {
@@ -71,59 +163,345 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
         super.onStop()
     }
 
+    @Deprecated("Back leaves a page for the TV's settings, and those for where Settings was opened")
+    override fun onBackPressed() {
+        if (page === TV) {
+            @Suppress("DEPRECATION")
+            super.onBackPressed()
+        } else {
+            page = TV
+            build()
+        }
+    }
+
+    // ---- The glass's ink ----
+
+    /** Writes the page in `next`, if that's not its ink already. */
+    private fun write(next: GlassInk) {
+        if (next === ink) return
+        ink = next
+        writePage()
+        dress.forEach { it() }
+    }
+
+    /** The page's own words, and the glyph and its platter, in the ink. */
+    private fun writePage() {
+        for (text in listOf(heading, about)) {
+            text.setTextColor(ink.content)
+            ink.shade(text)
+        }
+        artPlatter.color = ink.platter
+        showArt()
+    }
+
+    // ---- The pages ----
+
     private fun build() {
+        val shown = when (val up = page) {
+            MANGO -> mangoPage()
+            is TvSettings.Group -> groupPage(up)
+            else -> tvPage()
+        }
+        heading.text = shown.title
+        pageArt = shown.art
         list.removeAllViews()
-        row(R.string.setting_name, settings.tvName, R.string.setting_name_hint) { editName() }
-        row(R.string.setting_resolution, resolutionLabel(), R.string.setting_resolution_hint) {
-            val values = ResolutionSetting.entries
-            settings.resolution = values[(values.indexOf(settings.resolution) + 1) % values.size]
-            receiver.restart()
-        }
-        row(R.string.setting_frame_rate, getString(R.string.fps_value, settings.frameRate.fps), frameRateHint()) {
-            val values = FrameRateSetting.entries
-            settings.frameRate = values[(values.indexOf(settings.frameRate) + 1) % values.size]
-            receiver.restart()
-        }
-        row(R.string.setting_pacing, pacingLabel(), pacingHint()) {
-            val values = listOf(LatencyMode.BALANCED, LatencyMode.FASTEST, LatencyMode.SMOOTHEST)
-            settings.latencyMode = values[(values.indexOf(settings.latencyMode) + 1) % values.size]
-            receiver.video.latencyMode = settings.latencyMode
-        }
-        row(R.string.setting_fill, getString(wideLabel(settings.widePictures)), R.string.setting_fill_hint) {
-            val values = WidePictures.entries
-            settings.widePictures = values[(values.indexOf(settings.widePictures) + 1) % values.size]
-        }
-        row(R.string.setting_sound, onOff(settings.soundEnabled), R.string.setting_sound_hint) {
-            settings.soundEnabled = !settings.soundEnabled
-            receiver.audio.enabled = settings.soundEnabled
-        }
-        row(R.string.setting_stats, onOff(settings.showStats), R.string.setting_stats_hint) {
-            settings.showStats = !settings.showStats
-        }
-        row(R.string.setting_background, onOff(settings.receiveInBackground), backgroundHint()) {
-            settings.receiveInBackground = !settings.receiveInBackground
-            ReceiverService.sync(this)
-            if (settings.receiveInBackground) askForOverlayPermission()
-        }
-        row(R.string.setting_updates, updateModeLabel(), R.string.setting_updates_hint) {
-            val values = listOf(UpdateMode.AUTOMATIC, UpdateMode.ASK, UpdateMode.OFF)
-            settings.updateMode = values[(values.indexOf(settings.updateMode) + 1) % values.size]
-        }
-        updateHint = row(R.string.setting_check_updates, BuildConfig.VERSION_NAME, updateHintText(updater.state)) {
-            when (updater.state) {
-                is AppUpdater.State.Available, is AppUpdater.State.NeedsPermission -> updater.install()
-                is AppUpdater.State.Checking, is AppUpdater.State.Downloading, is AppUpdater.State.Installing -> Unit
-                else -> updater.checkNow()
+        dress.clear()
+        rows.clear()
+        focused = null
+        shown.items.forEachIndexed { i, item ->
+            when (item) {
+                is String -> list.addView(
+                    header(item),
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ((if (i == 0) HEADER_FIRST else HEADER) * dp).roundToInt()),
+                )
+                is Row -> {
+                    rows += item
+                    list.addView(
+                        rowView(item),
+                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (ROW * dp).roundToInt()).apply {
+                            bottomMargin = (ROW_GAP * dp).roundToInt()
+                        },
+                    )
+                }
             }
-        }.findViewById(R.id.setting_hint)
-        row(R.string.setting_diagnostics, getString(R.string.view), R.string.setting_diagnostics_hint) {
-            showDiagnostics()
         }
+        shown.foot?.let { list.addView(foot(it)) }
+        scroll.scrollTo(0, 0)
+        val at = (leftOn[page] ?: 0).coerceIn(0, (rows.size - 1).coerceAtLeast(0))
+        rows.getOrNull(at)?.view?.requestFocus()
+    }
+
+    /** The TV's settings: its own screens and groups of them, Mango Screen Cast's page, and the TV's settings home. */
+    private fun tvPage(): Page {
+        val items = ArrayList<Any>()
+        for (entry in TvSettings.top) {
+            items += when (entry) {
+                is TvSettings.Group -> Row(
+                    getString(entry.title), about = { getString(entry.about) }, icon = entry.icon, opens = true,
+                ) { turnTo(entry) }
+                else -> screenRow(entry as TvSettings.Screen)
+            }
+        }
+        items += Row(
+            getString(R.string.settings_mango), value = { BuildConfig.VERSION_NAME },
+            about = { getString(R.string.settings_mango_about) }, icon = R.drawable.logo, opens = true,
+        ) { turnTo(MANGO) }
         // Last, so the gear can open this screen without losing the TV's own settings.
-        row(R.string.setting_google_tv, getString(R.string.setting_google_tv_open), R.string.setting_google_tv_hint) {
+        items += Row(
+            getString(R.string.setting_google_tv), about = { getString(R.string.setting_google_tv_hint) },
+            icon = R.drawable.ic_panel_all_settings, opens = true,
+        ) { openGoogleTvSettings() }
+        return Page(getString(R.string.settings), R.drawable.ic_panel_all_settings, items)
+    }
+
+    /** A page of one of the TV's groups of screens (System). */
+    private fun groupPage(group: TvSettings.Group) =
+        Page(getString(group.title), group.icon, group.screens.map(::screenRow))
+
+    /** A row for one of the TV's own screens, which opens over this page. */
+    private fun screenRow(screen: TvSettings.Screen) = Row(
+        getString(screen.title), about = { getString(screen.about) }, icon = screen.icon, opens = true,
+    ) { openTv(screen.open(this)) }
+
+    private fun turnTo(next: Any) {
+        page = next
+        build()
+    }
+
+    /** Mango Screen Cast's own settings, under tvOS's headers; OK on a row changes it. */
+    private fun mangoPage(): Page {
+        val items = listOf(
+            getString(R.string.settings_video),
+            Row(getString(R.string.setting_resolution), { resolutionLabel() }, { getString(R.string.setting_resolution_hint) }) {
+                val values = ResolutionSetting.entries
+                settings.resolution = values[(values.indexOf(settings.resolution) + 1) % values.size]
+                receiver.restart()
+            },
+            Row(
+                getString(R.string.setting_frame_rate), { getString(R.string.fps_value, settings.frameRate.fps) }, { frameRateHint() },
+            ) {
+                val values = FrameRateSetting.entries
+                settings.frameRate = values[(values.indexOf(settings.frameRate) + 1) % values.size]
+                receiver.restart()
+            },
+            Row(getString(R.string.setting_pacing), { pacingLabel() }, { pacingHint() }) {
+                val values = listOf(LatencyMode.BALANCED, LatencyMode.FASTEST, LatencyMode.SMOOTHEST)
+                settings.latencyMode = values[(values.indexOf(settings.latencyMode) + 1) % values.size]
+                receiver.video.latencyMode = settings.latencyMode
+            },
+            Row(
+                getString(R.string.setting_fill), { getString(wideLabel(settings.widePictures)) }, { getString(R.string.setting_fill_hint) },
+            ) {
+                val values = WidePictures.entries
+                settings.widePictures = values[(values.indexOf(settings.widePictures) + 1) % values.size]
+            },
+            getString(R.string.settings_audio),
+            Row(getString(R.string.setting_sound), { onOff(settings.soundEnabled) }, { getString(R.string.setting_sound_hint) }) {
+                settings.soundEnabled = !settings.soundEnabled
+                receiver.audio.enabled = settings.soundEnabled
+            },
+            getString(R.string.settings_mirroring),
+            Row(
+                getString(R.string.setting_name), { settings.tvName }, { getString(R.string.setting_name_hint) }, opens = true,
+            ) { editName() },
+            Row(
+                getString(R.string.setting_background_short), { onOff(settings.receiveInBackground) }, { backgroundHint() },
+            ) {
+                settings.receiveInBackground = !settings.receiveInBackground
+                ReceiverService.sync(this)
+                if (settings.receiveInBackground) askForOverlayPermission()
+            },
+            Row(getString(R.string.setting_stats_short), { onOff(settings.showStats) }, { getString(R.string.setting_stats_hint) }) {
+                settings.showStats = !settings.showStats
+            },
+            getString(R.string.settings_updates),
+            Row(getString(R.string.setting_updates), { updateModeLabel() }, { getString(R.string.setting_updates_hint) }) {
+                val values = listOf(UpdateMode.AUTOMATIC, UpdateMode.ASK, UpdateMode.OFF)
+                settings.updateMode = values[(values.indexOf(settings.updateMode) + 1) % values.size]
+            },
+            Row(getString(R.string.setting_check_updates), { BuildConfig.VERSION_NAME }, { updateHintText(updater.state) }) {
+                when (updater.state) {
+                    is AppUpdater.State.Available, is AppUpdater.State.NeedsPermission -> updater.install()
+                    is AppUpdater.State.Checking, is AppUpdater.State.Downloading, is AppUpdater.State.Installing -> Unit
+                    else -> updater.checkNow()
+                }
+            },
+            getString(R.string.settings_support),
+            Row(getString(R.string.setting_diagnostics), about = { getString(R.string.setting_diagnostics_hint) }, opens = true) {
+                showDiagnostics()
+            },
+        )
+        return Page(getString(R.string.settings_mango), R.drawable.logo, items, getString(R.string.about, BuildConfig.VERSION_NAME))
+    }
+
+    // ---- What a page is made of ----
+
+    /**
+     * A header over its rows, as tvOS's ("VIDEO"): Body, bold, in capitals, its baseline 18 pt above the row
+     * under it.
+     */
+    private fun header(words: String) = TextView(this).apply {
+        text = words
+        isAllCaps = true
+        typeface = ResourcesCompat.getFont(this@SettingsActivity, R.font.inter_display_bold)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, AppleTv.BODY)
+        letterSpacing = 0.02f
+        includeFontPadding = false
+        maxLines = 1
+        gravity = Gravity.BOTTOM
+        setPadding((ROW_INSET * dp).roundToInt(), 0, (ROW_INSET * dp).roundToInt(), (5 * dp).roundToInt())
+        val colour = {
+            setTextColor(ink.content)
+            ink.shade(this)
+        }
+        colour()
+        dress += colour
+    }
+
+    /** What ends a page, small: who made what Mango is built on. */
+    private fun foot(words: String) = TextView(this).apply {
+        text = words
+        typeface = ResourcesCompat.getFont(this@SettingsActivity, R.font.inter_display_medium)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+        setLineSpacing(0f, 1.2f)
+        includeFontPadding = false
+        setPadding((ROW_INSET * dp).roundToInt(), (14 * dp).roundToInt(), (ROW_INSET * dp).roundToInt(), 0)
+        val colour = {
+            setTextColor(ink.secondary)
+            ink.shade(this)
+        }
+        colour()
+        dress += colour
+    }
+
+    private fun rowView(row: Row): View {
+        val platter = Platter(ROW * dp / 2f, dp)
+        val semibold = ResourcesCompat.getFont(this, R.font.inter_display_semibold)
+        val medium = ResourcesCompat.getFont(this, R.font.inter_display_medium)
+        val name = words(row.title)
+        val value = words(row.value()).apply { typeface = medium }
+        val chevron = if (row.opens) ImageView(this).apply { setImageResource(R.drawable.ic_lucide_chevron_right) } else null
+        val view = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding((ROW_INSET * dp).roundToInt(), 0, (ROW_INSET * dp).roundToInt(), 0)
+            background = platter
+            // The platter draws its own shadow (Platter).
+            outlineProvider = null
+            isFocusable = true
+            addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(value, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = (12 * dp).roundToInt()
+            })
+            if (chevron != null) {
+                addView(chevron, LinearLayout.LayoutParams((CHEVRON_W * dp).roundToInt(), (CHEVRON_H * dp).roundToInt()).apply {
+                    marginStart = (13 * dp).roundToInt()
+                })
+            }
+            setOnClickListener {
+                leftOn[page] = rows.indexOf(row)
+                row.choose()
+                refresh()
+            }
+        }
+        row.view = view
+        row.valueView = value
+        val evaluator = ArgbEvaluator()
+        dress += focusMotion(view, { show(row) }) { f ->
+            platter.color = evaluator.evaluate(f, ink.platter, GlassInk.FOCUSED) as Int
+            platter.grow = GROW * dp * f
+            platter.shadow = f
+            // The words turn over quickly, about the platter's half way: the glass's ink on the glass, dark on
+            // the white, and never long the grey of a platter half lit.
+            val turned = ((f - TURN_FROM) / TURN_OVER).coerceIn(0f, 1f)
+            name.setTextColor(evaluator.evaluate(turned, ink.content, GlassInk.ON_FOCUSED) as Int)
+            // Semibold on the glass, where a word needs its weight; tvOS's medium on the white.
+            name.typeface = if (turned < 0.5f) semibold else medium
+            val second = evaluator.evaluate(turned, ink.content, GlassInk.ON_FOCUSED_SECONDARY) as Int
+            value.setTextColor(second)
+            chevron?.imageTintList = ColorStateList.valueOf(second)
+            for (text in listOf(name, value)) ink.shade(text, turned)
+            // In front of the rows round it, so its shadow falls on them.
+            view.translationZ = f
+        }
+        return view
+    }
+
+    private fun words(text: String) = TextView(this).apply {
+        this.text = text
+        typeface = ResourcesCompat.getFont(this@SettingsActivity, R.font.inter_display_semibold)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, ROW_TEXT)
+        setTextColor(ink.content)
+        includeFontPadding = false
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+    }
+
+    /** `row` has the focus: what it's for, and its glyph, beside the list. */
+    private fun show(row: Row) {
+        focused = row
+        about.text = row.about()
+        showArt()
+    }
+
+    /** The glyph beside the list: the focused row's, or the page's; Mango's logo in its own colours. */
+    private fun showArt() {
+        val icon = focused?.icon?.takeIf { it != 0 } ?: pageArt
+        if (icon == 0) return
+        val logo = icon == R.drawable.logo
+        val size = ((if (logo) ART_LOGO else ART_GLYPH) * dp).roundToInt()
+        if (artIcon.layoutParams.width != size) {
+            artIcon.layoutParams = artIcon.layoutParams.apply {
+                width = size
+                height = size
+            }
+        }
+        artIcon.setImageResource(icon)
+        artIcon.imageTintList = if (logo) null else ColorStateList.valueOf(ink.content)
+    }
+
+    /** After OK on a row: every row's value as it is now, and the focused row's words beside the list. */
+    private fun refresh() {
+        for (row in rows) row.valueView?.text = row.value()
+        focused?.let { about.text = it.about() }
+    }
+
+    /**
+     * A row's focus, on tvOS's timing (AppleTv.FOCUS_*): `paint` gets how lit it is (0 to 1), and `gained`
+     * runs as the focus comes to it. What it gives back paints it again as lit as it is now, for when the
+     * ink turns.
+     */
+    private fun focusMotion(view: View, gained: () -> Unit, paint: (Float) -> Unit): () -> Unit {
+        var lit = 0f
+        var animator: ValueAnimator? = null
+        paint(0f)
+        view.onFocusChangeListener = View.OnFocusChangeListener { _, has ->
+            if (has) gained()
+            animator?.cancel()
+            animator = ValueAnimator.ofFloat(lit, if (has) 1f else 0f).apply {
+                duration = if (has) AppleTv.FOCUS_IN_MS else AppleTv.FOCUS_OUT_MS
+                interpolator = AppleTv.FOCUS_CURVE
+                addUpdateListener {
+                    lit = it.animatedValue as Float
+                    paint(lit)
+                }
+                start()
+            }
+        }
+        return { paint(lit) }
+    }
+
+    // ---- The TV's own screens ----
+
+    /** Opens one of the TV's screens over this page; the TV's settings home if this TV hasn't that one. */
+    private fun openTv(intent: Intent) {
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            openGoogleTvSettings()
+        } catch (_: SecurityException) {
             openGoogleTvSettings()
         }
-        list.getChildAt(focusedRow.coerceIn(0, list.childCount - 1))?.requestFocus()
     }
 
     private fun openGoogleTvSettings() {
@@ -135,6 +513,8 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
             Toast.makeText(this, R.string.setting_google_tv_missing, Toast.LENGTH_LONG).show()
         }
     }
+
+    // ---- Mango's own ----
 
     private fun showDiagnostics() {
         val text = TextView(this).apply {
@@ -153,12 +533,8 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
             .show()
     }
 
-    override fun onUpdateState(state: AppUpdater.State) {
-        updateHint?.apply {
-            text = updateHintText(state)
-            visibility = View.VISIBLE
-        }
-    }
+    /** The updater moved on: the focused row's words follow it (Check for updates now). */
+    override fun onUpdateState(state: AppUpdater.State) = refresh()
 
     private fun updateHintText(state: AppUpdater.State): String = when (state) {
         AppUpdater.State.Idle -> getString(R.string.setting_check_updates_hint)
@@ -170,46 +546,6 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
         is AppUpdater.State.Downloading -> getString(R.string.update_downloading, state.percent)
         is AppUpdater.State.Installing -> getString(R.string.update_installing)
         is AppUpdater.State.Failed -> getString(R.string.update_press_ok_retry, state.message)
-    }
-
-    private fun row(title: Int, value: String, hint: Int, onClick: () -> Unit) =
-        row(title, value, getString(hint), onClick)
-
-    private fun row(title: Int, value: String, hint: String, onClick: () -> Unit): View {
-        val view = LayoutInflater.from(this).inflate(R.layout.item_setting, list, false)
-        view.findViewById<TextView>(R.id.setting_title).setText(title)
-        view.findViewById<TextView>(R.id.setting_value).text = value
-        view.findViewById<TextView>(R.id.setting_hint).apply {
-            text = hint
-            visibility = if (hint.isBlank()) View.GONE else View.VISIBLE
-        }
-        val index = list.childCount
-        view.background = cell()
-        view.setOnFocusChangeListener { row, focused ->
-            val scale = if (focused) CELL_FOCUS_SCALE else 1f
-            row.animate().scaleX(scale).scaleY(scale)
-                .setDuration(if (focused) AppleTv.FOCUS_IN_MS else AppleTv.FOCUS_OUT_MS)
-                .setInterpolator(AppleTv.FOCUS_CURVE).start()
-        }
-        view.setOnClickListener {
-            focusedRow = index
-            onClick()
-            build()
-        }
-        list.addView(view)
-        return view
-    }
-
-    /** A tvOS cell's background: white at 10% at rest, white with the focus, its 33 pt continuous corners. */
-    private fun cell() = StateListDrawable().apply {
-        val radius = AppleTv.CELL_RADIUS * resources.displayMetrics.density
-        addState(intArrayOf(android.R.attr.state_focused), ContinuousRectDrawable(AppleTv.CELL_FOCUSED, radius))
-        addState(intArrayOf(), ContinuousRectDrawable(AppleTv.CELL, radius))
-    }
-
-    private companion object {
-        /** A cell with the focus comes forward a little. */
-        const val CELL_FOCUS_SCALE = 1.02f
     }
 
     private fun editName() {
@@ -227,7 +563,7 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
                 if (name.isNotEmpty() && name != settings.tvName) {
                     settings.tvName = name
                     receiver.restart()
-                    build()
+                    refresh()
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -280,10 +616,11 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
         return note ?: getString(R.string.setting_frame_rate_hint)
     }
 
+    /** A row's end has room for a word: what the picture does, in one. */
     private fun wideLabel(mode: WidePictures): Int = when (mode) {
-        WidePictures.FIT -> R.string.fit_value
-        WidePictures.FILL -> R.string.fill_value
-        WidePictures.STRETCH -> R.string.stretch_value
+        WidePictures.FIT -> R.string.fit_short
+        WidePictures.FILL -> R.string.fill_short
+        WidePictures.STRETCH -> R.string.stretch_short
     }
 
     private fun pacingLabel() = getString(
@@ -311,4 +648,113 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
             UpdateMode.OFF -> R.string.off
         }
     )
+
+    private companion object {
+        /** The first page, the TV's settings, and Mango Screen Cast's own. */
+        val TV = Any()
+        val MANGO = Any()
+
+        // tvOS's Settings list, in dp (a dp is two of Apple's points).
+
+        /** A row: a 66 pt capsule, 12 pt from the next, its words 30 pt in from its ends. */
+        const val ROW = 33f
+        const val ROW_GAP = 6f
+        const val ROW_INSET = 15f
+
+        /** A row's words: tvOS's Headline is 38 pt; Inter runs wider than SF, so a point under it. */
+        const val ROW_TEXT = 18f
+
+        /** The chevron at the end of a row that opens something: 20 pt wide by 35 pt. */
+        const val CHEVRON_W = 13f
+        const val CHEVRON_H = 20.8f
+
+        /** A header's room: 76 pt over a page's first rows, 79 pt between one lot of rows and the next. */
+        const val HEADER_FIRST = 38f
+        const val HEADER = 39.5f
+
+        /** The focused row's platter comes out 4.5 pt beyond the row on every side. */
+        const val GROW = 2.25f
+
+        /** A row's words turn from the glass's ink to the focus's between 35% and 65% of its platter's way. */
+        const val TURN_FROM = 0.35f
+        const val TURN_OVER = 0.3f
+
+        /** The glyph's platter beside the list: its corners, its rim (white at 28%), and the glyph or logo on it. */
+        const val ART_RADIUS = 48f
+        const val ART_RIM = 0x47FFFFFF
+        const val ART_GLYPH = 96f
+        const val ART_LOGO = 150f
+    }
+}
+
+/**
+ * A row's platter: a capsule of lighter glass at rest. With the focus it's tvOS's focus material and comes
+ * out [grow] px beyond its row on every side, on a shadow ([shadow], 0 to 1) that it draws itself: a page
+ * drawn at 1440p (Canvas1440Layout) is drawn without the light that views cast their shadows by.
+ */
+private class Platter(private val radius: Float, private val density: Float) : Drawable() {
+    var color = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidateSelf()
+        }
+    var grow = 0f
+        set(value) {
+            if (field == value) return
+            field = value
+            reshape()
+            invalidateSelf()
+        }
+    var shadow = 0f
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidateSelf()
+        }
+
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val shape = Path()
+
+    override fun onBoundsChange(bounds: Rect) = reshape()
+
+    private fun reshape() {
+        val b = bounds
+        ContinuousCorners.path(shape, b.left - grow, b.top - grow, b.right + grow, b.bottom + grow, radius + grow)
+    }
+
+    override fun draw(canvas: Canvas) {
+        val dark = (SHADOW_ALPHA * shadow.coerceIn(0f, 1f)).roundToInt()
+        if (dark > 0) {
+            // Round the platter and never under it: it isn't solid until it has all the focus.
+            val saved = canvas.save()
+            if (Build.VERSION.SDK_INT >= 26) {
+                canvas.clipOutPath(shape)
+            } else {
+                @Suppress("DEPRECATION")
+                canvas.clipPath(shape, Region.Op.DIFFERENCE)
+            }
+            shadowPaint.color = 0xFF000000.toInt()
+            shadowPaint.setShadowLayer(SHADOW_BLUR_DP * density, 0f, SHADOW_DOWN_DP * density, dark shl 24)
+            canvas.drawPath(shape, shadowPaint)
+            canvas.restoreToCount(saved)
+        }
+        fill.color = color
+        canvas.drawPath(shape, fill)
+    }
+
+    override fun setAlpha(alpha: Int) {}
+
+    override fun setColorFilter(colorFilter: ColorFilter?) {}
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = PixelFormat.TRANSLUCENT
+
+    private companion object {
+        /** The focused row's shadow: black at 30%, 12 dp soft, 6 dp down. */
+        const val SHADOW_ALPHA = 77
+        const val SHADOW_BLUR_DP = 12f
+        const val SHADOW_DOWN_DP = 6f
+    }
 }

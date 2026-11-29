@@ -9,7 +9,9 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.os.Bundle
 import android.text.TextUtils
 import android.util.TypedValue
@@ -37,8 +39,10 @@ import kotlin.math.roundToLong
  * dashboard, launcherx DashboardActivity, read from the TV's own launcher and
  * measured on its screen): a rounded panel 272 dp wide, 24 dp from the right
  * edge and 16 dp from the top and bottom, over whatever is on screen. It's
- * Liquid Glass, as tvOS 26's Control Center is (PanelGlassDrawable): what's on
- * screen behind it frosted, whether that's Home or another app (PanelFrost).
+ * Liquid Glass, the same as Home's dock (PanelGlassDrawable): what's on screen
+ * behind it frosted, whether that's Home or another app (PanelFrost), and as
+ * light as that is, so what's in it is written in the ink that shows on it
+ * (GlassInk): white on dark glass, near black on light.
  *
  * It opens as the dashboard does: in 300 ms on PathInterpolator(0.12, 1, 0.4, 1)
  * it comes in from beyond the right edge (its width and margin, 296 dp) while
@@ -71,6 +75,12 @@ class SettingsMenuActivity : Activity() {
     private var scroll = 0
     private var columns = 0
 
+    /** What the panel is written in: its glass's ink, known once its frost is. */
+    private var ink = GlassInk.WHITE
+
+    /** Everything in the panel that's drawn in the ink, to draw again when the ink turns. */
+    private val dress = mutableListOf<() -> Unit>()
+
     private val dp get() = resources.displayMetrics.density
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -81,10 +91,10 @@ class SettingsMenuActivity : Activity() {
         gridHolder = findViewById(R.id.panel_pages)
         dotsView = findViewById(R.id.panel_dots)
         sleepPage = findViewById(R.id.panel_sleep_page)
-        // Control Center's Liquid Glass: what's on screen behind it, frosted (PanelFrost), for the panel
+        // The dock's Liquid Glass: what's on screen behind it, frosted (PanelFrost), for the panel
         // and for the Sleep timer page that covers it.
         val radius = resources.getDimension(R.dimen.panel_corner_radius)
-        val glass = listOf(panel, sleepPage).map { view -> PanelGlassDrawable(view, radius, DIM).also { view.background = it } }
+        val glass = listOf(panel, sleepPage).map { view -> PanelGlassDrawable(view, radius).also { view.background = it } }
         panel.clipToOutline = true
         panel.elevation = resources.getDimension(R.dimen.panel_elevation)
         header()
@@ -95,13 +105,36 @@ class SettingsMenuActivity : Activity() {
         panel.translationX = openTravel()
         scrim.alpha = 0f
         findViewById<View>(R.id.panel_all_settings).requestFocus()
-        // Its glass first (a moment at most), then it slides in.
+        // Its glass first (a moment at most) and the ink for it, then it slides in.
+        val frosted = { frost: Bitmap? ->
+            glass.forEach { it.frost = frost }
+            write(inkOver(frost))
+        }
         PanelFrost.whenReady(intent.getIntExtra(PanelFrost.EXTRA, -1), ready = { frost ->
             if (!isDestroyed) {
-                glass.forEach { it.frost = frost }
+                frosted(frost)
                 if (!closing) open()
             }
-        }, late = { frost -> if (!isDestroyed) glass.forEach { it.frost = frost } })
+        }, late = { frost -> if (!isDestroyed) frosted(frost) })
+    }
+
+    /** The ink for the glass over the panel's place on screen. */
+    private fun inkOver(frost: Bitmap?): GlassInk {
+        val screen = resources.displayMetrics
+        val right = screen.widthPixels - resources.getDimension(R.dimen.panel_margin_end)
+        val left = right - resources.getDimension(R.dimen.panel_width)
+        val inset = resources.getDimension(R.dimen.panel_margin_vertical)
+        return GlassInk.over(
+            frost, left / screen.widthPixels, inset / screen.heightPixels,
+            right / screen.widthPixels, 1f - inset / screen.heightPixels,
+        )
+    }
+
+    /** Writes everything in the panel in `next`, if that's not its ink already. */
+    private fun write(next: GlassInk) {
+        if (next === ink) return
+        ink = next
+        dress.forEach { it() }
     }
 
     override fun onResume() {
@@ -218,13 +251,25 @@ class SettingsMenuActivity : Activity() {
     private fun header() {
         val allSettings = findViewById<View>(R.id.panel_all_settings)
         val icon = findViewById<ImageView>(R.id.panel_all_settings_icon)
-        val label = findViewById<View>(R.id.panel_all_settings_label)
-        tintButton(icon, false)
+        val label = findViewById<TextView>(R.id.panel_all_settings_label)
+        val date = findViewById<TextView>(R.id.panel_date)
+        val time = findViewById<TextView>(R.id.panel_time)
+        val sleepTitle = findViewById<TextView>(R.id.panel_sleep_title)
+        val paint = {
+            allSettings.background = roundButton()
+            tintButton(icon, allSettings.isFocused)
+            date.setTextColor(ink.secondary)
+            label.setTextColor(ink.secondary)
+            for (text in listOf(time, sleepTitle)) text.setTextColor(ink.content)
+            for (text in listOf(date, time, label, sleepTitle)) ink.shade(text)
+        }
+        paint()
+        dress += paint
         allSettings.onFocusChangeListener = View.OnFocusChangeListener { _, focused ->
             tintButton(icon, focused)
             label.animate().alpha(if (focused) 1f else 0f).setDuration(LABEL_MS).start()
         }
-        allSettings.setOnClickListener { launch(PanelTiles.allSettings(), getString(R.string.panel_all_settings)) }
+        allSettings.setOnClickListener { launch(PanelTiles.allSettings(this), getString(R.string.panel_all_settings)) }
 
         findViewById<View>(R.id.panel_account).setOnClickListener {
             launch(PanelTiles.account(), getString(R.string.panel_account))
@@ -234,13 +279,30 @@ class SettingsMenuActivity : Activity() {
     private fun footer() {
         val help = findViewById<View>(R.id.panel_help)
         val icon = findViewById<ImageView>(R.id.panel_help_icon)
-        tintButton(icon, false)
+        val more = findViewById<ImageView>(R.id.panel_more)
+        val paint = {
+            help.background = roundButton()
+            tintButton(icon, help.isFocused)
+            more.imageTintList = ColorStateList.valueOf(ink.content)
+        }
+        paint()
+        dress += paint
         help.onFocusChangeListener = View.OnFocusChangeListener { _, focused -> tintButton(icon, focused) }
         help.setOnClickListener { launch(PanelTiles.help(), getString(R.string.panel_help)) }
     }
 
     private fun tintButton(icon: ImageView, focused: Boolean) {
-        icon.imageTintList = ColorStateList.valueOf(getColor(if (focused) R.color.panel_button_icon_focused else R.color.panel_content))
+        icon.imageTintList = ColorStateList.valueOf(if (focused) GlassInk.ON_FOCUSED else ink.content)
+    }
+
+    /** A round button's disc (All settings, Help), as Control Center's: a platter at rest, white with the focus. */
+    private fun roundButton() = StateListDrawable().apply {
+        fun disc(colour: Int) = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(colour)
+        }
+        addState(intArrayOf(android.R.attr.state_focused), disc(GlassInk.FOCUSED))
+        addState(intArrayOf(), disc(ink.platter))
     }
 
     // ---- The tiles ----
@@ -269,6 +331,7 @@ class SettingsMenuActivity : Activity() {
         gridHolder.outlineProvider = ViewOutlineProvider.BOUNDS
         gridHolder.clipToOutline = true
         dots()
+        dress += ::dots
     }
 
     private fun chain(first: View.OnFocusChangeListener?, then: (Boolean) -> Unit) =
@@ -299,7 +362,7 @@ class SettingsMenuActivity : Activity() {
         dots()
     }
 
-    /** A dot for each place the tiles can scroll to; the one for where they are is grey. */
+    /** A dot for each place the tiles can scroll to; the one for where they are is in full ink, the rest faint. */
     private fun dots() {
         dotsView.removeAllViews()
         val places = (columns - PanelTiles.COLUMNS_SHOWN + 1).coerceAtLeast(1)
@@ -310,7 +373,7 @@ class SettingsMenuActivity : Activity() {
             val dot = View(this).apply {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(getColor(if (i == scroll) R.color.panel_dot_current else R.color.panel_dot))
+                    setColor(if (i == scroll) ink.content else ink.faint)
                 }
             }
             dotsView.addView(dot, LinearLayout.LayoutParams(size, size).apply {
@@ -331,7 +394,7 @@ class SettingsMenuActivity : Activity() {
     }
 
     private fun plainTile(tile: PanelTiles.Tile, name: String): View {
-        val background = ContinuousRectDrawable(getColor(R.color.panel_tile), resources.getDimension(R.dimen.panel_tile_radius))
+        val background = ContinuousRectDrawable(ink.platter, resources.getDimension(R.dimen.panel_tile_radius))
         val icon = ImageView(this).apply {
             tile.icon?.let(::setImageResource)
             val pad = (2 * dp).roundToInt()
@@ -367,17 +430,14 @@ class SettingsMenuActivity : Activity() {
             sleepLeft = left
         }
         val evaluator = ArgbEvaluator()
-        val rest = getColor(R.color.panel_tile)
-        val lit = getColor(R.color.panel_tile_focused)
-        val content = getColor(R.color.panel_content)
-        val textLit = getColor(R.color.panel_content_focused)
-        val iconLit = getColor(R.color.panel_icon_focused)
-        focusMotion(view) { f ->
-            background.color = evaluator.evaluate(f, rest, lit) as Int
-            val text = evaluator.evaluate(f, content, textLit) as Int
-            label.setTextColor(text)
-            left?.setTextColor(text)
-            icon.imageTintList = ColorStateList.valueOf(evaluator.evaluate(f, content, iconLit) as Int)
+        dress += focusMotion(view) { f ->
+            background.color = evaluator.evaluate(f, ink.platter, GlassInk.FOCUSED) as Int
+            val text = evaluator.evaluate(f, ink.content, GlassInk.ON_FOCUSED) as Int
+            for (line in listOfNotNull(label, left)) {
+                line.setTextColor(text)
+                ink.shade(line, f)
+            }
+            icon.imageTintList = ColorStateList.valueOf(text)
         }
         return view
     }
@@ -414,13 +474,14 @@ class SettingsMenuActivity : Activity() {
             addView(label, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
             addView(rim, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
+        // Its name is over its picture, not the glass: white whatever the ink.
         val evaluator = ArgbEvaluator()
-        val content = getColor(R.color.panel_content)
         val white = getColor(android.R.color.white)
+        GlassInk.WHITE.shade(label)
         focusMotion(view) { f ->
             lit.alpha = f
             rim.alpha = f
-            label.setTextColor(evaluator.evaluate(f, content, white) as Int)
+            label.setTextColor(evaluator.evaluate(f, PICTURE_NAME, white) as Int)
         }
         return view
     }
@@ -429,7 +490,7 @@ class SettingsMenuActivity : Activity() {
         this.text = text
         typeface = ResourcesCompat.getFont(this@SettingsMenuActivity, R.font.inter_display_medium)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
-        setTextColor(getColor(R.color.panel_content))
+        setTextColor(ink.content)
         includeFontPadding = false
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -473,7 +534,7 @@ class SettingsMenuActivity : Activity() {
 
     private fun sleepRow(name: String, choose: () -> Unit): View {
         // A capsule, as tvOS's one-line cells are (33 pt corners on 66 pt): its height's half.
-        val background = ContinuousRectDrawable(getColor(R.color.panel_row), SLEEP_ROW_DP * dp / 2f)
+        val background = ContinuousRectDrawable(ink.platter, SLEEP_ROW_DP * dp / 2f)
         val text = label(name, size = 14f)
         val view = FrameLayout(this).apply {
             this.background = background
@@ -486,21 +547,19 @@ class SettingsMenuActivity : Activity() {
                 leaveSleepPage()
             }
         }
+        // Made each time the page opens, in the ink of then: nothing to draw again when the ink turns.
         val evaluator = ArgbEvaluator()
-        val rest = getColor(R.color.panel_row)
-        val lit = getColor(R.color.panel_tile_focused)
-        val content = getColor(R.color.panel_row_text)
-        val contentLit = getColor(R.color.panel_content_focused)
         focusMotion(view) { f ->
-            background.color = evaluator.evaluate(f, rest, lit) as Int
-            text.setTextColor(evaluator.evaluate(f, content, contentLit) as Int)
+            background.color = evaluator.evaluate(f, ink.platter, GlassInk.FOCUSED) as Int
+            text.setTextColor(evaluator.evaluate(f, ink.content, GlassInk.ON_FOCUSED) as Int)
+            ink.shade(text, f)
         }
         return view
     }
 
     // ---- The notifications ----
 
-    /** The notifications, dimmed to 60% while the focus is elsewhere in the panel, as there. */
+    /** The notifications, a little dimmed while the focus is elsewhere in the panel, as there. */
     private fun notifications() {
         val list = findViewById<LinearLayout>(R.id.panel_notifications)
         list.alpha = NOTIFICATIONS_DIMMED
@@ -531,30 +590,29 @@ class SettingsMenuActivity : Activity() {
     }
 
     private fun allNotificationsRow(count: Int, open: () -> Unit): View {
-        val view = notificationView(PanelNotifications.Item(getString(R.string.panel_all_notifications), "", null))
         val number = label(count.toString(), size = 11f).apply { gravity = Gravity.CENTER }
+        val view = notificationView(PanelNotifications.Item(getString(R.string.panel_all_notifications), "", null), number)
         (view as LinearLayout).addView(number, LinearLayout.LayoutParams((20 * dp).roundToInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
         view.contentDescription = getString(R.string.panel_all_notifications) + ", " + count
         view.setOnClickListener { open() }
         return view
     }
 
-    private fun notificationView(item: PanelNotifications.Item): View {
-        val background = ContinuousRectDrawable(getColor(R.color.panel_notification), resources.getDimension(R.dimen.panel_tile_radius))
+    /** A notification's card; `count` is a number the card ends with (All notifications), in its ink too. */
+    private fun notificationView(item: PanelNotifications.Item, count: TextView? = null): View {
+        val background = ContinuousRectDrawable(ink.card, resources.getDimension(R.dimen.panel_tile_radius))
+        val disc = GradientDrawable().apply { shape = GradientDrawable.OVAL }
         val icon = ImageView(this).apply {
             // Lucide's bell for every notification: the app's icons are Lucide only.
             setImageResource(R.drawable.ic_panel_notification)
             val pad = (8 * dp).roundToInt()
             setPadding(pad, pad, pad, pad)
-            this.background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(getColor(R.color.panel_tile))
-            }
+            this.background = disc
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         // Notifications in Callout-sized Inter, a little smaller to fit the dashboard's lines.
         val title = label(item.title, size = 11f)
-        val text = label(item.text, size = 10f).apply { alpha = 0.72f }
+        val text = label(item.text, size = 10f)
         val words = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(title)
@@ -579,17 +637,17 @@ class SettingsMenuActivity : Activity() {
             })
         }
         val evaluator = ArgbEvaluator()
-        val rest = getColor(R.color.panel_notification)
-        val lit = getColor(R.color.panel_tile_focused)
-        val content = getColor(R.color.panel_content)
-        val textLit = getColor(R.color.panel_content_focused)
-        val iconLit = getColor(R.color.panel_icon_focused)
-        focusMotion(view) { f ->
-            background.color = evaluator.evaluate(f, rest, lit) as Int
-            val c = evaluator.evaluate(f, content, textLit) as Int
-            title.setTextColor(c)
-            text.setTextColor(c)
-            icon.imageTintList = ColorStateList.valueOf(evaluator.evaluate(f, content, iconLit) as Int)
+        dress += focusMotion(view) { f ->
+            background.color = evaluator.evaluate(f, ink.card, GlassInk.FOCUSED) as Int
+            disc.setColor(evaluator.evaluate(f, ink.platter, FOCUSED_DISC) as Int)
+            val c = evaluator.evaluate(f, ink.content, GlassInk.ON_FOCUSED) as Int
+            for (line in listOfNotNull(title, count)) {
+                line.setTextColor(c)
+                ink.shade(line, f)
+            }
+            text.setTextColor(evaluator.evaluate(f, ink.secondary, GlassInk.ON_FOCUSED_SECONDARY) as Int)
+            ink.shade(text, f)
+            icon.imageTintList = ColorStateList.valueOf(c)
         }
         view.setOnClickListener {
             if (item.open()) {
@@ -612,8 +670,8 @@ class SettingsMenuActivity : Activity() {
         val CLOSE_CURVE: Interpolator = PathInterpolator(0.4f, 1f, 0.12f, 1f)
 
         /**
-         * What's behind is dimmed by a quarter, and the panel's glass with it: Control Center leaves the
-         * screen lit behind its Liquid Glass (the dashboard's 60% left the glass nothing to show).
+         * What's behind is dimmed by a quarter, so the panel stands off it; its glass isn't, which is
+         * the dock's, as bright as what it's over.
          */
         const val DIM = 0.25f
 
@@ -629,7 +687,15 @@ class SettingsMenuActivity : Activity() {
         const val DOT_DP = 6f
         const val DOT_GAP_DP = 4f
         const val NOTIFICATION_GAP_DP = 8f
-        const val NOTIFICATIONS_DIMMED = 0.6f
+
+        /** The dashboard dimmed them to 60%; on glass this light that leaves their words too faint. */
+        const val NOTIFICATIONS_DIMMED = 0.85f
+
+        /** The Screensaver tile's name at rest, over its picture: white at 90%. */
+        const val PICTURE_NAME = 0xE6FFFFFF.toInt()
+
+        /** A notification's disc on its focused card: black at 8%. */
+        const val FOCUSED_DISC = 0x14000000
 
         /** A Sleep timer row's height: a capsule. */
         const val SLEEP_ROW_DP = 50f
@@ -637,9 +703,10 @@ class SettingsMenuActivity : Activity() {
         /**
          * Something with the focus grows to 1.025 and lights up in 300 ms (decelerating), and
          * goes back in 200 ms (accelerating), as the dashboard's tiles do. `paint` gets how lit it is.
-         * An app's options (AppOptionsActivity) light their rows the same way.
+         * An app's options (AppOptionsActivity) light their rows the same way. What it gives back
+         * paints it again as lit as it is now, for when its colours change (the glass's ink).
          */
-        internal fun focusMotion(view: View, paint: (Float) -> Unit) {
+        internal fun focusMotion(view: View, paint: (Float) -> Unit): () -> Unit {
             var lit = 0f
             var animator: ValueAnimator? = null
             paint(0f)
@@ -658,6 +725,7 @@ class SettingsMenuActivity : Activity() {
                     start()
                 }
             }
+            return { paint(lit) }
         }
 
         /**

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- An app's options (ui/AppOptionsActivity.kt), as tvOS 26's context menus are: a small sheet of Liquid
      Glass (ui/PanelGlass.kt) by the app's icon, its rows plain on the glass until one has the focus, which
-     is then tvOS's focus material: white, its words and glyph black. -->
+     is then tvOS's focus material: white, its words and glyph near black. -->
 <resources>
     <!-- 264 dp wide and as tall as what's in it; corners concentric with its rows': their 20 dp and the 8 dp round them. -->
     <dimen name="options_width">264dp</dimen>
@@ -19,14 +19,11 @@
     <dimen name="options_row_lift">8dp</dimen>
 
     <color name="options_title">#FFFFFF</color>
-    <color name="options_content">#F0FFFFFF</color>
-    <!-- Second lines: white at 55%, and black at 52% on the focused row. -->
+    <!-- What the sheet is before its code runs: there its words take the ink that shows on its glass (GlassInk). -->
     <color name="options_secondary">#8CFFFFFF</color>
-    <color name="options_secondary_focused">#85000000</color>
-    <color name="options_content_focused">#000000</color>
     <!-- The line under the app's name: white at 10%. -->
     <color name="options_separator">#1AFFFFFF</color>
-    <!-- Uninstall, in tvOS's red: its dark-mode red on the glass, its light-mode red on the white of the focus. -->
+    <!-- Delete App, in tvOS's red: on the white of the focus, and on the dialog that asks (on the glass: GlassInk). -->
     <color name="options_destructive">#FF5A4F</color>
     <color name="options_destructive_focused">#E0281E</color>
 </resources>

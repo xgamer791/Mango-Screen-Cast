@@ -75,7 +75,6 @@
                             android:format24Hour="EEE, MMM d"
                             android:includeFontPadding="false"
                             android:textColor="@color/panel_time"
-                            android:alpha="0.72"
                             android:textSize="12sp" />
 
                         <TextClock
@@ -228,6 +227,7 @@
             android:visibility="gone">
 
             <TextView
+                android:id="@+id/panel_sleep_title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"

@@ -115,9 +115,11 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         wallpaperBlur = findViewById(R.id.wallpaper_blur)
         grid = findViewById(R.id.app_grid)
         // A new wallpaper fades in; the dock's glass then frosts it, and the grid's blurred copy is made again.
+        // Settings is a whole page of the dock's glass over it: frosted for that now, it's there as Settings opens.
         wallpaper = HomeWallpaper(findViewById(R.id.wallpaper), findViewById(R.id.wallpaper_next), changed = {
             grid.dock.refresh()
             blurWallpaper()
+            PanelFrost.wallpaper(this)
         })
         grid.onScrolled = { into ->
             intoRows = into

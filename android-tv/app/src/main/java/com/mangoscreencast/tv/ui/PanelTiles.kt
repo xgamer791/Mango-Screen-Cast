@@ -1,5 +1,6 @@
 package com.mangoscreencast.tv.ui
 
+import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import com.mangoscreencast.tv.R
@@ -70,8 +71,12 @@ internal object PanelTiles {
     /** The tiles column by column. */
     fun columns(tiles: List<Tile> = all): List<List<Tile>> = tiles.chunked(ROWS)
 
-    /** All settings: the TV's settings home. */
-    fun allSettings(): Intent = Intent(Settings.ACTION_SETTINGS).setPackage(TV_SETTINGS)
+    /**
+     * All settings: Settings (SettingsActivity), the TV's settings laid out as Apple TV's on the dock's
+     * glass. The TV's own settings home is a row of it.
+     */
+    fun allSettings(context: Context): Intent =
+        Intent(Settings.ACTION_SETTINGS).setClass(context, SettingsActivity::class.java)
 
     /** Help: the TV's Help & feedback (HELP_SETTINGS_PERMISSION, which Mango declares and holds). */
     fun help(): Intent = Intent("com.android.settings.action.HELP_SETTINGS").setPackage(TV_SETTINGS)

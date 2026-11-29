@@ -61,10 +61,12 @@ class PanelTilesTest {
     }
 
     @Test
-    fun helpAndAllSettingsOpenTheTvsOwn() {
+    fun helpOpensTheTvsOwnAndAllSettingsOpensSettings() {
         assertEquals("com.android.settings.action.HELP_SETTINGS", PanelTiles.help().action)
         assertEquals("com.android.tv.settings", PanelTiles.help().`package`)
-        assertEquals(Settings.ACTION_SETTINGS, PanelTiles.allSettings().action)
+        val all = PanelTiles.allSettings(RuntimeEnvironment.getApplication())
+        assertEquals(Settings.ACTION_SETTINGS, all.action)
+        assertEquals("Settings, on the dock's glass", SettingsActivity::class.java.name, all.component?.className)
     }
 
     private fun sbn(

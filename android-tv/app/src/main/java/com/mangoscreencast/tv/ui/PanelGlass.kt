@@ -2,8 +2,10 @@ package com.mangoscreencast.tv.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
@@ -20,6 +22,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.View
+import android.widget.TextView
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
@@ -33,6 +36,8 @@ import kotlin.math.roundToInt
  * frosted off the main thread, as far as tvOS's TV materials blur (50 pt), and kept only until the next
  * one. The panel waits a moment for it ([whenReady]) and then draws its own piece of it, wherever it is
  * (PanelGlassDrawable). With no copy to be had there's no frost, and the panel is plain dark glass.
+ *
+ * A whole page of glass (Settings) is over Home's wallpaper instead, frosted the same ([wallpaper]).
  */
 object PanelFrost {
     private const val TAG = "PanelFrost"
@@ -148,6 +153,56 @@ object PanelFrost {
         }
     }
 
+    /**
+     * The wallpaper frosted last ([wallpaper]) and which it was; the one being frosted now, and who's
+     * waiting for it. All on the main thread.
+     */
+    private var wallpaperOf = 0
+    private var wallpaperFrost: Bitmap? = null
+    private var wallpaperMaking = 0
+    private val wallpaperWaiting = ArrayList<(Bitmap?) -> Unit>()
+
+    /**
+     * Home's wallpaper as it is now (HomeWallpaper.at), frosted as the screen is for a panel, to `got` on
+     * the main thread: at once if it's been made, else when it is; null if it can't be. It's what a whole
+     * page of glass is over. Each wallpaper is frosted once and kept until the next. Call it on the main
+     * thread.
+     */
+    fun wallpaper(context: Context, got: (Bitmap?) -> Unit = {}) {
+        val res = HomeWallpaper.at(System.currentTimeMillis())
+        wallpaperFrost?.takeIf { wallpaperOf == res }?.let { return got(it) }
+        wallpaperWaiting += got
+        if (wallpaperMaking == res) return
+        wallpaperMaking = res
+        val app = context.applicationContext
+        worker.execute {
+            val frost = try {
+                val screen = app.resources.displayMetrics
+                val height = (WIDTH.toFloat() * screen.heightPixels / screen.widthPixels).roundToInt().coerceAtLeast(1)
+                // Decoded small: the frost has no use for its detail.
+                val small = BitmapFactory.decodeResource(app.resources, res, BitmapFactory.Options().apply { inSampleSize = 4 })
+                small?.let {
+                    val shot = Bitmap.createScaledBitmap(it, WIDTH, height, true)
+                    if (shot !== it) it.recycle()
+                    frost(app, shot)
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "couldn't frost the wallpaper", t)
+                null
+            }
+            onMain {
+                if (frost != null) {
+                    wallpaperOf = res
+                    wallpaperFrost = frost
+                }
+                if (wallpaperMaking == res) wallpaperMaking = 0
+                val waiting = wallpaperWaiting.toList()
+                wallpaperWaiting.clear()
+                waiting.forEach { it(frost) }
+            }
+        }
+    }
+
     /** `shot` (the screen, small) frosted. The slow part: off the main thread. */
     private fun frost(context: Context, shot: Bitmap): Bitmap {
         val w = shot.width
@@ -164,18 +219,19 @@ object PanelFrost {
 }
 
 /**
- * Liquid Glass for a panel that opens over the screen, as tvOS 26's Control Center and menus are
- * (TVThinMaterial): what's behind it frosted and saturated ([frost], PanelFrost's copy of the screen: the
- * piece under the panel wherever it is, so it stays true as the panel moves or grows), dimmed as far as
- * the screen round it is (`dim`), under black at 32%; light falling down its top; and the specular rim, a
- * hairline lit from the top left that catches again at the bottom right. Apple's continuous corners.
- * Before its frost comes, and where there's none to be had, it's plain dark glass. Its outline is its
- * shape, so its panel clips to it and lifts off the screen on a shadow.
+ * Liquid Glass for a panel that opens over the screen, the same glass as Home's dock (AppGrid's DOCK_*):
+ * what's behind it frosted and saturated ([frost], PanelFrost's copy of the screen: the piece under the
+ * panel wherever it is, so it stays true as the panel moves or grows), as bright as it is, under the dock's
+ * light tint; light falling down its top; and the specular rim, a hairline lit from the top left that
+ * catches again at the bottom right. Apple's continuous corners. How light the glass comes out depends on
+ * what's behind it, so what's written on it takes its ink from that (GlassInk). Before its frost comes, and
+ * where there's none to be had, it's plain dark glass. Its outline is its shape, so its panel clips to it
+ * and lifts off the screen on a shadow.
  *
  * `host` is the view it's the background of: where that is on screen is where the frost is cut from, so
  * a panel that moves must redraw (invalidate) on each frame of its way.
  */
-class PanelGlassDrawable(private val host: View, private val radius: Float, dim: Float = 0f) : Drawable() {
+class PanelGlassDrawable(private val host: View, private val radius: Float) : Drawable() {
     /** The screen behind, frosted (PanelFrost); null for plain dark glass. */
     var frost: Bitmap? = null
         set(value) {
@@ -188,7 +244,7 @@ class PanelGlassDrawable(private val host: View, private val radius: Float, dim:
     private val density = host.resources.displayMetrics.density
     private var shader: BitmapShader? = null
     private val frostPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG).apply {
-        colorFilter = ColorMatrixColorFilter(LiquidGlassLayout.filterMatrix(SATURATION, 1f - dim))
+        colorFilter = ColorMatrixColorFilter(LiquidGlassLayout.filterMatrix(SATURATION, BRIGHTNESS))
     }
     private val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = TINT }
     private val plainPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PLAIN }
@@ -257,9 +313,10 @@ class PanelGlassDrawable(private val host: View, private val radius: Float, dim:
     override fun getOpacity() = PixelFormat.TRANSLUCENT
 
     companion object {
-        /** tvOS's TV materials saturate what's behind by up to 1.8, and the thin (dark) one lays black at 32% over it. */
-        const val SATURATION = 1.8f
-        const val TINT = 0x52000000
+        /** The dock's glass: what's behind saturated by 1.8 and left as bright as it is, under white at 18%. */
+        const val SATURATION = AppGrid.DOCK_SATURATION
+        const val BRIGHTNESS = AppGrid.DOCK_BRIGHTNESS
+        const val TINT = AppGrid.DOCK_TINT
 
         /** Without a frost: dark glass you can't see through. */
         const val PLAIN = 0xF01C1C20.toInt()
@@ -282,5 +339,170 @@ class PanelGlassDrawable(private val host: View, private val radius: Float, dim:
          * all along under the gear panel's bottom edge, had no shadow on it.
          */
         const val SHADOW_UNDER = 0.99f
+    }
+}
+
+/**
+ * A whole page of the dock's glass (Settings): Home's wallpaper frosted ([frost], PanelFrost.wallpaper)
+ * and stretched over it, saturated and tinted as a panel's glass is. Plain dark glass until it comes.
+ */
+class GlassPageDrawable : Drawable() {
+    var frost: Bitmap? = null
+        set(value) {
+            if (field === value) return
+            field = value
+            invalidateSelf()
+        }
+
+    private val frostPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG).apply {
+        colorFilter = ColorMatrixColorFilter(LiquidGlassLayout.filterMatrix(PanelGlassDrawable.SATURATION, PanelGlassDrawable.BRIGHTNESS))
+    }
+
+    override fun draw(canvas: Canvas) {
+        val image = frost
+        if (image == null) {
+            canvas.drawColor(PanelGlassDrawable.PLAIN or 0xFF000000.toInt())
+        } else {
+            canvas.drawBitmap(image, null, bounds, frostPaint)
+            canvas.drawColor(PanelGlassDrawable.TINT)
+        }
+    }
+
+    override fun setAlpha(alpha: Int) {}
+
+    override fun setColorFilter(colorFilter: ColorFilter?) {}
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = PixelFormat.OPAQUE
+}
+
+/**
+ * What's written on Liquid Glass. The dock's glass is as light as what's behind it, so its ink is chosen
+ * for each panel as it opens, as tvOS turns the labels on its glass: white where the glass comes out dark
+ * ([WHITE]), near black where it comes out light ([BLACK]). With it go the platters that tiles and rows
+ * rest on (lighter glass, strong enough under black ink to carry it over a dark patch), and under white
+ * words on bare glass a soft shadow, which keeps their edges over a light patch.
+ */
+class GlassInk private constructor(
+    /** Whether it's the near black, for light glass. */
+    val black: Boolean,
+    /** Words and glyphs. */
+    val content: Int,
+    /** A value, a second line, a label. */
+    val secondary: Int,
+    /** A dot, a hairline. */
+    val faint: Int,
+    /** A tile or a row at rest: lighter glass. */
+    val platter: Int,
+    /** A card that's fainter than a tile (a notification). */
+    val card: Int,
+    /** Red, for what deletes. */
+    val destructive: Int,
+    /** The shadow under words on bare glass; clear under black ink. */
+    val shadow: Int,
+) {
+    /**
+     * Puts this ink's shadow under `text`. `lit` (0 to 1) is how far a focus platter has come up under
+     * it, which takes the shadow away as it comes.
+     */
+    fun shade(text: TextView, lit: Float = 0f) {
+        val alpha = ((shadow ushr 24) * (1f - lit.coerceIn(0f, 1f))).roundToInt()
+        if (alpha == 0) return text.setShadowLayer(0f, 0f, 0f, 0)
+        val dp = text.resources.displayMetrics.density
+        text.setShadowLayer(SHADOW_DP * dp, 0f, SHADOW_DOWN_DP * dp, (alpha shl 24) or (shadow and 0xFFFFFF))
+    }
+
+    companion object {
+        /** On dark glass: white, on platters of white at 16%. */
+        val WHITE = GlassInk(
+            black = false,
+            content = 0xFFFFFFFF.toInt(),
+            secondary = 0xD9FFFFFF.toInt(),
+            faint = 0x59FFFFFF,
+            platter = 0x29FFFFFF,
+            card = 0x1FFFFFFF,
+            destructive = 0xFFFF6961.toInt(),
+            shadow = 0x52000000,
+        )
+
+        /** On light glass: black at 85%, on platters of white at 32%. */
+        val BLACK = GlassInk(
+            black = true,
+            content = 0xD9000000.toInt(),
+            secondary = 0x99000000.toInt(),
+            faint = 0x40000000,
+            platter = 0x52FFFFFF,
+            card = 0x47FFFFFF,
+            destructive = 0xFFC8140A.toInt(),
+            shadow = 0x00000000,
+        )
+
+        /** tvOS's focus material, the same on any glass: a white platter, its words near black and its values grey. */
+        const val FOCUSED = 0xF7FFFFFF.toInt()
+        const val ON_FOCUSED = 0xD9000000.toInt()
+        const val ON_FOCUSED_SECONDARY = 0x80000000.toInt()
+
+        /** The shadow under white words: 3 dp soft, half a dp down. */
+        const val SHADOW_DP = 3f
+        const val SHADOW_DOWN_DP = 0.5f
+
+        /**
+         * The glass is light, and takes black ink, once its lightest parts (all but the lightest 15% of it)
+         * pass a relative luminance of 0.3: white words there would have under 3:1 against it.
+         */
+        const val LIGHT = 0.3f
+        const val LIGHTEST = 0.85f
+
+        /** How many places across and down the glass is looked at. */
+        private const val GRID = 16
+
+        /**
+         * The ink for glass over this piece of `frost` (PanelFrost's copy of the whole screen, or of the
+         * wallpaper): `left`..`bottom` as shares of it, 0 to 1. White for the plain dark glass of no frost.
+         */
+        fun over(frost: Bitmap?, left: Float = 0f, top: Float = 0f, right: Float = 1f, bottom: Float = 1f): GlassInk {
+            if (frost == null || frost.isRecycled || frost.width < 1 || frost.height < 1) return WHITE
+            val colours = IntArray(GRID * GRID)
+            for (row in 0 until GRID) {
+                for (column in 0 until GRID) {
+                    val x = (left + (right - left) * (column + 0.5f) / GRID) * frost.width
+                    val y = (top + (bottom - top) * (row + 0.5f) / GRID) * frost.height
+                    colours[row * GRID + column] = frost.getPixel(x.toInt().coerceIn(0, frost.width - 1), y.toInt().coerceIn(0, frost.height - 1))
+                }
+            }
+            return of(colours)
+        }
+
+        /** The ink for glass over these colours of what's behind it, frosted. */
+        fun of(behind: IntArray): GlassInk {
+            if (behind.isEmpty()) return WHITE
+            val lights = FloatArray(behind.size) { luminance(glass(behind[it])) }
+            lights.sort()
+            return if (lights[((lights.size - 1) * LIGHTEST).roundToInt()] > LIGHT) BLACK else WHITE
+        }
+
+        /** The glass's colour over `behind`: saturated and tinted as PanelGlassDrawable draws it. */
+        internal fun glass(behind: Int): Int {
+            val m = LiquidGlassLayout.filterMatrix(PanelGlassDrawable.SATURATION, PanelGlassDrawable.BRIGHTNESS).array
+            val r = Color.red(behind).toFloat()
+            val g = Color.green(behind).toFloat()
+            val b = Color.blue(behind).toFloat()
+            val tint = PanelGlassDrawable.TINT
+            val t = Color.alpha(tint) / 255f
+            fun channel(row: Int, tinted: Int): Int {
+                val v = (m[row * 5] * r + m[row * 5 + 1] * g + m[row * 5 + 2] * b + m[row * 5 + 4]).coerceIn(0f, 255f)
+                return (v * (1f - t) + tinted * t).roundToInt().coerceIn(0, 255)
+            }
+            return Color.rgb(channel(0, Color.red(tint)), channel(1, Color.green(tint)), channel(2, Color.blue(tint)))
+        }
+
+        /** A colour's relative luminance (sRGB), 0 to 1. */
+        internal fun luminance(colour: Int): Float {
+            fun linear(c: Int): Double {
+                val v = c / 255.0
+                return if (v <= 0.04045) v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)
+            }
+            return (0.2126 * linear(Color.red(colour)) + 0.7152 * linear(Color.green(colour)) + 0.0722 * linear(Color.blue(colour))).toFloat()
+        }
     }
 }

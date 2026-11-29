@@ -52,6 +52,27 @@ iPad: put your Mac's screen on it, or use it as a second display. See
   end. Every value (the 1.5 s hold, the jiggle, the 0.3 s moves) was read
   from tvOS 26.5's own Home screen with the REA skill. The app can also be
   set as the TV's Home app, so this screen is what **Home** brings up.
+- **Settings and the gear:** the gear button, or Home's Settings tile, opens a
+  panel at the right of
+  whatever is on screen (the date and time, tiles for Picture, Sound, Inputs,
+  Wi-Fi, Bluetooth and a sleep timer, the TV's notifications), and holding OK
+  on a tile opens its options by the icon. Both are the same Liquid Glass as
+  the dock: what's behind them frosted, saturated and left as bright as it is,
+  under the dock's light tint and specular rim. The glass is as light as what
+  it's over, so what's written on it takes its ink from that, as tvOS's glass
+  does: white on dark glass, near black on light, on platters of lighter
+  glass, the focused one white. The panel's **All settings** opens
+  **Settings**, a whole page of that glass over the wallpaper,
+  laid out as Apple TV's Settings is (its list's place and sizes read from
+  tvOS 26's TVSettingKit with the REA skill): the page's name centred at the
+  top, on the right capsule rows under their headers, and on the left a glyph
+  for the row with the focus and what that row is for. Its first page has a
+  row for each of the TV's own settings (Inputs, Picture, Sound, Network &
+  Internet, Accounts & Profiles, Privacy, Apps, System, Accessibility, Remotes
+  & Accessories, Help & Feedback), each opening the TV's own screen for it
+  (those screens are the TV maker's and keep its look); **Mango Screen Cast**,
+  the settings in the table below; and **Google TV settings**, the TV's own
+  settings home, for anything else.
 - **Sharp screens:** the home screen and Settings are drawn at 1440p
   (2560 × 1440) whatever size the TV runs its menus at. Most 4K TVs run apps
   at 1920 × 1080 and stretch them 2× onto the panel; these two pages go to a

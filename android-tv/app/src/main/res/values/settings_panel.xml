@@ -1,31 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The gear's panel (ui/SettingsMenuActivity.kt), dressed as tvOS 26's Control Center: dark glass with Apple's
-     continuous corners, its modules white at 10% at rest and white with the focus (tvOS's focus material), their
-     glyphs and words black there. Sizes are the panel's own (it opens where the TV's did). -->
+<!-- The gear's panel (ui/SettingsMenuActivity.kt), dressed as tvOS 26's Control Center on the dock's glass, with
+     Apple's continuous corners: its modules platters at rest and white with the focus (tvOS's focus material).
+     Sizes are the panel's own (it opens where the TV's did). -->
 <resources>
     <!-- The panel's Liquid Glass is drawn in code (ui/PanelGlass.kt: what's behind frosted and saturated, under
-         black at 32%, TVThinMaterial). These are what it is before its code runs. -->
+         the dock's light tint), and what's in it is coloured there too, in the ink that shows on that glass
+         (GlassInk). These are what it is before its code runs. -->
     <color name="panel_background">#D91F1F22</color>
     <color name="panel_rim">#1FFFFFFF</color>
     <color name="panel_tile">#1AFFFFFF</color>
-    <color name="panel_tile_focused">#F7FFFFFF</color>
-    <color name="panel_content">#E6FFFFFF</color>
-    <color name="panel_content_focused">#000000</color>
-    <color name="panel_icon_focused">#000000</color>
+    <color name="panel_content">#FFFFFF</color>
     <color name="panel_time">#FFFFFF</color>
-    <color name="panel_label">#B3FFFFFF</color>
+    <color name="panel_label">#D9FFFFFF</color>
     <color name="panel_button_focused">#F7FFFFFF</color>
-    <color name="panel_button_icon_focused">#000000</color>
     <color name="panel_avatar">#8E8E93</color>
-    <color name="panel_notification">#14FFFFFF</color>
-    <!-- The dots: the one for where the tiles are now white, the others faint. -->
-    <color name="panel_dot">#4DFFFFFF</color>
-    <color name="panel_dot_current">#F2FFFFFF</color>
     <!-- The Sleep timer page: the same glass, its rows capsules. -->
     <color name="panel_page_background">#F21F1F22</color>
-    <color name="panel_row">#1AFFFFFF</color>
     <color name="panel_title">#FFFFFF</color>
-    <color name="panel_row_text">#E6FFFFFF</color>
 
     <!-- The panel's place and width (the TV's dashboard_width and margins); its corners concentric with its
          modules': their 16.5 dp (tvOS's 33 pt cells) and the 12 dp between, continuous. -->
