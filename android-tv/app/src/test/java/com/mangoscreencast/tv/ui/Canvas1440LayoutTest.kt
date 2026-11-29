@@ -116,7 +116,7 @@ class Canvas1440LayoutTest {
         // tvOS's Settings: the rows scroll on the right of a full-screen page.
         val list = activity.findViewById<View>(R.id.settings_list)
         assertNotNull(list)
-        assertTrue(list.parent.parent is android.widget.ScrollView)
+        assertTrue(list.parent is android.widget.ScrollView)
         assertEquals(1920, frame.page!!.width)
         assertEquals(Size(2560, 1440), frame.requestedSize)
     }
