@@ -94,6 +94,11 @@ android {
     }
 }
 
+// Robolectric brings Conscrypt for the JVM; Android's (for shell/TvShell.kt) can't load its native code there.
+configurations.matching { it.name.contains("UnitTest") }.configureEach {
+    exclude(group = "org.conscrypt", module = "conscrypt-android")
+}
+
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     // Prebuilt OpenSSL for the NDK, published by Google. UxPlay uses it for
