@@ -73,4 +73,20 @@ class SpursFaceTest {
         assertEquals("Celtics", face.opponent.name)
         assertEquals("12–7", face.opponentRecord)
     }
+
+    @Test
+    fun whichGameItIsAndWhereItsPlayed() {
+        val before = SpursFace.of(team, "12–7", lastPlayed = null, now = at(Calendar.NOVEMBER, 29, 14, 30), zone = chicago)!!
+        assertEquals(Spurs.State.PRE, before.state)
+        assertEquals(game.id, before.id)
+        assertEquals(at(Calendar.NOVEMBER, 29, 15, 0), before.start)
+        assertEquals(true, before.spursHome)
+        assertEquals(listOf("NBA TV", "DAZN"), before.watchList)
+        val live = Spurs.parseEvent(fixture("espn_event_live.json"))!!
+        val during = SpursFace.of(Spurs.parseTeam(fixture("espn_sa_after_tipoff.json")), null, lastPlayed = live, now = at(Calendar.NOVEMBER, 29, 15, 15), zone = chicago)!!
+        assertEquals(Spurs.State.LIVE, during.state)
+        assertEquals("401910052", during.id)
+        val away = SpursFace.of(team.copy(game = game.copy(spursHome = false)), null, lastPlayed = null, now = at(Calendar.NOVEMBER, 29, 14, 30), zone = chicago)!!
+        assertEquals(false, away.spursHome)
+    }
 }

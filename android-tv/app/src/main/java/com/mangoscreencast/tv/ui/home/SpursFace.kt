@@ -21,6 +21,12 @@ data class SpursFace(
     val small: String?,
     val watch: String,
     val venue: String,
+    /** The game shown: its id, its state, its tip-off, whether the Spurs are at home, and where to watch it one by one. */
+    val id: String = "",
+    val state: Spurs.State = Spurs.State.PRE,
+    val start: Long = 0L,
+    val spursHome: Boolean = true,
+    val watchList: List<String> = emptyList(),
 ) {
     companion object {
         fun of(team: Spurs.Team, opponentRecord: String?, lastPlayed: Spurs.Game?, now: Long, zone: TimeZone): SpursFace? {
@@ -51,6 +57,11 @@ data class SpursFace(
                 small = small,
                 watch = shown.watch.joinToString(" · "),
                 venue = shown.venue,
+                id = shown.id,
+                state = shown.state,
+                start = shown.start,
+                spursHome = shown.spursHome,
+                watchList = shown.watch,
             )
         }
 
