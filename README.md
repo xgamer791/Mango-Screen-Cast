@@ -86,9 +86,18 @@ iPad: put your Mac's screen on it, or use it as a second display. See
   the TV's own screens change; it needs the secure-settings permission
   granted over adb, and opens the TV's screens without it), and Restart. The
   rest open one of the TV's own screens: those
-  are the TV maker's app, drawn its own way, and nothing of Mango's glass can
+  are the TV maker's apps, and nothing of Mango's glass can
   be put behind them (their windows are opaque, and re-colouring another app
-  takes root), so they keep the TV's look. Every glyph is one of Lucide's.
+  takes root). So Mango draws them again: while one of the TV's own menus is
+  in front (the TV's settings, Hisense's Picture, Sound and Inputs panels),
+  the gear's accessibility service reads what's on it and Mango shows the
+  same menu its own way over it, as a page of Settings or a panel of the
+  glass, with the same rows, values, switches and sliders. The TV's own menu
+  stays underneath with the focus, gets the remote's keys and does the work,
+  so every setting still works; Mango's drawing only follows it. It comes
+  down for a keyboard and for anything it can't read as a menu, and
+  **Rebuilt TV menus** in Mango Screen Cast's settings turns it off. Every
+  glyph is one of Lucide's.
 - **Sharp screens:** the home screen and Settings are drawn at 1440p
   (2560 × 1440) whatever size the TV runs its menus at. Most 4K TVs run apps
   at 1920 × 1080 and stretch them 2× onto the panel; these two pages go to a

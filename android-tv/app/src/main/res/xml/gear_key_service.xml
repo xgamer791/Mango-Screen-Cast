@@ -4,7 +4,11 @@
      feedback of its own. It may take a picture of the screen, which it does only as the
      gear's panel opens over another app, to frost for the panel's Liquid Glass
      (ui/PanelGlass.kt). It may read windows' content, which it does only while Mango is
-     pairing with the TV (shell/Pairing.kt), and only the TV's settings. -->
+     pairing with the TV (shell/Pairing.kt), and only the TV's settings; and while one of
+     the TV's own menus is in front (the TV's settings, Hisense's panels), and only that
+     menu, to draw it Mango's way over it (ui/skin/StockMenuSkin.kt). While it does, the
+     service hears more of what that menu does; it asks for that then, in code, and goes
+     back to this when the menu's gone. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged"
     android:accessibilityFeedbackType="feedbackGeneric"

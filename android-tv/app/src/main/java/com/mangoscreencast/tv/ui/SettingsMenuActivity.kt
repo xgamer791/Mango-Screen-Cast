@@ -34,6 +34,7 @@ import com.mangoscreencast.tv.R
 import com.mangoscreencast.tv.ui.home.GlassTheme
 import com.mangoscreencast.tv.ui.home.HomeDeletion
 import com.mangoscreencast.tv.ui.home.HomeScreenSettings
+import com.mangoscreencast.tv.ui.skin.StockMenuSkin
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
@@ -257,15 +258,21 @@ class SettingsMenuActivity : Activity() {
         overridePendingTransition(0, 0)
     }
 
-    /** Opens one of the TV's screens over what's on screen, and the panel goes. */
+    /**
+     * Opens one of the TV's screens over what's on screen, and the panel goes. Where it's one of the TV's
+     * own menus, Mango's glass for it is up before it is, so theirs is never seen opening (StockMenuSkin).
+     */
     private fun launch(intent: Intent, name: CharSequence) {
         try {
+            StockMenuSkin.expect(this, intent)
             startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             motion?.cancel()
             finishNow()
         } catch (_: ActivityNotFoundException) {
+            StockMenuSkin.forget()
             Toast.makeText(this, getString(R.string.panel_open_failed, name), Toast.LENGTH_SHORT).show()
         } catch (_: SecurityException) {
+            StockMenuSkin.forget()
             Toast.makeText(this, getString(R.string.panel_open_failed, name), Toast.LENGTH_SHORT).show()
         }
     }

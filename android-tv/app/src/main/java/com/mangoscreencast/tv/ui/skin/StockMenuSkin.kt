@@ -1,0 +1,426 @@
+package com.mangoscreencast.tv.ui.skin
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import android.view.Gravity
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import com.mangoscreencast.tv.Settings
+import com.mangoscreencast.tv.shell.Pairing
+import com.mangoscreencast.tv.ui.GearKeyService
+import com.mangoscreencast.tv.ui.PanelFrost
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+
+/**
+ * The TV's own menus, re-drawn Mango's way. The TV's settings (com.android.tv.settings) and Hisense's
+ * panels (com.vt.*: Picture, Sound, Inputs) belong to other apps: Mango can't restyle them, and Hisense's
+ * run as the system and drive the picture hardware, so it can't stand in for them either. So while one of
+ * them is in front, the gear's service (GearKeyService, the accessibility service) reads what's on it
+ * (SkinExtract) and this puts Mango's drawing of that (SkinView) over it, in a window of the service's
+ * that takes no focus and no keys. The TV's own menu stays the window with the focus underneath: it gets
+ * the remote's keys and does everything, and Mango's drawing follows it, row for row, as it's read again
+ * each time it changes. Every setting works because it's still theirs that's being used.
+ *
+ * It fails safe. The drawing comes down at once when their window is no longer in front, when a keyboard
+ * comes up (which has to be seen), and when what's on screen can't be read as a menu, whose own look then
+ * shows. A menu that can't be read for a moment, as one page gives way to the next, keeps the last drawing
+ * that moment ([GRACE_MS]) rather than flash theirs. Anything going wrong takes it down.
+ *
+ * Mango's own screens that open one of these menus say so first ([expect]), and the glass is up before the
+ * TV's menu is, so theirs is never seen opening.
+ *
+ * Mango Screen Cast's settings have Rebuilt TV menus to turn all this off (Settings.rebuiltTvMenus), and it's
+ * left alone while Mango pairs with the TV (Pairing), which works the TV's settings itself.
+ */
+class StockMenuSkin internal constructor(private val context: Context, private val screen: Screen) {
+    /** What the service can see and hear of the screen. */
+    internal interface Screen {
+        /** The app whose window is in front; null when there's none to be read. */
+        fun front(): String?
+
+        /**
+         * What's in front, read now: off the main thread. `afresh` reads it all again, forgetting what was
+         * read before, for a menu that changed without saying so.
+         */
+        fun look(afresh: Boolean): Sight
+
+        /** Hears everything a menu does (`closely`), or only which window comes to the front. */
+        fun listen(closely: Boolean)
+    }
+
+    /**
+     * What was in front at one look: whose window (null for none), whether a keyboard is on screen, and
+     * the views of the menu there, when it's one of the TV's.
+     */
+    internal class Sight(val front: String?, val keyboard: Boolean, val root: SkinNode?)
+
+    private val main = Handler(Looper.getMainLooper())
+    private val windows = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val settings by lazy { Settings(context.applicationContext) }
+
+    /** Where the screen is read: one thread, off the main one, so a reading never holds up a frame of the drawing. */
+    internal var reader: Executor = Executors.newSingleThreadExecutor()
+    internal var clock: () -> Long = SystemClock::uptimeMillis
+
+    /** Whether one of their menus is being followed, and which following it is (a reading from one before is dropped). */
+    private var watching = false
+    private var session = 0
+
+    /** The drawing, while it's on screen. */
+    private var view: SkinView? = null
+
+    /** The screen behind a panel, frosted, when one of Mango's screens opened the menu ([expect]). */
+    private var behind: Bitmap? = null
+
+    /** Until when the glass waits for a menu that Mango opened; when a menu was last read. */
+    private var expectUntil = 0L
+    private var lastMenu = 0L
+
+    /** A reading is asked for, or under way; another is wanted after it; the next reads afresh. */
+    private var queued = false
+    private var reading = false
+    private var again = false
+    private var afresh = false
+    private var lastRead = 0L
+
+    /** Whether Mango's drawing of a menu is on screen now. */
+    val showing: Boolean get() = view != null
+
+    /** The menu drawn now. */
+    internal val shown: SkinMenu? get() = view?.menu
+
+    /** The drawing itself, while it's on screen. */
+    internal val drawing: SkinView? get() = view
+
+    private fun wanted() = settings.rebuiltTvMenus && !Pairing.underWay
+
+    private fun expecting(now: Long = clock()) = now < expectUntil
+
+    /**
+     * Something happened on screen (GearKeyService): a window of `pkg`'s came to the front, or, while a menu
+     * is followed, anything at all in it changed.
+     */
+    fun onEvent(type: Int, pkg: String) {
+        val window = type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        if (!watching) {
+            if (window && skinned(pkg) && wanted()) start()
+            return
+        }
+        if (!wanted()) return stop()
+        if (window && !skinned(pkg)) {
+            // Another app's window: if it's the one in front now, theirs has gone, and the drawing with it,
+            // at once. A menu Mango opened is waited for while Mango's own screens come and go.
+            val front = try {
+                screen.front()
+            } catch (_: RuntimeException) {
+                null
+            }
+            val mango = front == context.packageName
+            if (!skinned(front) && !(expecting() && (front == null || mango))) return stop()
+        }
+        // Mango's own drawing changes as it follows theirs: that's nothing to read again.
+        if (pkg == context.packageName && !window) return
+        queue(false)
+    }
+
+    /**
+     * The service has just been connected, or connected again (the system lets go of every accessibility
+     * service for a moment whenever another tool reads the screen): if one of their menus is in front
+     * already, it's followed from now, without waiting for its window to say anything.
+     */
+    fun wake() {
+        if (watching || !wanted()) return
+        val front = try {
+            screen.front()
+        } catch (_: RuntimeException) {
+            null
+        }
+        if (skinned(front)) start()
+    }
+
+    /**
+     * One of Mango's screens is about to open one of the TV's menus, which will be laid out as `layout`: the
+     * glass goes up now, empty, so the TV's menu is never seen opening, and comes down again if no menu
+     * of theirs has come within [EXPECT_MS].
+     */
+    fun expect(layout: SkinMenu.Layout) {
+        if (!wanted()) return
+        try {
+            if (!watching) start()
+            expectUntil = clock() + EXPECT_MS
+            if (layout != SkinMenu.Layout.PAGE) frostBehind()
+            if (view == null) put { it.expect(layout) }
+            main.removeCallbacks(expectEnd)
+            main.postDelayed(expectEnd, EXPECT_MS)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "couldn't put the glass up", e)
+            stop()
+        }
+    }
+
+    /** The menu Mango was about to open didn't: the glass comes down. */
+    fun forget() {
+        if (expecting() && lastMenu == 0L) stop()
+    }
+
+    /** Stops following their menu: the drawing comes down now, and the service hears only windows again. */
+    fun stop() {
+        session++
+        main.removeCallbacks(readNow)
+        main.removeCallbacks(poll)
+        main.removeCallbacks(expectEnd)
+        main.removeCallbacks(lookAgain)
+        queued = false
+        reading = false
+        again = false
+        afresh = false
+        expectUntil = 0L
+        lastMenu = 0L
+        behind = null
+        takeDown()
+        if (watching) {
+            watching = false
+            try {
+                screen.listen(false)
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "couldn't stop listening", e)
+            }
+        }
+    }
+
+    private fun start() {
+        watching = true
+        session++
+        lastMenu = 0L
+        screen.listen(true)
+        queue(false)
+        main.removeCallbacks(poll)
+        main.postDelayed(poll, POLL_MS)
+    }
+
+    // ---- Reading the screen ----
+
+    /** Asks for a reading: one at a time, and no sooner than a frame after the last began. */
+    private fun queue(fresh: Boolean) {
+        if (fresh) afresh = true
+        if (reading) {
+            again = true
+            return
+        }
+        if (queued) return
+        queued = true
+        main.postDelayed(readNow, (lastRead + FRAME_MS - clock()).coerceIn(0L, FRAME_MS))
+    }
+
+    private val readNow = Runnable {
+        queued = false
+        if (!watching) return@Runnable
+        reading = true
+        again = false
+        val mine = session
+        val fresh = afresh
+        afresh = false
+        lastRead = clock()
+        val width = context.resources.displayMetrics.widthPixels
+        val height = context.resources.displayMetrics.heightPixels
+        reader.execute {
+            // Anything that goes wrong reading is a screen that couldn't be read.
+            var sight: Sight? = null
+            var menu: SkinMenu? = null
+            try {
+                val looked = screen.look(fresh)
+                menu = looked.root?.let { SkinExtract.menu(it, width, height) }
+                sight = looked
+            } catch (t: Throwable) {
+                Log.w(TAG, "couldn't read the screen", t)
+                sight = null
+            }
+            val found = sight
+            val read = menu
+            main.post {
+                if (mine != session) return@post
+                reading = false
+                seen(found, read)
+                if (again && watching) queue(false)
+            }
+        }
+    }
+
+    /** A menu may change without a word (a view that doesn't say so): it's read afresh twice a second. */
+    private val poll = object : Runnable {
+        override fun run() {
+            if (!watching) return
+            queue(true)
+            main.postDelayed(this, POLL_MS)
+        }
+    }
+
+    private val lookAgain = Runnable { if (watching) queue(true) }
+
+    /** Mango's wait for the menu it opened is over: what's in front now decides. */
+    private val expectEnd = Runnable { if (watching) queue(true) }
+
+    /** What a reading found: the drawing follows it, waits a moment for it, or comes down. */
+    private fun seen(sight: Sight?, menu: SkinMenu?) {
+        val now = clock()
+        val recent = lastMenu != 0L && now - lastMenu < GRACE_MS
+        when {
+            // The screen couldn't be read at all.
+            sight == null -> stop()
+            // Their window isn't the one in front. Between two of their windows there's none for a moment.
+            !skinned(sight.front) -> when {
+                expecting(now) && (sight.front == null || sight.front == context.packageName) -> Unit
+                sight.front == null && recent -> lookSoon()
+                else -> stop()
+            }
+            // A keyboard has to be seen, and what's typed into with it.
+            sight.keyboard -> takeDown()
+            menu != null -> {
+                lastMenu = now
+                expectUntil = 0L
+                put { it.show(menu) }
+            }
+            // Theirs is in front, but there's no menu to read on it: not yet, or for a moment, or not at all.
+            expecting(now) -> Unit
+            recent -> lookSoon()
+            else -> takeDown()
+        }
+    }
+
+    private fun lookSoon() {
+        main.removeCallbacks(lookAgain)
+        main.postDelayed(lookAgain, AGAIN_MS)
+    }
+
+    // ---- The drawing ----
+
+    /** Draws with `draw` and, if the drawing isn't up, puts it up. Anything going wrong takes everything down. */
+    private fun put(draw: (SkinView) -> Unit) {
+        try {
+            val had = view
+            val skin = had ?: SkinView(context).also { made ->
+                // Its glass: the screen from before the menu opened, where Mango opened it, and Home's wallpaper.
+                made.behind = behind
+                PanelFrost.wallpaper(context) { frost -> made.wallpaper = frost }
+            }
+            draw(skin)
+            if (had == null) {
+                windows.addView(skin, params())
+                view = skin
+            }
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "couldn't draw their menu", e)
+            stop()
+        }
+    }
+
+    private fun takeDown() {
+        val skin = view ?: return
+        view = null
+        try {
+            windows.removeViewImmediate(skin)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "the drawing was already down", e)
+        }
+    }
+
+    /** The drawing's window: over everything, the whole screen, and never in the way of a key or the focus. */
+    private fun params() = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+        PixelFormat.TRANSLUCENT,
+    ).apply {
+        gravity = Gravity.TOP or Gravity.START
+        title = WINDOW
+    }
+
+    /** Copies the screen as it is, before the menu opens over it, and frosts it for a panel's glass (PanelFrost). */
+    private fun frostBehind() {
+        val mine = session
+        val got = { frost: Bitmap? ->
+            if (mine == session && frost != null) {
+                behind = frost
+                view?.behind = frost
+            }
+        }
+        PanelFrost.whenReady(PanelFrost.begin(context), ready = got, late = got)
+    }
+
+    companion object {
+        private const val TAG = "StockMenuSkin"
+
+        /** The apps whose menus are re-drawn: the TV's settings, and Hisense's own (com.vt.*). */
+        const val TV_SETTINGS = "com.android.tv.settings"
+        const val HISENSE = "com.vt."
+
+        /** Hisense's live TV is the picture itself, not a menu: it's never drawn over. */
+        const val HISENSE_LIVE_TV = "com.vt.tv.tvcenter"
+
+        /** What of the TV's settings Mango opens that isn't a menu (the screensaver), and what's a panel (Help). */
+        const val SLEEP_ACTION = "com.google.android.pano.action.SLEEP"
+        const val HELP_ACTION = "com.android.settings.action.HELP_SETTINGS"
+
+        /** The name of the drawing's window. */
+        const val WINDOW = "Mango stock menu skin"
+
+        /** How long the glass waits for a menu Mango opened. */
+        const val EXPECT_MS = 2000L
+
+        /** How long the last drawing stays while their menu can't be read, and how soon it's looked at again. */
+        const val GRACE_MS = 350L
+        const val AGAIN_MS = 50L
+
+        /** A frame, and how often a menu is read afresh in case it changed without saying so. */
+        const val FRAME_MS = 16L
+        const val POLL_MS = 500L
+
+        /** Everything a menu does that the service hears while it follows one. */
+        const val EVENTS = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED or AccessibilityEvent.TYPE_VIEW_FOCUSED or
+            AccessibilityEvent.TYPE_VIEW_SELECTED or AccessibilityEvent.TYPE_VIEW_SCROLLED or
+            AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED or AccessibilityEvent.TYPE_VIEW_CLICKED
+
+        /** Whether `pkg` is an app whose menus are re-drawn. */
+        fun skinned(pkg: String?): Boolean =
+            pkg != null && pkg != HISENSE_LIVE_TV && (pkg == TV_SETTINGS || pkg.startsWith(HISENSE))
+
+        /**
+         * How the menu `intent` opens will be laid out, as far as Mango knows before it's there: a page for the
+         * TV's settings, a panel for Hisense's and for Help; null for what isn't one of their menus.
+         */
+        fun layoutFor(intent: Intent): SkinMenu.Layout? {
+            val pkg = intent.`package` ?: intent.component?.packageName
+            if (!skinned(pkg) || intent.action == SLEEP_ACTION) return null
+            return if (pkg == TV_SETTINGS && intent.action != HELP_ACTION) SkinMenu.Layout.PAGE else SkinMenu.Layout.PANEL
+        }
+
+        /**
+         * Called by Mango's own screens just before they open `intent`: if it opens one of the TV's menus, the
+         * glass is up before the menu is. Nothing without the gear's service, or with Rebuilt TV menus off.
+         */
+        fun expect(context: Context, intent: Intent) {
+            val layout = layoutFor(intent) ?: return
+            GearKeyService.connected()?.skin?.expect(layout)
+        }
+
+        /** The menu that was about to open couldn't be: the glass comes down. */
+        fun forget() {
+            GearKeyService.connected()?.skin?.forget()
+        }
+
+        /** Rebuilt TV menus was turned off: whatever is drawn comes down. */
+        fun turnedOff() {
+            GearKeyService.connected()?.skin?.stop()
+        }
+    }
+}

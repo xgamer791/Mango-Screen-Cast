@@ -72,7 +72,7 @@
     <string name="settings_gear_label">Mango Settings</string>
     <!-- The gear key service, as the TV's accessibility settings list it. -->
     <string name="gear_service_label">Mango gear button</string>
-    <string name="gear_service_description">Opens Mango Settings when you press the gear button on the remote. Mango only acts on that button; every other key works as usual.</string>
+    <string name="gear_service_description">Opens Mango Settings when you press the gear button on the remote. Mango only acts on that button; every other key works as usual. While one of this TV’s own settings menus is open, it also reads that menu, so Mango can draw it its own way.</string>
 
     <!-- Player -->
     <string name="mirroring_banner">Mirroring %1$s · press Back twice to stop</string>
@@ -210,6 +210,9 @@
     <string name="settings_mirroring">Mirroring</string>
     <string name="settings_updates">Updates</string>
     <string name="settings_support">Support</string>
+    <string name="settings_this_tv">This TV</string>
+    <string name="setting_tv_menus">Rebuilt TV menus</string>
+    <string name="setting_tv_menus_hint">Draws this TV’s own menus (its settings, and its Picture, Sound and Inputs panels) Mango’s way, on the glass. The TV’s own menu stays underneath and does the work, so every setting still works. Turn this off if a menu ever looks wrong.</string>
     <string name="setting_background_short">Stay visible when closed</string>
     <string name="setting_stats_short">Show stats</string>
     <string name="fit_short">Fit</string>

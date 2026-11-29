@@ -43,6 +43,7 @@ import com.mangoscreencast.tv.display.DisplayCapabilities
 import com.mangoscreencast.tv.display.FrameRateSetting
 import com.mangoscreencast.tv.display.ResolutionSetting
 import com.mangoscreencast.tv.shell.TvShell
+import com.mangoscreencast.tv.ui.skin.StockMenuSkin
 import com.mangoscreencast.tv.update.AppUpdater
 import kotlin.math.roundToInt
 
@@ -60,7 +61,8 @@ import kotlin.math.roundToInt
  * Its first page is the TV's settings: a row for each of the TV's own screens (TvSettings), and Mango
  * Screen Cast's. Some open another page of Settings, on the glass: System, the pages under it that Mango
  * can show and change itself (TvSystem: About, Date & Time, Keyboard, Storage, Developer Options), and
- * Mango's own, where OK on a row changes it. The rest open one of the TV's own screens over this one.
+ * Mango's own, where OK on a row changes it. The rest open one of the TV's own screens over this one,
+ * which Mango draws its own way for as long as it's up (StockMenuSkin), on glass that's there before it is.
  * Every row that opens anything ends in the same glyph, Lucide's arrow-up-right. Back leaves a page for
  * the one before it, then Settings.
  */
@@ -484,6 +486,13 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
             Row(getString(R.string.setting_stats_short), { onOff(settings.showStats) }, { getString(R.string.setting_stats_hint) }) {
                 settings.showStats = !settings.showStats
             },
+            getString(R.string.settings_this_tv),
+            Row(
+                getString(R.string.setting_tv_menus), { onOff(settings.rebuiltTvMenus) }, { getString(R.string.setting_tv_menus_hint) },
+            ) {
+                settings.rebuiltTvMenus = !settings.rebuiltTvMenus
+                if (!settings.rebuiltTvMenus) StockMenuSkin.turnedOff()
+            },
             getString(R.string.settings_updates),
             Row(getString(R.string.setting_updates), { updateModeLabel() }, { getString(R.string.setting_updates_hint) }) {
                 val values = listOf(UpdateMode.AUTOMATIC, UpdateMode.ASK, UpdateMode.OFF)
@@ -665,20 +674,28 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
     /** Opens one of the TV's screens over this page; the TV's settings home if this TV hasn't that one. */
     private fun openTv(intent: Intent) {
         try {
+            // Mango's glass is up before the TV's screen is, so theirs is never seen opening (StockMenuSkin).
+            StockMenuSkin.expect(this, intent)
             startActivity(intent)
         } catch (_: ActivityNotFoundException) {
+            StockMenuSkin.forget()
             openGoogleTvSettings()
         } catch (_: SecurityException) {
+            StockMenuSkin.forget()
             openGoogleTvSettings()
         }
     }
 
     private fun openGoogleTvSettings() {
         try {
-            startActivity(GoogleTvSettings.intent(this))
+            val intent = GoogleTvSettings.intent(this)
+            StockMenuSkin.expect(this, intent)
+            startActivity(intent)
         } catch (_: ActivityNotFoundException) {
+            StockMenuSkin.forget()
             Toast.makeText(this, R.string.setting_google_tv_missing, Toast.LENGTH_LONG).show()
         } catch (_: SecurityException) {
+            StockMenuSkin.forget()
             Toast.makeText(this, R.string.setting_google_tv_missing, Toast.LENGTH_LONG).show()
         }
     }

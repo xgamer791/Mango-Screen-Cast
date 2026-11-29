@@ -7,11 +7,17 @@ import android.graphics.Bitmap
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.Display
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import com.mangoscreencast.tv.shell.Pairing
+import com.mangoscreencast.tv.ui.skin.SkinBounds
+import com.mangoscreencast.tv.ui.skin.SkinNode
+import com.mangoscreencast.tv.ui.skin.SkinNodes
+import com.mangoscreencast.tv.ui.skin.StockMenuSkin
 import java.lang.ref.WeakReference
 import java.util.concurrent.Executor
 
@@ -41,7 +47,12 @@ import java.util.concurrent.Executor
  *
  * And while Mango is pairing with the TV (Pairing: once, so Delete App can delete an app built into the
  * TV), and only then, it reads the TV's settings on screen, takes them to Wireless debugging's Pair device
- * with pairing code, and reads the code there. It reads no other app, and nothing at any other time.
+ * with pairing code, and reads the code there.
+ *
+ * And while one of the TV's own menus is in front (the TV's settings, Hisense's Picture, Sound and Inputs),
+ * and only then, it reads that menu, so Mango can draw it its own way over it (StockMenuSkin): the menu's
+ * rows and what they're set to, nothing typed and nothing of any other app. Rebuilt TV menus, in Mango Screen
+ * Cast's settings, turns that off. It reads no other app, and nothing at any other time.
  *
  * It's turned on once over adb, as the TV's own settings are off:
  * `adb shell settings put secure enabled_accessibility_services
@@ -69,6 +80,7 @@ class GearKeyService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
+        followMenus(event)
         if (watching) {
             if (!Pairing.underWay) watchSettings(false)
             else if (event.packageName == Pairing.SETTINGS_PACKAGE && !stepWaiting) {
@@ -104,15 +116,106 @@ class GearKeyService : AccessibilityService() {
         if (watching == on) return
         watching = on
         labels = null
-        val info = serviceInfo ?: return
-        info.eventTypes = if (on) AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
-            else AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-        info.flags = if (on) info.flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
-            else info.flags and AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS.inv()
-        serviceInfo = info
+        if (!listen()) return
         main.removeCallbacks(pairingStep)
         stepWaiting = on
         if (on) main.postDelayed(pairingStep, STEP_MS)
+    }
+
+    /**
+     * Sets what the service hears and may read to what's wanted now. On its own, only which window comes to
+     * the front. While a pairing reads the TV's settings ([watching]), their changes too, with their views'
+     * names. While one of the TV's menus is drawn Mango's way ([skinning]), everything that menu does, every
+     * view of it (the ones that only lay it out too, which say how much of the screen it takes), and the
+     * windows on screen, which say when a keyboard is up. False if the system isn't running the service.
+     */
+    private fun listen(): Boolean {
+        val info = serviceInfo ?: return false
+        var types = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        var flags = info.flags and (AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or SKIN_FLAGS).inv()
+        if (watching) {
+            types = types or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+            flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+        }
+        if (skinning) {
+            types = types or StockMenuSkin.EVENTS
+            flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or SKIN_FLAGS
+        }
+        info.eventTypes = types
+        info.flags = flags
+        serviceInfo = info
+        return true
+    }
+
+    // ---- The TV's own menus, drawn Mango's way (StockMenuSkin) ----
+
+    /** Whether the system is running the service: it reads and draws over nothing before, or after. */
+    private var connected = false
+
+    /** Whether one of the TV's menus is being followed, to be drawn over. */
+    private var skinning = false
+
+    private val skinMade = lazy { StockMenuSkin(this, SkinScreen()) }
+
+    /** What draws the TV's own menus Mango's way while one is in front. */
+    internal val skin: StockMenuSkin by skinMade
+
+    /**
+     * Tells the skin what happened on screen: it starts following one of the TV's menus as its window comes
+     * to the front, and reads it again as it changes. Nothing that goes wrong there can stop the gear.
+     */
+    private fun followMenus(event: AccessibilityEvent) {
+        if (!connected) return
+        try {
+            skin.onEvent(event.eventType, event.packageName?.toString().orEmpty())
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "couldn't follow the TV's menu", e)
+            stopSkin()
+        }
+    }
+
+    private fun stopSkin() {
+        if (!skinMade.isInitialized()) return
+        try {
+            skin.stop()
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "couldn't take the drawing down", e)
+        }
+    }
+
+    /** The screen as the skin sees it: the service's own view of the window in front. */
+    private inner class SkinScreen : StockMenuSkin.Screen {
+        override fun front(): String? = rootInActiveWindow?.packageName?.toString()
+
+        override fun look(afresh: Boolean): StockMenuSkin.Sight {
+            // What the service read before is kept by the system and brought up to date as views say they changed.
+            if (afresh && Build.VERSION.SDK_INT >= 33) clearCache()
+            val root = rootInActiveWindow ?: return StockMenuSkin.Sight(null, false, null)
+            val pkg = root.packageName?.toString()
+            if (!StockMenuSkin.skinned(pkg)) return StockMenuSkin.Sight(pkg, false, null)
+            val all = windows
+            if (all.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }) return StockMenuSkin.Sight(pkg, true, null)
+            val screen = resources.displayMetrics
+            val tree = SkinNodes.read(root, screen.widthPixels, screen.heightPixels) ?: return StockMenuSkin.Sight(pkg, false, null)
+            // Anything of theirs in a window of its own over the one in front (a box of words beside a panel) is part of the menu.
+            val layer = root.window?.layer
+            val over = if (layer == null) emptyList() else all
+                .filter { it.layer > layer && it.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }
+                .sortedBy { it.layer }
+                .mapNotNull { it.root }
+                .filter { StockMenuSkin.skinned(it.packageName?.toString()) }
+                .mapNotNull { SkinNodes.read(it, screen.widthPixels, screen.heightPixels) }
+            if (over.isEmpty()) return StockMenuSkin.Sight(pkg, false, tree)
+            val whole = SkinNode(
+                bounds = SkinBounds(0, 0, screen.widthPixels, screen.heightPixels), packageName = pkg, children = listOf(tree) + over,
+            )
+            return StockMenuSkin.Sight(pkg, false, whole)
+        }
+
+        override fun listen(closely: Boolean) {
+            skinning = closely
+            this@GearKeyService.listen()
+        }
     }
 
     /** A node of the screen, for Pairing. */
@@ -174,12 +277,32 @@ class GearKeyService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        connected = true
+        // One of the TV's menus may be in front already: it's drawn over from now (StockMenuSkin).
+        main.post {
+            if (connected) {
+                try {
+                    skin.wake()
+                } catch (e: RuntimeException) {
+                    Log.w(TAG, "couldn't look for the TV's menu", e)
+                    stopSkin()
+                }
+            }
+        }
         sleepTimer()
         Pairing.started = { main.post { watchSettings(true) } }
         if (Pairing.underWay) watchSettings(true)
     }
 
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        connected = false
+        stopSkin()
+        return super.onUnbind(intent)
+    }
+
     override fun onDestroy() {
+        connected = false
+        stopSkin()
         main.removeCallbacks(sleep)
         main.removeCallbacks(pairingStep)
         Pairing.started = null
@@ -203,7 +326,12 @@ class GearKeyService : AccessibilityService() {
     }
 
     companion object {
+        private const val TAG = "GearKeyService"
         private var running: WeakReference<GearKeyService>? = null
+
+        /** What the service is also allowed while it follows one of the TV's menus: every view of it, and the windows on screen. */
+        private const val SKIN_FLAGS =
+            AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
 
         /** How long the TV's settings are left to settle before a pairing reads them. */
         private const val STEP_MS = 300L
@@ -219,6 +347,9 @@ class GearKeyService : AccessibilityService() {
 
         /** The service, while the system runs it. */
         fun current(): GearKeyService? = running?.get()
+
+        /** The service, from when the system connects it until it lets it go: while it can read the screen and draw over it. */
+        fun connected(): GearKeyService? = running?.get()?.takeIf { it.connected }
     }
 }
 

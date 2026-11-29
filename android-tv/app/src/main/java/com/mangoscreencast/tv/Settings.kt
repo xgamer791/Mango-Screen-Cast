@@ -98,6 +98,14 @@ class Settings(private val context: Context) {
         get() = prefs.getBoolean(KEY_STATS, false)
         set(value) = prefs.edit().putBoolean(KEY_STATS, value).apply()
 
+    /**
+     * Whether the TV's own menus (its settings, Hisense's Picture, Sound and Inputs) are drawn Mango's way
+     * while one is up (ui/skin/StockMenuSkin). On unless turned off, which leaves them as the TV draws them.
+     */
+    var rebuiltTvMenus: Boolean
+        get() = prefs.getBoolean(KEY_REBUILT_MENUS, true)
+        set(value) = prefs.edit().putBoolean(KEY_REBUILT_MENUS, value).apply()
+
     /** Keep the TV visible to Apple devices after leaving the app (runs a foreground service). */
     var receiveInBackground: Boolean
         get() = prefs.getBoolean(KEY_BACKGROUND, false)
@@ -150,6 +158,7 @@ class Settings(private val context: Context) {
         const val KEY_FILL_WIDE = "fill_wide"
         const val KEY_WIDE = "wide_pictures"
         const val KEY_STATS = "show_stats"
+        const val KEY_REBUILT_MENUS = "rebuilt_tv_menus"
         const val KEY_BACKGROUND = "background"
         const val KEY_UPDATES = "updates"
         const val KEY_UPDATE_CHECK = "update_check"

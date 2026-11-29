@@ -1,0 +1,426 @@
+package com.mangoscreencast.tv.ui.skin
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Rect
+import android.view.View
+import com.mangoscreencast.tv.R
+import com.mangoscreencast.tv.ui.GlassInk
+import com.mangoscreencast.tv.ui.frames
+import com.mangoscreencast.tv.ui.home.HomeScreenSettings
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
+import org.robolectric.shadows.ShadowChoreographer
+import java.time.Duration
+
+/**
+ * Mango's drawing of one of the TV's own menus (SkinView). A menu that fills the screen is laid out as
+ * Settings' own pages are, to the px (checked against a dump of Mango's Settings page on the TV: its
+ * name 58 px down, its rows 760 px wide from 1060, the first 154 px down, its glyph's platter 436 by 420
+ * at 307, 262); a panel is the gear panel's glass, over all of theirs; a bar is a bar where theirs is.
+ * The focus passes from row to row on tvOS's timing, and a new menu comes in over the one before.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h540dp-xhdpi")
+@LooperMode(LooperMode.Mode.PAUSED)
+class SkinViewTest {
+    private val context get() = RuntimeEnvironment.getApplication()
+    private val view by lazy { SkinView(context) }
+
+    @Before
+    fun framesWithTheClock() {
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+    }
+
+    @After
+    fun lightGlass() {
+        HomeScreenSettings(context).dark = false
+    }
+
+    /** Lays the drawing out on the TV's screen, as its window does. */
+    private fun lay() {
+        view.measure(
+            View.MeasureSpec.makeMeasureSpec(SCREEN_W, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(SCREEN_H, View.MeasureSpec.EXACTLY),
+        )
+        view.layout(0, 0, SCREEN_W, SCREEN_H)
+    }
+
+    private fun show(menu: SkinMenu) {
+        view.show(menu)
+        lay()
+    }
+
+    /** Where `target` is on the screen. */
+    private fun place(target: View): Rect {
+        var x = 0
+        var y = 0
+        var at = target
+        while (at !== view) {
+            x += at.left
+            y += at.top
+            at = at.parent as View
+        }
+        return Rect(x, y, x + target.width, y + target.height)
+    }
+
+    private fun read(tree: SkinNode) = SkinExtract.menu(tree, SCREEN_W, SCREEN_H)!!
+
+    private fun network(focus: String = "Wi-Fi", wifi: Boolean = true) = read(TvSettingsViews.network(focus, wifi))
+
+    private val scene get() = view.scene!!
+    private val rows get() = scene.list!!.rows
+
+    // ---- A page ----
+
+    @Test
+    fun aMenuThatFillsTheScreenIsLaidOutAsSettingsIs() {
+        show(network())
+        assertEquals(SkinMenu.Layout.PAGE, scene.layout)
+        assertEquals(1920, context.resources.displayMetrics.widthPixels)
+        assertEquals("Network & Internet", scene.heading!!.text.toString())
+        val heading = place(scene.heading!!)
+        assertEquals("its name 29 dp down", 58, heading.top)
+        assertEquals("centred", 960f, heading.exactCenterX(), 1f)
+        assertEquals("the list", Rect(1012, 132, 1868, 1080), place(scene.list!!))
+        assertEquals("the first row: 380 dp wide, 50 dp in from the right, 77 dp down", Rect(1060, 154, 1820, 220), place(rows[0]))
+        assertEquals("the glyph's platter: 218 by 210 dp", Rect(307, 262, 743, 682), place(scene.art!!))
+        val about = place(scene.about!!)
+        assertEquals(150, about.left)
+        assertEquals("17 dp under the platter", 716, about.top)
+        assertEquals(750, about.width())
+        assertEquals("the page is all glass", Rect(0, 0, SCREEN_W, SCREEN_H), place(scene.glassView))
+    }
+
+    @Test
+    fun itsRowsAreCapsules6dpApartUnderTheirHeaders() {
+        show(network())
+        assertEquals(listOf("Wi-Fi", "MangoNet", "Quick connect", "Add new network", "Scanning always available"), rows.map { it.shownName.toString() })
+        assertEquals(listOf("Available networks", "Other options"), scene.list!!.headers.map { it.toString() })
+        // Wi-Fi, then a header's 39.5 dp, then the network under it.
+        assertEquals(Rect(1060, 311, 1820, 377), place(rows[1]))
+        assertEquals("the next row is 6 dp under the one before", 12, place(rows[3]).top - place(rows[2]).bottom)
+        assertTrue(rows.all { it.height == 66 })
+    }
+
+    @Test
+    fun theRowWithTheFocusIsLitAtOnceAsTheMenuFirstShows() {
+        show(network())
+        assertTrue(rows[0].focusedRow)
+        assertEquals(1f, rows[0].lit)
+        assertTrue(rows.drop(1).all { it.lit == 0f && !it.focusedRow })
+        assertEquals("the first menu is there at once: it's what hides theirs", 1, view.sceneCount)
+        assertEquals(1f, scene.root.alpha)
+    }
+
+    @Test
+    fun theFocusPassesFromRowToRowOnTvOSsTiming() {
+        show(network())
+        val first = scene
+        show(network(focus = "MangoNet"))
+        assertSame("the same menu, changed", first, scene)
+        assertEquals(1, view.sceneCount)
+        frames(100)
+        assertTrue("going from the row it left: ${rows[0].lit}", rows[0].lit > 0f && rows[0].lit < 1f)
+        assertTrue("coming to the row it went to: ${rows[1].lit}", rows[1].lit > 0f && rows[1].lit < 1f)
+        frames(300)
+        assertEquals(0f, rows[0].lit)
+        assertEquals(1f, rows[1].lit)
+        assertTrue(rows[1].focusedRow && !rows[0].focusedRow)
+    }
+
+    @Test
+    fun aSwitchSaysOnOrOffWhereAValueGoes() {
+        show(network(wifi = true))
+        assertEquals("On", rows[0].shownValue.toString())
+        assertEquals("a switch opens nothing", 0, rows[0].endGlyph)
+        show(network(wifi = false))
+        assertEquals("Off", rows[0].shownValue.toString())
+    }
+
+    @Test
+    fun aSecondLineThatFitsGoesBesideTheNameAndTheRowStaysACapsule() {
+        show(network())
+        assertEquals("Connected", rows[1].shownValue.toString())
+        assertEquals("", rows[1].shownSecond.toString())
+        assertFalse(rows[1].twoLine)
+        assertEquals(66, rows[1].height)
+    }
+
+    @Test
+    fun aLongSecondLineStaysUnderTheNameOnATallerRow() {
+        val p = TvSettingsViews.MAIN
+        val long = "Channels, external inputs, and what each of the TV's inputs is called"
+        show(
+            read(
+                TvSettingsViews.screen(
+                    TvSettingsViews.pane(
+                        p, TvSettingsViews.PREVIEW, "Settings",
+                        TvSettingsViews.row(p, 270, "Channels & Inputs", long, focused = true),
+                        TvSettingsViews.row(p, 398, "Display & Sound"),
+                    ),
+                ),
+            ),
+        )
+        assertTrue(rows[0].twoLine)
+        assertEquals(long, rows[0].shownSecond.toString())
+        assertEquals("", rows[0].shownValue.toString())
+        assertEquals("50 dp tall", 100, rows[0].height)
+        assertEquals("the next row is still 6 dp under it", 12, place(rows[1]).top - place(rows[0]).bottom)
+    }
+
+    @Test
+    fun aRowThatOpensSomethingEndsInTheUpRightArrowAndTheChosenOneInACheck() {
+        show(network())
+        assertEquals(R.drawable.ic_lucide_arrow_up_right, rows[2].endGlyph)
+        assertEquals(R.drawable.ic_lucide_arrow_up_right, rows[1].endGlyph)
+        val p = TvSettingsViews.MAIN
+        show(
+            read(
+                TvSettingsViews.screen(
+                    TvSettingsViews.pane(
+                        p, TvSettingsViews.PREVIEW, "Screen saver",
+                        TvSettingsViews.row(p, 270, "Ambient mode", widget = TvSettingsViews.radio(p, 270, true)),
+                        TvSettingsViews.row(p, 398, "Turn screen off", widget = TvSettingsViews.radio(p, 398, false), focused = true),
+                    ),
+                ),
+            ),
+        )
+        frames(SkinView.TURN_MS + 60)
+        assertEquals(R.drawable.ic_lucide_check, rows[0].endGlyph)
+        assertEquals("the one that isn't chosen ends in nothing", 0, rows[1].endGlyph)
+    }
+
+    @Test
+    fun aNewMenuComesInOverTheOneBeforeWhichStaysUntilItsIn() {
+        show(network())
+        val before = scene
+        show(read(TvSettingsViews.home()))
+        assertNotSame(before, scene)
+        assertEquals("both are on screen", 2, view.sceneCount)
+        assertEquals("the one before is still whole under it", 1f, before.root.alpha)
+        assertEquals(0f, scene.root.alpha)
+        frames(SkinView.TURN_MS / 2)
+        assertTrue(scene.root.alpha > 0f && scene.root.alpha < 1f)
+        frames(SkinView.TURN_MS)
+        assertEquals(1, view.sceneCount)
+        assertEquals(1f, scene.root.alpha)
+        assertEquals("Settings", scene.heading!!.text.toString())
+        assertEquals("Channels\nExternal inputs\nParental Control", scene.about!!.text.toString())
+    }
+
+    @Test
+    fun aRowTurnedOffInTheirMenuIsStillThere() {
+        val p = TvSettingsViews.MAIN
+        show(
+            read(
+                TvSettingsViews.screen(
+                    TvSettingsViews.pane(
+                        p, TvSettingsViews.PREVIEW, "Captions",
+                        TvSettingsViews.row(p, 270, "Display", widget = TvSettingsViews.checkBox(p, 270, false), focused = true),
+                        TvSettingsViews.row(p, 398, "Text size", "Normal", enabled = false),
+                    ),
+                ),
+            ),
+        )
+        assertEquals(listOf("Display", "Text size"), rows.map { it.shownName.toString() })
+        assertEquals("Normal", rows[1].shownValue.toString())
+        assertEquals("a check box that's off ends in nothing", 0, rows[0].endGlyph)
+    }
+
+    @Test
+    fun theListScrollsToKeepTheRowWithTheFocusInView() {
+        fun apps(focus: Int) = SkinMenu(
+            "Apps", (1..14).map { SkinItem.Row("App $it", opens = true, focused = it == focus) }, "", SkinMenu.Layout.PAGE, SkinBounds.NONE,
+        )
+        show(apps(1))
+        val list = scene.list!!
+        assertEquals(0f, list.scrolled)
+        show(apps(14))
+        frames(400)
+        lay()
+        assertTrue("scrolled on: ${list.scrolled}", list.scrolled > 0f)
+        val last = rows[13]
+        assertEquals(1f, last.lit)
+        assertTrue("all of it is on screen", place(last).bottom + last.translationY <= SCREEN_H)
+        assertTrue(place(last).top + last.translationY >= place(list).top)
+        show(apps(1))
+        frames(400)
+        lay()
+        assertEquals("and back to the top", 0f, list.scrolled)
+    }
+
+    // ---- A panel ----
+
+    @Test
+    fun beforeTheirPanelIsKnownTheGlassIsInTheGearPanelsPlace() {
+        view.expect(SkinMenu.Layout.PANEL)
+        lay()
+        assertEquals(SkinMenu.Layout.PANEL, scene.layout)
+        assertEquals("272 dp wide, 24 dp from the right, 16 dp from top and bottom", Rect(1328, 32, 1872, 1048), place(scene.glassView))
+        assertTrue(rows.isEmpty())
+    }
+
+    @Test
+    fun aPanelsGlassCoversAllOfTheirsAndRunsOffTheEdgesTheirsReaches() {
+        show(read(HisensePanel.picture()))
+        val glass = place(scene.glassView)
+        assertEquals("6 dp beyond theirs on its open side", 1072, glass.left)
+        assertTrue("off the screen's top, right and bottom, as theirs reaches them: $glass", glass.top < 0 && glass.right > SCREEN_W && glass.bottom > SCREEN_H)
+        assertEquals("Picture", scene.heading!!.text.toString())
+        assertEquals(listOf("Picture Mode", "Brightness", "Apply Picture Settings"), rows.map { it.shownName.toString() })
+        val row = place(rows[0])
+        assertEquals("its rows are 12 dp in from its sides", 1096, row.left)
+        assertEquals(SCREEN_W - 24, row.right)
+        assertTrue("under its name: $row", row.top > place(scene.heading!!).bottom)
+        assertEquals("a panel's rows are 36 dp capsules", 72, row.height())
+    }
+
+    @Test
+    fun aPanelsRowsShowTheirValuesAndASlidersTrack() {
+        show(read(HisensePanel.picture()))
+        assertEquals("Energy Saving", rows[0].shownValue.toString())
+        assertEquals("Left and Right change it", R.drawable.ic_lucide_arrow_left_right, rows[0].endGlyph)
+        assertTrue(rows[1].showsTrack)
+        assertEquals(0.5f, rows[1].trackFraction, 0.001f)
+        assertEquals("50", rows[1].shownValue.toString())
+        assertEquals(1f, rows[1].lit)
+        assertFalse(rows[0].showsTrack)
+        assertEquals(R.drawable.ic_lucide_arrow_up_right, rows[2].endGlyph)
+    }
+
+    @Test
+    fun whatTheirPanelSaysInABoxOfItsOwnIsInABoxOfGlassThere() {
+        show(read(HisensePanel.picture()))
+        val card = scene.card!!
+        assertEquals(View.VISIBLE, card.visibility)
+        assertEquals("their box, 6 dp bigger on every side", Rect(508, 288, 1052, 482), place(card))
+        assertEquals("Adjust the overall brightness of the picture.", scene.about!!.text.toString())
+        assertTrue("the words are in the box", generateSequence(scene.about!!.parent) { it.parent }.any { it === card })
+    }
+
+    @Test
+    fun whatAPanelSaysWithNoBoxOfItsOwnIsAtThePanelsFoot() {
+        val menu = read(HisensePanel.picture()).copy(asideBounds = null)
+        show(menu)
+        assertEquals(View.GONE, scene.card!!.visibility)
+        assertEquals("Adjust the overall brightness of the picture.", scene.about!!.text.toString())
+        val foot = place(scene.about!!)
+        assertTrue("under the rows: $foot", foot.top > place(rows.last()).bottom)
+        assertTrue(foot.bottom <= SCREEN_H)
+    }
+
+    @Test
+    fun aPanelFollowsItsMenuInPlace() {
+        show(read(HisensePanel.picture()))
+        val first = scene
+        val moved = HisensePanel.screen(
+            "How the picture is tuned for what's on.",
+            HisensePanel.row(180, "Picture Mode", "Standard", arrows = true, focused = true),
+            HisensePanel.row(290, "Brightness", "55", slider = SkinRange(0f, 100f, 55f)),
+            HisensePanel.row(400, "Apply Picture Settings", "All Sources"),
+        )
+        show(read(moved))
+        frames(400)
+        assertSame(first, scene)
+        assertEquals("Standard", rows[0].shownValue.toString())
+        assertEquals(1f, rows[0].lit)
+        assertEquals(0f, rows[1].lit)
+        assertEquals("the track follows the TV's slider", 0.55f, rows[1].trackFraction, 0.001f)
+        assertEquals("How the picture is tuned for what's on.", scene.about!!.text.toString())
+    }
+
+    @Test
+    fun aPanelsInkIsItsGlasssAndWhiteOnDarkGlass() {
+        // Over something light, the glass is light and takes near black ink; the Dark theme's glass is smoked, and takes white.
+        val light = Bitmap.createBitmap(32, 18, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        view.behind = light
+        show(read(HisensePanel.picture()))
+        assertSame(GlassInk.BLACK, scene.ink)
+        HomeScreenSettings(context).dark = true
+        show(read(HisensePanel.picture()))
+        assertSame(GlassInk.WHITE, scene.ink)
+    }
+
+    // ---- A bar ----
+
+    @Test
+    fun aBarIsABarOfGlassWhereTheirsIs() {
+        val strip = at(460, 900, 1460, 1000)
+        val menu = SkinMenu(
+            "", listOf(SkinItem.Row("Brightness", value = "62", kind = SkinItem.Kind.SLIDER, fraction = 0.62f, focused = true)), "",
+            SkinMenu.Layout.BAR, strip,
+        )
+        show(menu)
+        assertEquals(SkinMenu.Layout.BAR, scene.layout)
+        assertEquals("theirs, 6 dp bigger on every side", Rect(448, 888, 1472, 1012), place(scene.glassView))
+        assertEquals("Brightness", scene.heading!!.text.toString())
+        assertEquals("62", scene.about!!.text.toString())
+        assertEquals(0.62f, scene.track!!.fraction, 0.001f)
+        // The next value takes the last one's place, in the same bar.
+        val first = scene
+        show(menu.copy(items = listOf(SkinItem.Row("Brightness", value = "70", kind = SkinItem.Kind.SLIDER, fraction = 0.7f, focused = true))))
+        frames(300)
+        assertSame(first, scene)
+        assertEquals("70", scene.about!!.text.toString())
+        assertEquals(0.7f, scene.track!!.fraction, 0.001f)
+    }
+
+    // ---- Where the glass goes ----
+
+    private val gear = SkinPlace.gear(SCREEN_W, SCREEN_H, 544, 48, 32)
+
+    @Test
+    fun theGearPanelsPlaceIs272dpWideAtTheRight() {
+        assertEquals(at(1328, 32, 1872, 1048), gear)
+    }
+
+    @Test
+    fun aPanelWhoseBoundsArentKnownGoesInTheGearPanelsPlace() {
+        val place = SkinPlace.panel(SkinBounds.NONE, SCREEN_W, SCREEN_H, gear, 12, 4)
+        assertEquals(gear, place.rect)
+        assertFalse(place.left || place.top || place.right || place.bottom)
+    }
+
+    @Test
+    fun aPanelAtTheRightCoversTheirsAndTheGearPanelsPlace() {
+        // Theirs is smaller than the gear's panel: Mango's is still the gear panel's size.
+        val small = SkinPlace.panel(at(1400, 100, 1860, 900), SCREEN_W, SCREEN_H, gear, 12, 4)
+        assertEquals(at(1328, 32, 1872, 1048), small.rect)
+        // Theirs fills the right of the screen: Mango's covers all of it, and runs off the edges it reaches.
+        val big = SkinPlace.panel(at(1084, 0, SCREEN_W, SCREEN_H), SCREEN_W, SCREEN_H, gear, 12, 4)
+        assertEquals(at(1072, 0, SCREEN_W, SCREEN_H), big.rect)
+        assertTrue(big.top && big.right && big.bottom)
+        assertFalse(big.left)
+    }
+
+    @Test
+    fun aBoxInTheMiddleOfTheScreenIsCoveredWhereItIs() {
+        val place = SkinPlace.panel(at(560, 340, 1360, 740), SCREEN_W, SCREEN_H, gear, 12, 4)
+        assertEquals(at(548, 328, 1372, 752), place.rect)
+        assertFalse(place.left || place.top || place.right || place.bottom)
+    }
+
+    @Test
+    fun aBarIsNeverTooSmallToRead() {
+        assertEquals(at(448, 888, 1472, 1012), SkinPlace.bar(at(460, 900, 1460, 1000), SCREEN_W, SCREEN_H, 560, 88, 12))
+        val small = SkinPlace.bar(at(900, 1000, 1000, 1020), SCREEN_W, SCREEN_H, 560, 88, 12)
+        assertEquals(560, small.width)
+        assertEquals(88, small.height)
+        assertTrue("it holds theirs", small.holds(at(900, 1000, 1000, 1020)))
+        assertTrue("on the screen", small.left >= 0 && small.right <= SCREEN_W && small.bottom <= SCREEN_H)
+    }
+}
