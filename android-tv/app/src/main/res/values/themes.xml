@@ -2,24 +2,24 @@
 <resources>
     <style name="Theme.Mango" parent="@android:style/Theme.DeviceDefault.NoActionBar">
         <item name="android:windowBackground">@color/background</item>
-        <item name="android:colorAccent">@color/mango</item>
+        <item name="android:colorAccent">#FFFFFF</item>
         <item name="android:colorPrimary">@color/background</item>
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
         <item name="android:statusBarColor">@color/background</item>
         <item name="android:navigationBarColor">@color/background</item>
-        <!-- Geist everywhere: every TextView and Button starts from it. -->
+        <!-- Inter Display everywhere (for SF Pro): every TextView and Button starts from it. -->
         <item name="android:textViewStyle">@style/Mango.TextView</item>
         <item name="android:buttonStyle">@style/Mango.ButtonBase</item>
         <item name="android:editTextStyle">@style/Mango.EditText</item>
-        <!-- Pop-ups (TV name, Diagnostics) get the app's buttons, with the cards' corners. -->
+        <!-- Pop-ups (TV name, Diagnostics) are tvOS alerts: a dark platter, capsule buttons. -->
         <item name="android:alertDialogTheme">@style/Theme.Mango.Dialog</item>
     </style>
 
     <style name="Theme.Mango.Dialog" parent="@android:style/Theme.DeviceDefault.Dialog.Alert">
-        <!-- The pop-up itself, with the cards' corners. -->
+        <!-- The pop-up itself, a platter of dark glass. -->
         <item name="android:windowBackground">@drawable/dialog_bg</item>
-        <item name="android:colorAccent">@color/mango</item>
+        <item name="android:colorAccent">#FFFFFF</item>
         <item name="android:buttonBarButtonStyle">@style/Mango.DialogButton</item>
     </style>
 

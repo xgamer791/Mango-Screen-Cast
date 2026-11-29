@@ -1,15 +1,16 @@
 package com.mangoscreencast.tv.ui
 
-import android.content.res.Resources
+import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
-import android.view.LayoutInflater
+import android.view.Gravity
+import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
-import android.widget.TextView
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.mangoscreencast.tv.R
@@ -20,27 +21,47 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Fills the home screen's wall, in order: the three Liquid Glass shortcuts
- * (where Roku has Cable Box, Game Console and Live TV: News, Emulation and
- * Moonlight), a tile per streaming app, then the TV's other apps, a new one
- * last. OK on a tile calls its action.
+ * Fills the Home screen's grid as Apple TV's is filled: an app icon per tile, in order the three shortcuts
+ * (News, Emulation, Asus ROG), a tile per streaming app, Mango's own pages as tvOS has its own apps on Home
+ * (What to Watch, Featured Free, Live TV, Sports, Search, Streaming Store, Settings), then the TV's other
+ * apps, a new one last. The shortcuts and pages are drawn as Apple draws its own icons: a colour deepening
+ * down the icon under a white glyph. OK on a tile calls its action; holding OK, its app's options.
  */
 object HomeTiles {
-    /** A glass shortcut: its name, its icon, and the words on it (its name, unless it says what it opens). */
-    enum class Shortcut(@StringRes val label: Int, @DrawableRes val icon: Int, @StringRes val words: Int = label) {
-        NEWS(R.string.shortcut_news, R.drawable.ic_tile_news),
-        // RetroArch's invader, and its name in the app's own type, as the other tiles' names are.
-        EMULATION(R.string.shortcut_emulation, R.drawable.ic_tile_retroarch, R.string.shortcut_retroarch),
-        // Moonlight, the TV's game streaming from GOAT, dressed as GOAT: "Asus ROG", on the ROG eye.
-        MOONLIGHT(R.string.shortcut_moonlight, R.drawable.ic_tile_rog),
+    /** A shortcut: its name, its glyph, and its icon's colours, top to bottom. */
+    enum class Shortcut(@StringRes val label: Int, @DrawableRes val icon: Int, val top: Int, val bottom: Int) {
+        NEWS(R.string.shortcut_news, R.drawable.ic_tile_news, 0xFFFF6B63.toInt(), 0xFFD6262F.toInt()),
+        // RetroArch's invader, on indigo.
+        EMULATION(R.string.shortcut_emulation, R.drawable.ic_tile_retroarch, 0xFF8B88FF.toInt(), 0xFF4A47D4.toInt()),
+        // Moonlight, the TV's game streaming from GOAT, dressed as GOAT: the ROG eye on black.
+        MOONLIGHT(R.string.shortcut_moonlight, R.drawable.ic_tile_rog, 0xFF3C3C3F.toInt(), 0xFF0A0A0B.toInt()),
+    }
+
+    /** Mango's own pages, each an app on Home as tvOS's own are: its name, its glyph, its colours and its glyph's. */
+    enum class Page(
+        @StringRes val label: Int,
+        @DrawableRes val icon: Int,
+        val top: Int,
+        val bottom: Int,
+        val glyph: Int = Color.WHITE,
+    ) {
+        WHAT_TO_WATCH(R.string.menu_what_to_watch, R.drawable.ic_menu_what_to_watch, 0xFF4FA8FF.toInt(), 0xFF0A6AF0.toInt()),
+        FEATURED_FREE(R.string.menu_featured_free, R.drawable.ic_menu_featured_free, 0xFF63E281.toInt(), 0xFF1EA845.toInt()),
+        LIVE_TV(R.string.menu_live_tv, R.drawable.ic_menu_live_tv, 0xFFFFB84D.toInt(), 0xFFFF7A00.toInt()),
+        SPORTS(R.string.menu_sports, R.drawable.ic_menu_sports, 0xFF5CD6E8.toInt(), 0xFF1798B3.toInt()),
+        // Search and Settings are grey, as Apple's are; Settings's gear dark on the light grey.
+        SEARCH(R.string.menu_search, R.drawable.ic_menu_search, 0xFFA7A7AD.toInt(), 0xFF68686E.toInt()),
+        STORE(R.string.menu_store, R.drawable.ic_menu_store, 0xFF3BC4FF.toInt(), 0xFF1166F0.toInt()),
+        SETTINGS(R.string.menu_settings, R.drawable.ic_menu_settings, 0xFFE3E3E8.toInt(), 0xFF9A9AA0.toInt(), 0xFF3A3A3E.toInt()),
     }
 
     /**
      * What OK on each kind of tile does, and what holding OK on it does: its app's options (AppOptionsActivity).
-     * A shortcut's says whether there's an app behind it (News has none); a tile without one opens as OK is let go.
+     * A shortcut's says whether there's an app behind it (News has none); Mango's pages have none.
      */
     class Actions(
         val shortcut: (Shortcut) -> Unit = {},
+        val page: (Page) -> Unit = {},
         val app: (StreamingApp) -> Unit = {},
         val other: (AppLauncher.OtherApp) -> Unit = {},
         val shortcutHeld: (Shortcut) -> Boolean = { false },
@@ -51,91 +72,85 @@ object HomeTiles {
     /** One of the TV's other apps: its name and its TV banner (if it has one). */
     class OtherTile(val app: AppLauncher.OtherApp, val label: CharSequence, val banner: Drawable?)
 
-    /** "14 Items", or "5 of 14" while the tile at `focused` (from 0) has the focus; -1 for none. */
-    fun count(resources: Resources, total: Int, focused: Int): String =
-        if (focused in 0 until total) resources.getString(R.string.home_item_position, focused + 1, total)
-        else resources.getQuantityString(R.plurals.home_item_count, total, total)
+    /** The most of a tile's width a streaming app's logo takes. */
+    private const val LOGO_WIDTH = 0.72f
 
-    /** The most of a tile's width a logo takes. */
-    private const val LOGO_WIDTH = 0.78f
+    /** A glyph's box on an icon of Apple's own: this much of the icon's width and height. */
+    private const val GLYPH_WIDTH = 0.46f
+    private const val GLYPH_HEIGHT = 0.44f
 
-    fun fill(grid: TileGrid, others: List<OtherTile>, actions: Actions) {
-        grid.removeAllViews()
-        val inflater = LayoutInflater.from(grid.context)
+    fun fill(grid: AppGrid, others: List<OtherTile>, actions: Actions) {
+        val context = grid.context
+        val tiles = mutableListOf<AppleTvCard>()
         for (shortcut in Shortcut.entries) {
-            val tile = inflater.inflate(R.layout.item_shortcut_tile, grid, false) as LiquidGlassLayout
-            tile.cornerRadius = 0f
-            // The wallpaper turns, so the glass frosts it again off the main thread and fades over; at
-            // Mango Liquid Glass's 24 px frost, half the pixels do.
-            tile.live = true
-            tile.scale = 0.5f
-            tile.findViewById<ImageView>(R.id.shortcut_icon).setImageResource(shortcut.icon)
-            tile.findViewById<TextView>(R.id.shortcut_label).setText(shortcut.words)
-            tile.contentDescription = grid.context.getString(shortcut.label)
-            tile.setOnClickListener { actions.shortcut(shortcut) }
-            tile.setOnLongClickListener { actions.shortcutHeld(shortcut) }
-            grid.addView(tile)
+            tiles += appleIcon(context, shortcut.top, shortcut.bottom, shortcut.icon, Color.WHITE, context.getString(shortcut.label)).apply {
+                setOnClickListener { actions.shortcut(shortcut) }
+                setOnLongClickListener { actions.shortcutHeld(shortcut) }
+            }
         }
         for (app in StreamingApps.ALL) {
-            val tile = appTile(inflater, grid, app.name)
-            tile.setBackgroundResource(app.tile)
-            if (app.tile == R.drawable.tile_bg_white) ringInBlack(tile)
-            tile.findViewById<ImageView>(R.id.app_logo).apply {
-                setImageResource(app.logo)
-                fit(this, LOGO_WIDTH, app.logoHeight)
+            tiles += card(context, app.name).apply {
+                setBackgroundResource(app.tile)
+                addView(image(context, app.logo, LOGO_WIDTH, app.logoHeight))
+                setOnClickListener { actions.app(app) }
+                setOnLongClickListener { actions.appHeld(app); true }
             }
-            tile.setOnClickListener { actions.app(app) }
-            tile.setOnLongClickListener { actions.appHeld(app); true }
-            grid.addView(tile)
+        }
+        for (page in Page.entries) {
+            tiles += appleIcon(context, page.top, page.bottom, page.icon, page.glyph, context.getString(page.label)).apply {
+                setOnClickListener { actions.page(page) }
+            }
         }
         for (other in others) {
-            val tile = appTile(inflater, grid, other.label.toString())
-            val banner = other.banner
-            if (banner != null) {
-                // The app's own TV banner across the tile, on the colour of its edge.
-                val edge = edgeColour(banner)
-                tile.background = ColorDrawable(edge)
-                if (isWhite(edge)) ringInBlack(tile)
-                tile.findViewById<ImageView>(R.id.app_logo).apply {
-                    setImageDrawable(banner)
-                    fit(this, 1f, 1f)
+            tiles += card(context, other.label.toString()).apply {
+                val banner = other.banner
+                if (banner != null) {
+                    // The app's own TV banner across the icon, on the colour of its edge.
+                    background = ColorDrawable(edgeColour(banner))
+                    addView(ImageView(context).apply {
+                        setImageDrawable(banner)
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                    }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                } else {
+                    setBackgroundResource(R.drawable.tile_bg_dark)
                 }
-            } else {
-                tile.setBackgroundResource(R.drawable.tile_bg_dark)
+                setOnClickListener { actions.other(other.app) }
+                setOnLongClickListener { actions.otherHeld(other.app); true }
             }
-            tile.setOnClickListener { actions.other(other.app) }
-            tile.setOnLongClickListener { actions.otherHeld(other.app); true }
-            grid.addView(tile)
         }
+        grid.setTiles(tiles)
     }
 
-    /** A white tile's focus ring is black: the wall's white ring can't be seen on it. */
-    private fun ringInBlack(tile: FrameLayout) {
-        tile.foreground = tile.context.getDrawable(R.drawable.tile_focus_on_white)
-    }
+    private fun card(context: Context, name: String) = AppleTvCard(context).apply { contentDescription = name }
 
-    /** Whether a banner's edge is white, as the white tiles' are (#DFE2E1 at their greyest). */
-    private fun isWhite(colour: Int) = min(Color.red(colour), min(Color.green(colour), Color.blue(colour))) >= 0xD8
+    /** An icon drawn as Apple draws its own: `top` deepening to `bottom` down it, under a glyph in `glyph`. */
+    private fun appleIcon(context: Context, top: Int, bottom: Int, @DrawableRes icon: Int, glyph: Int, name: String) =
+        card(context, name).apply {
+            background = ContinuousRectDrawable().apply { gradient = intArrayOf(top, bottom) }
+            addView(image(context, icon, GLYPH_WIDTH, GLYPH_HEIGHT).apply {
+                imageTintList = ColorStateList.valueOf(glyph)
+            })
+        }
 
-    private fun appTile(inflater: LayoutInflater, grid: TileGrid, name: String): FrameLayout =
-        (inflater.inflate(R.layout.item_app_tile, grid, false) as FrameLayout).also { it.contentDescription = name }
-
-    /** Sizes the logo to fit `width` and `height` of the tile (fractions), keeping its shape. */
-    private fun fit(logo: ImageView, width: Float, height: Float) {
-        val drawable = logo.drawable ?: return
-        val density = logo.resources.displayMetrics.density
-        val boxW = TileGrid.TILE_WIDTH_DP * density * width
-        val boxH = TileGrid.TILE_HEIGHT_DP * density * height
-        val w = drawable.intrinsicWidth.toFloat().takeIf { it > 0 } ?: return
-        val h = drawable.intrinsicHeight.toFloat().takeIf { it > 0 } ?: return
+    /** `res` centred on an icon, as large as fits `width` and `height` of it (fractions), keeping its shape. */
+    private fun image(context: Context, @DrawableRes res: Int, width: Float, height: Float): ImageView {
+        val view = ImageView(context).apply {
+            setImageResource(res)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        val drawable = view.drawable
+        val density = context.resources.displayMetrics.density
+        val boxW = AppleTv.ICON_W * density * width
+        val boxH = AppleTv.ICON_H * density * height
+        val w = drawable?.intrinsicWidth?.toFloat()?.takeIf { it > 0 } ?: boxW
+        val h = drawable?.intrinsicHeight?.toFloat()?.takeIf { it > 0 } ?: boxH
         val scale = min(boxW / w, boxH / h)
-        logo.layoutParams = (logo.layoutParams as FrameLayout.LayoutParams).apply {
-            this.width = (w * scale).roundToInt()
-            this.height = (h * scale).roundToInt()
-        }
+        view.layoutParams = FrameLayout.LayoutParams((w * scale).roundToInt(), (h * scale).roundToInt(), Gravity.CENTER)
+        return view
     }
 
-    /** The colour round a banner's edge (its corners, averaged), to fill the tile above and below it. */
+    /** The colour round a banner's edge (its corners, averaged), to fill the icon above and below it. */
     internal fun edgeColour(banner: Drawable): Int {
         val bitmap = Bitmap.createBitmap(32, 18, Bitmap.Config.ARGB_8888)
         banner.setBounds(0, 0, 32, 18)

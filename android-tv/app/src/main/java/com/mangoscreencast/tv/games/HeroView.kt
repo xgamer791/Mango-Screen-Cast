@@ -14,7 +14,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.View
-import com.mangoscreencast.tv.ui.TileWall
+import com.mangoscreencast.tv.ui.RowGlide
 import kotlin.math.roundToInt
 
 /**
@@ -57,7 +57,7 @@ class HeroView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         fade = 0f
         fader = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = FADE_MS
-            interpolator = TileWall.GLIDE
+            interpolator = RowGlide.CURVE
             addUpdateListener {
                 fade = it.animatedValue as Float
                 if (fade >= 1f) previous = null

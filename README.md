@@ -22,9 +22,15 @@ iPad: put your Mac's screen on it, or use it as a second display. See
   pick Fill for a landscape iPhone) or squeezed. Above 1080p takes HEVC, which
   every iPhone from the 8 on and recent iPads send.
 - **Sound** plays on the TV.
-- **Apps:** the TV's home screen has a row of streaming apps, each tile with
-  the service's logo: Netflix, YouTube, HBO Max, Paramount+, Peacock, Prime
-  Video, Hulu, Disney+ and Tubi. **OK** on a tile opens the app. One the TV
+- **Apps:** the TV's home screen is laid out as Apple TV's (tvOS 26, its
+  sizes read from Apple's own firmware): app icons six across with Apple's
+  continuous corners, the first row on a dock of Liquid Glass, the focused
+  icon larger and lit with its name under it. After News, Emulation and Asus
+  ROG come the streaming apps, each icon with the service's logo: Netflix,
+  YouTube, HBO Max, Paramount+, Peacock, Prime Video, Hulu, Disney+ and Tubi;
+  then Mango's own pages as icons (What to Watch, Featured Free, Live TV,
+  Sports, Search, Streaming Store, Settings), then the TV's other apps.
+  **OK** on a tile opens the app. One the TV
   doesn't have opens its page in Google Play (the Amazon Appstore on a Fire
   TV) to install it, and opens on the next press after that. **Holding OK**
   on a tile brings up the app's options in a panel like the gear's: Open,
@@ -105,8 +111,10 @@ cd Mango-Screen-Cast/android-tv
    the menu bar under System Settings → **Menu Bar**. Without it, use System
    Settings → Displays → **Add Display** and pick the TV.
 3. On an **iPhone or iPad**: Control Center → Screen Mirroring → your TV.
-   The screen is set in [Geist](https://vercel.com/font) (SIL Open Font
-   License; see `android-tv/third_party/geist-font/OFL.txt`).
+   The screen is set in [Inter Display](https://rsms.me/inter/), standing in
+   for Apple's SF Pro (SIL Open Font License; see
+   `android-tv/third_party/inter-font/OFL.txt`), and its diagnostics in
+   [Geist Mono](https://vercel.com/font) (`android-tv/third_party/geist-font/OFL.txt`).
    **Two names for one TV?** Hisense, Sony and some other Android TVs have
    Apple's AirPlay built in, listed under the TV's own name (*Master Bedroom
    TV*, say). That one mirrors at 1080p. Pick the app's name for the full

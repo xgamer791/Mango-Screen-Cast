@@ -26,6 +26,9 @@ class HomeWallpaper(
 ) {
     private val handler = Handler(Looper.getMainLooper())
     @DrawableRes private var showing = 0
+
+    /** The wallpaper up now (0 before [start]). */
+    @get:DrawableRes val current: Int get() = showing
     private val turn = Runnable { show(fade = true) }
 
     /** Shows the wallpaper for now at once (Home coming back on screen), then keeps it turning. */

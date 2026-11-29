@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The gear's panel: dashboard_corner_radius round its four corners. -->
+<!-- The gear's panel before its code gives it Apple's continuous corners (SettingsMenuActivity): dark glass. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     <solid android:color="@color/panel_background" />
     <corners android:radius="@dimen/panel_corner_radius" />

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.graphics.drawable.StateListDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings as SystemSettings
@@ -28,7 +29,7 @@ import com.mangoscreencast.tv.display.FrameRateSetting
 import com.mangoscreencast.tv.display.ResolutionSetting
 import com.mangoscreencast.tv.update.AppUpdater
 
-/** A short list of rows; OK on a row changes it. */
+/** Mango's own settings, as tvOS's Settings app: a list of cells beside the app's icon; OK on a row changes it. */
 class SettingsActivity : Activity(), AppUpdater.Listener {
     private lateinit var list: LinearLayout
     private val settings get() = MangoApp.settings
@@ -183,6 +184,13 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
             visibility = if (hint.isBlank()) View.GONE else View.VISIBLE
         }
         val index = list.childCount
+        view.background = cell()
+        view.setOnFocusChangeListener { row, focused ->
+            val scale = if (focused) CELL_FOCUS_SCALE else 1f
+            row.animate().scaleX(scale).scaleY(scale)
+                .setDuration(if (focused) AppleTv.FOCUS_IN_MS else AppleTv.FOCUS_OUT_MS)
+                .setInterpolator(AppleTv.FOCUS_CURVE).start()
+        }
         view.setOnClickListener {
             focusedRow = index
             onClick()
@@ -190,6 +198,18 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
         }
         list.addView(view)
         return view
+    }
+
+    /** A tvOS cell's background: white at 10% at rest, white with the focus, its 33 pt continuous corners. */
+    private fun cell() = StateListDrawable().apply {
+        val radius = AppleTv.CELL_RADIUS * resources.displayMetrics.density
+        addState(intArrayOf(android.R.attr.state_focused), ContinuousRectDrawable(AppleTv.CELL_FOCUSED, radius))
+        addState(intArrayOf(), ContinuousRectDrawable(AppleTv.CELL, radius))
+    }
+
+    private companion object {
+        /** A cell with the focus comes forward a little. */
+        const val CELL_FOCUS_SCALE = 1.02f
     }
 
     private fun editName() {

@@ -5,6 +5,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -13,9 +15,9 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
-import androidx.core.content.res.ResourcesCompat
 import com.mangoscreencast.tv.MangoApp
 import com.mangoscreencast.tv.R
 import com.mangoscreencast.tv.ReceiverService
@@ -26,50 +28,33 @@ import com.mangoscreencast.tv.apps.StreamingApps
 import com.mangoscreencast.tv.browse.BrowseActivity
 import com.mangoscreencast.tv.browse.Page
 import com.mangoscreencast.tv.update.AppUpdater
+import java.util.concurrent.Executors
 
 /**
- * The home screen, laid out as the Roku TV home screen: the menu's icons on
- * the left (Left from the wall opens it, see HomeMenu), the wall of tiles
- * four across (News, Emulation and Moonlight on Liquid Glass, then the
- * streaming apps, then the TV's other apps) with the focused tile's name over
- * it, the clock and the number of tiles top right. Holding OK on a tile opens
- * its app's options (AppOptionsActivity): Open, App info, Uninstall.
+ * The home screen, laid out as Apple TV's (tvOS 26): the wallpaper as its top shelf, and the app grid
+ * (AppGrid) six across, its first row on the dock's Liquid Glass, gliding up into the rest; the focused
+ * icon's name under it; the time top right. The tiles are the shortcuts (News, Emulation, Asus ROG), the
+ * streaming apps, Mango's own pages (as tvOS has its own apps on Home) and the TV's other apps. Holding
+ * OK on a tile opens its app's options (AppOptionsActivity): Open, App info, Uninstall.
  */
 class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
     private lateinit var updateArea: View
     private lateinit var updateStatus: TextView
     private lateinit var updateButton: Button
-    private lateinit var itemCount: TextView
-    private lateinit var tileName: TextView
     private lateinit var wallpaper: HomeWallpaper
-    private lateinit var page: View
-    private lateinit var grid: TileGrid
+    private lateinit var wallpaperBlur: ImageView
+    private lateinit var grid: AppGrid
 
     private val receiver get() = MangoApp.receiver
     private val updater get() = MangoApp.instance.updater
     private val opener by lazy { Opener(this) }
     private val launcher get() = opener.launcher
     private val handler = Handler(Looper.getMainLooper())
-    private val medium by lazy { ResourcesCompat.getFont(this, R.font.geist_medium) }
-    private val medium550 by lazy { ResourcesCompat.getFont(this, R.font.geist_550) }
 
-    /** The menu item focused last: Left from the wall's first column goes back to it. */
-    private var cameFrom = R.id.menu_home
-        set(value) {
-            field = value
-            leadLeftTo(value)
-        }
-
-    private fun leadLeftTo(item: Int) =
-        grid.tiles.forEachIndexed { i, tile -> if (i % TileGrid.COLUMNS == 0) tile.nextFocusLeftId = item }
-
-    /** The wall's tile focused last: Right from the menu goes back to it. */
-    private var lastTile = 0
-
-    /** Whether there's an update to tell about under the menu (shown while the menu is open). */
+    /** Whether there's an update to tell about at the top left. */
     private var updateToTell = false
 
-    /** The TV's other apps on the wall now, so it's filled again only when they change. */
+    /** The TV's other apps on the grid now, so it's filled again only when they change. */
     private var othersShown: List<String>? = null
 
     /** Everything on the page but the wallpaper, which Back twice hides. */
@@ -81,6 +66,12 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
     /** Whether only the wallpaper shows; the next key brings the rest back and does nothing else. */
     private var wallpaperOnly = false
 
+    /** How far the grid has glided up into its rows (0 to 1): how blurred the wallpaper is. */
+    private var intoRows = 0f
+
+    /** The wallpaper blurred for: its resource, so a turn of the wallpaper blurs it again. */
+    private var blurredFor = 0
+
     /** A TV left on this screen still picks up a new release within minutes. */
     private val recheckUpdates = object : Runnable {
         override fun run() {
@@ -89,7 +80,7 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         }
     }
 
-    /** Apps installed or removed while the home screen is up take or leave their place on the wall. */
+    /** Apps installed or removed while the home screen is up take or leave their place on the grid. */
     private val packages = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = fillWall()
     }
@@ -101,17 +92,20 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         updateArea = findViewById(R.id.update_area)
         updateStatus = findViewById(R.id.update_status)
         updateButton = findViewById(R.id.update_button)
-        itemCount = findViewById(R.id.item_count)
-        tileName = findViewById(R.id.tile_name)
-        // A new wallpaper fades in; the glass tiles then frost it in turn.
+        wallpaperBlur = findViewById(R.id.wallpaper_blur)
+        grid = findViewById(R.id.app_grid)
+        // A new wallpaper fades in; the dock's glass then frosts it, and the grid's blurred copy is made again.
         wallpaper = HomeWallpaper(findViewById(R.id.wallpaper), findViewById(R.id.wallpaper_next), changed = {
-            grid.tiles.forEach { (it as? LiquidGlassLayout)?.refresh() }
+            grid.dock.refresh()
+            blurWallpaper()
         })
-        page = window.decorView
-        grid = findViewById(R.id.tile_grid)
+        grid.onScrolled = { into ->
+            intoRows = into
+            if (!wallpaperOnly) wallpaperBlur.alpha = into
+        }
         val layout = findViewById<View>(R.id.wallpaper).parent as ViewGroup
         overWallpaper = (0 until layout.childCount).map(layout::getChildAt)
-            .filter { it.id != R.id.wallpaper && it.id != R.id.wallpaper_next }
+            .filter { it.id != R.id.wallpaper && it.id != R.id.wallpaper_next && it.id != R.id.wallpaper_blur }
         updateButton.setOnClickListener {
             when (updater.state) {
                 is AppUpdater.State.Failed -> updater.checkNow()
@@ -119,40 +113,13 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
             }
         }
 
-        // The focused item's words go from 500 to 550 on its white bar; Left from the wall comes back
-        // to the item it was entered from.
-        val menu = findViewById<ViewGroup>(R.id.menu)
-        for (i in 0 until menu.childCount) {
-            menu.getChildAt(i).setOnFocusChangeListener { item, focused ->
-                (item as TextView).typeface = if (focused) medium550 else medium
-                if (focused) cameFrom = item.id
-            }
-        }
-        // Each item but Home and Settings opens its page.
-        for ((item, page) in listOf(
-            R.id.menu_what_to_watch to Page.WHAT_TO_WATCH, R.id.menu_featured_free to Page.FEATURED_FREE,
-            R.id.menu_live_tv to Page.LIVE_TV, R.id.menu_sports to Page.SPORTS, R.id.menu_search to Page.SEARCH,
-            R.id.menu_store to Page.STORE,
-        )) findViewById<View>(item).setOnClickListener { BrowseActivity.open(this, page) }
-        findViewById<View>(R.id.menu_settings).setOnClickListener { SettingsMenuActivity.open(this) }
-
-        // Top right: how many tiles there are, or which of them has the focus. The menu is open while it
-        // has the focus; over the wall, the name of the tile focused last.
-        findViewById<View>(android.R.id.content).viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
-            count()
-            focusMoved(now)
-        }
-
         fillWall()
-        // As on the Roku, Home opens on the wall's first tile with the menu closed. The page isn't in its
-        // window yet, so Android doesn't tell the focus listener: set what follows the focus here.
-        val first = grid.getChildAt(0) ?: findViewById(R.id.menu_home)
-        first.requestFocus()
-        focusMoved(first)
+        // Home opens on the dock's first icon.
+        grid.tiles.firstOrNull()?.requestFocus()
         ReceiverService.sync(this)
     }
 
-    /** The wall's tiles, and how many there are; again only if the TV's other apps have changed. */
+    /** The grid's tiles; again only if the TV's other apps have changed. */
     private fun fillWall() {
         val own = StreamingApps.ALL.flatMap { it.packages }.toSet() + AppLauncher.LIVE_TV_PACKAGES + AppLauncher.EMULATION_PACKAGES +
             AppLauncher.MOONLIGHT_PACKAGES + AppLauncher.NOT_ON_WALL + packageName
@@ -170,54 +137,27 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
                 null
             }
         }
-        val focused = grid.findFocus()?.let { grid.indexOfChild(it) }?.takeIf { it >= 0 }
+        val focused = grid.tiles.indexOfFirst { it.isFocused }.takeIf { it >= 0 }
         HomeTiles.fill(grid, tiles, HomeTiles.Actions(
             shortcut = ::openShortcut,
+            page = ::openPage,
             app = opener::app,
             other = { launcher.start(this, it.launch) },
             shortcutHeld = ::shortcutOptions,
             appHeld = { AppOptionsActivity.open(this, it) },
             otherHeld = { AppOptionsActivity.open(this, it.packageName) },
         ))
-        leadLeftTo(cameFrom)
-        focused?.let { grid.getChildAt(it.coerceAtMost(grid.childCount - 1))?.requestFocus() }
-        count()
+        focused?.let { grid.tiles.getOrNull(it.coerceAtMost(grid.tiles.size - 1))?.requestFocus() }
     }
 
-    private fun focusMoved(now: View?) {
-        val open = HomeMenu.has(page, now)
-        HomeMenu.show(page, open)
-        updateArea.visibility = if (updateToTell && open) View.VISIBLE else View.GONE
-        val at = now?.let { grid.indexOfChild(it) } ?: -1
-        if (at >= 0) {
-            lastTile = at
-            tileName.text = now?.contentDescription
-        }
-    }
-
-    /** Right from the menu goes back to the tile the wall was left from, as on the Roku. */
+    /** With only the wallpaper showing, a key (its press and its release) just brings the rest back. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        // With only the wallpaper showing, a key (its press and its release) just brings the rest back.
         if (wallpaperOnly) {
             if (event.action == KeyEvent.ACTION_UP) showWallpaperOnly(false)
             return true
         }
         if (event.action == KeyEvent.ACTION_DOWN && event.keyCode != KeyEvent.KEYCODE_BACK) lastBack = 0L
-        if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && HomeMenu.has(page, currentFocus)) {
-            val tile = grid.getChildAt(lastTile.coerceAtMost(grid.childCount - 1))
-            if (tile != null) {
-                if (event.action == KeyEvent.ACTION_DOWN) tile.requestFocus()
-                return true
-            }
-        }
         return super.dispatchKeyEvent(event)
-    }
-
-    /** "14 Items", or "5 of 14" while the fifth tile has the focus, as on the Roku. */
-    private fun count() {
-        val total = grid.childCount
-        val at = grid.findFocus()?.let { focused -> grid.tiles.indexOfFirst { it === focused } } ?: -1
-        itemCount.text = HomeTiles.count(resources, total, at)
     }
 
     /** News plays KSAT 12's latest newscast on YouTube; Emulation opens RetroArch's games, and Moonlight (Asus ROG) GOAT's. */
@@ -226,6 +166,19 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
             HomeTiles.Shortcut.EMULATION -> opener.emulation()
             HomeTiles.Shortcut.MOONLIGHT -> opener.moonlight()
             HomeTiles.Shortcut.NEWS -> opener.news()
+        }
+    }
+
+    /** Mango's own pages, as the Roku-style menu opened them; Settings is the gear's panel. */
+    private fun openPage(page: HomeTiles.Page) {
+        when (page) {
+            HomeTiles.Page.WHAT_TO_WATCH -> BrowseActivity.open(this, Page.WHAT_TO_WATCH)
+            HomeTiles.Page.FEATURED_FREE -> BrowseActivity.open(this, Page.FEATURED_FREE)
+            HomeTiles.Page.LIVE_TV -> BrowseActivity.open(this, Page.LIVE_TV)
+            HomeTiles.Page.SPORTS -> BrowseActivity.open(this, Page.SPORTS)
+            HomeTiles.Page.SEARCH -> BrowseActivity.open(this, Page.SEARCH)
+            HomeTiles.Page.STORE -> BrowseActivity.open(this, Page.STORE)
+            HomeTiles.Page.SETTINGS -> SettingsMenuActivity.open(this)
         }
     }
 
@@ -238,6 +191,28 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         } ?: return false
         AppOptionsActivity.open(this, app)
         return true
+    }
+
+    /**
+     * The wallpaper blurred, for behind the grid's rows (as tvOS blurs its top shelf there): an eighth of
+     * its size, frosted on a worker, then stretched back over the screen.
+     */
+    private fun blurWallpaper() {
+        val res = wallpaper.current
+        if (res == 0 || res == blurredFor) return
+        blurredFor = res
+        blurrer.execute {
+            val small = BitmapFactory.decodeResource(resources, res, BitmapFactory.Options().apply { inSampleSize = 8 })
+                ?: return@execute
+            val w = small.width
+            val h = small.height
+            val pixels = IntArray(w * h)
+            small.getPixels(pixels, 0, w, 0, 0, w, h)
+            small.recycle()
+            LiquidGlassLayout.gaussianBlur(pixels, w, h, WALLPAPER_BLUR_PX)
+            val blurred = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
+            handler.post { if (!isDestroyed && blurredFor == res) wallpaperBlur.setImageBitmap(blurred) }
+        }
     }
 
     /**
@@ -254,6 +229,7 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
 
     // As the TV's Home app there is nowhere to go back to: Back must not close this screen. Twice in a
     // row, it hides everything but the wallpaper.
+    @Deprecated("Back stays on Home; twice, only the wallpaper shows")
     override fun onBackPressed() {
         val now = SystemClock.uptimeMillis()
         if (lastBack != 0L && now - lastBack <= BACK_TWICE_MS) {
@@ -274,9 +250,11 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
     private fun showWallpaperOnly(only: Boolean, fade: Boolean = true) {
         wallpaperOnly = only
         val alpha = if (only) 0f else 1f
-        for (view in overWallpaper) {
+        val blur = if (only) 0f else intoRows
+        for (view in overWallpaper + wallpaperBlur) {
+            val to = if (view === wallpaperBlur) blur else alpha
             view.animate().cancel()
-            if (fade) view.animate().alpha(alpha).setDuration(WALLPAPER_ONLY_FADE_MS) else view.alpha = alpha
+            if (fade) view.animate().alpha(to).setDuration(WALLPAPER_ONLY_FADE_MS) else view.alpha = to
         }
     }
 
@@ -288,7 +266,7 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
             addAction(Intent.ACTION_PACKAGE_CHANGED)
             addDataScheme("package")
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
-        // An app installed while the home screen was away takes its place at the end of the wall.
+        // An app installed while the home screen was away takes its place at the end of the grid.
         fillWall()
         receiver.acquire(this)
         receiver.addListener(this)
@@ -296,6 +274,7 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         updater.checkIfDue()
         handler.postDelayed(recheckUpdates, AppUpdater.RECHECK_INTERVAL_MS)
         wallpaper.start()
+        blurWallpaper()
     }
 
     override fun onStop() {
@@ -329,11 +308,10 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
             is AppUpdater.State.Installing -> getString(R.string.update_installing) to null
             is AppUpdater.State.Failed -> state.message to getString(R.string.update_retry)
         }
-        // The home screen says nothing about versions unless there's an update to tell about, and then
-        // only under the open menu, as Roku shows its offers there.
+        // The home screen says nothing about versions unless there's an update to tell about.
         val quiet = state is AppUpdater.State.Idle || state is AppUpdater.State.Checking || state is AppUpdater.State.UpToDate
         updateToTell = !quiet
-        updateArea.visibility = if (updateToTell && HomeMenu.has(page, currentFocus)) View.VISIBLE else View.GONE
+        updateArea.visibility = if (updateToTell) View.VISIBLE else View.GONE
         updateStatus.text = text
         updateButton.visibility = if (button == null) View.GONE else View.VISIBLE
         button?.let { updateButton.text = it }
@@ -343,5 +321,11 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         /** How soon the second Back must follow the first to show the wallpaper alone. */
         const val BACK_TWICE_MS = 1500L
         const val WALLPAPER_ONLY_FADE_MS = 300L
+
+        /** The blurred wallpaper's frost, in px of its eighth-size copy (48 px of the 1440p page). */
+        const val WALLPAPER_BLUR_PX = 6f
+
+        /** Where the wallpaper is blurred: one thread, so the newest lands last. */
+        val blurrer = Executors.newSingleThreadExecutor()
     }
 }

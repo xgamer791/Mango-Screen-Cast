@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A title on a browse page's row: its art, 16:9 and square-cornered, and its name under it. -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- A title on a browse page's row, as the Apple TV app's: its art, 16:9, on a card with Apple's continuous corners
+     that grows and lifts on its shadow with the focus (ui/AppleTv.kt), and its name under it. -->
+<com.mangoscreencast.tv.ui.CardColumn xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="192dp"
     android:layout_height="wrap_content"
     android:layout_marginEnd="16dp"
     android:orientation="vertical">
 
-    <FrameLayout
+    <com.mangoscreencast.tv.ui.AppleTvCard
         android:id="@+id/tile_frame"
         android:layout_width="192dp"
         android:layout_height="108dp"
-        android:background="#1F1F1F"
+        android:background="#1F1F22"
         android:clickable="true"
-        android:focusable="true"
-        android:foreground="@drawable/tile_focus">
+        android:focusable="true">
 
         <ImageView
             android:id="@+id/tile_image"
@@ -21,17 +21,17 @@
             android:layout_height="match_parent"
             android:contentDescription="@null"
             android:scaleType="centerCrop" />
-    </FrameLayout>
+    </com.mangoscreencast.tv.ui.AppleTvCard>
 
     <TextView
         android:id="@+id/tile_caption"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="12dp"
         android:ellipsize="end"
-        android:fontFamily="@font/geist_medium"
+        android:fontFamily="@font/inter_display_medium"
         android:includeFontPadding="false"
         android:maxLines="1"
-        android:textColor="#CCFFFFFF"
-        android:textSize="13.3sp" />
-</LinearLayout>
+        android:textColor="#99FFFFFF"
+        android:textSize="12.5sp" />
+</com.mangoscreencast.tv.ui.CardColumn>

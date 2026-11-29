@@ -1,38 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The gear's panel (ui/SettingsMenuActivity.kt), a copy of the panel the Hisense's gear
-     opened (Google TV's dashboard): its sizes from the launcher's own dimens, its colours
-     measured on this TV, where the system's palette tints Google's. -->
+<!-- The gear's panel (ui/SettingsMenuActivity.kt), dressed as tvOS 26's Control Center: dark glass with Apple's
+     continuous corners, its modules white at 10% at rest and white with the focus (tvOS's focus material), their
+     glyphs and words black there. Sizes are the panel's own (it opens where the TV's did). -->
 <resources>
-    <color name="panel_background">#131D23</color>
-    <color name="panel_tile">#1C262C</color>
-    <color name="panel_tile_focused">#CCE8FF</color>
-    <color name="panel_content">#86959E</color>
-    <color name="panel_content_focused">#0E0E0F</color>
-    <color name="panel_icon_focused">#292E33</color>
-    <color name="panel_time">#82919A</color>
-    <color name="panel_label">#989CA3</color>
-    <color name="panel_button_focused">#CCE8FF</color>
-    <color name="panel_button_icon_focused">#292E33</color>
-    <color name="panel_avatar">#8D6E63</color>
-    <color name="panel_notification">#182127</color>
-    <!-- The dots: the one for where the tiles are now grey, the other light. -->
-    <color name="panel_dot">#A0ACB5</color>
-    <color name="panel_dot_current">#868B92</color>
-    <!-- The Sleep timer page: Google's own slate, its rows, its title and their text. -->
-    <color name="panel_page_background">#1E232C</color>
-    <color name="panel_row">#272B35</color>
-    <color name="panel_title">#E4F3FF</color>
-    <color name="panel_row_text">#8B98A2</color>
+    <!-- Dark glass (TVThinMaterial: black at 32% over what's behind, blurred and saturated, here without the blur). -->
+    <color name="panel_background">#D91F1F22</color>
+    <color name="panel_rim">#1FFFFFFF</color>
+    <color name="panel_tile">#1AFFFFFF</color>
+    <color name="panel_tile_focused">#F7FFFFFF</color>
+    <color name="panel_content">#E6FFFFFF</color>
+    <color name="panel_content_focused">#000000</color>
+    <color name="panel_icon_focused">#000000</color>
+    <color name="panel_time">#FFFFFF</color>
+    <color name="panel_label">#B3FFFFFF</color>
+    <color name="panel_button_focused">#F7FFFFFF</color>
+    <color name="panel_button_icon_focused">#000000</color>
+    <color name="panel_avatar">#8E8E93</color>
+    <color name="panel_notification">#14FFFFFF</color>
+    <!-- The dots: the one for where the tiles are now white, the others faint. -->
+    <color name="panel_dot">#4DFFFFFF</color>
+    <color name="panel_dot_current">#F2FFFFFF</color>
+    <!-- The Sleep timer page: the same glass, its rows capsules. -->
+    <color name="panel_page_background">#F21F1F22</color>
+    <color name="panel_row">#1AFFFFFF</color>
+    <color name="panel_title">#FFFFFF</color>
+    <color name="panel_row_text">#E6FFFFFF</color>
 
-    <!-- dashboard_width, dashboard_horizontal_margin, dashboard_vertical_margin, dashboard_corner_radius -->
+    <!-- The panel's place and width (the TV's dashboard_width and margins); its corners concentric with its
+         modules': their 16.5 dp (tvOS's 33 pt cells) and the 12 dp between, continuous. -->
     <dimen name="panel_width">272dp</dimen>
     <dimen name="panel_margin_end">24dp</dimen>
     <dimen name="panel_margin_vertical">16dp</dimen>
-    <dimen name="panel_corner_radius">20dp</dimen>
-    <!-- dashboard_half_tile_width, dashboard_general_tile_height, dashboard_general_tile_corner_radius_large -->
+    <dimen name="panel_corner_radius">28.5dp</dimen>
     <dimen name="panel_tile_width">121dp</dimen>
     <dimen name="panel_tile_height">54dp</dimen>
-    <dimen name="panel_tile_radius">16dp</dimen>
+    <dimen name="panel_tile_radius">16.5dp</dimen>
     <!-- The tiles' gaps, and their inset from the panel's edges. -->
     <dimen name="panel_tile_gap">6dp</dimen>
     <dimen name="panel_inset">12dp</dimen>

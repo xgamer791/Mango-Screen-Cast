@@ -58,7 +58,11 @@ class BrowseActivity : Activity() {
         rows = findViewById(R.id.rows)
         findViewById<TextView>(R.id.browse_page).setText(page.title)
         shelf = findViewById<LiquidGlassLayout>(R.id.shelf).apply { frosted() }
-        searchBox = findViewById<LiquidGlassLayout>(R.id.search_box).apply { frosted(); blur1440 = 24f; shade = SEARCH_SHADE }
+        // The search field, tvOS's capsule.
+        searchBox = findViewById<LiquidGlassLayout>(R.id.search_box).apply {
+            frosted(); blur1440 = 24f; shade = SEARCH_SHADE
+            cornerRadius = 24f * resources.displayMetrics.density
+        }
 
         when (page) {
             Page.SEARCH -> setUpSearch()

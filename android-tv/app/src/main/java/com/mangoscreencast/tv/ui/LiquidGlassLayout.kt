@@ -7,8 +7,10 @@ import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
@@ -82,6 +84,45 @@ class LiquidGlassLayout @JvmOverloads constructor(
     /** The frost's pixels per page pixel: 1, or less for a heavy frost (it's smooth anyway). */
     var scale = 1f
 
+    /** How far what's behind is saturated, and brightened or darkened, under the tint (Mango Liquid Glass: 1 and 0.7). */
+    var saturation = SATURATE
+        set(value) {
+            field = value
+            backdropPaint.colorFilter = ColorMatrixColorFilter(filterMatrix(saturation, brightness))
+            invalidate()
+        }
+    var brightness = BRIGHTNESS
+        set(value) {
+            field = value
+            backdropPaint.colorFilter = ColorMatrixColorFilter(filterMatrix(saturation, brightness))
+            invalidate()
+        }
+
+    /** The colour over what's behind (R.color.glass_tint by default). */
+    var tint: Int
+        get() = tintPaint.color
+        set(value) {
+            tintPaint.color = value
+            invalidate()
+        }
+
+    /**
+     * Apple's continuous corners instead of round ones, a radius for each (top left, top right, bottom
+     * right, bottom left) in px: Apple TV's glass (the Home screen's dock). Null keeps [cornerRadius].
+     */
+    var continuousRadii: FloatArray? = null
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    /** Liquid Glass's specular rim: light along the edge, brightest at the top left and bottom right. */
+    var rim = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
     /**
      * Whether what's behind changes (a browse page's art, Home's wallpaper). After [refresh], a live
      * glass's page frosts it again off the main thread and the glass fades over to it, keeping the
@@ -108,7 +149,10 @@ class LiquidGlassLayout @JvmOverloads constructor(
     private val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.glass_tint) }
     private val shadePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val fallbackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.glass_fallback) }
+    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val bounds = RectF()
+    private val shape = Path()
+    private val rimShape = Path()
 
     /** Before each frame: moved by a scrolling or gliding ancestor, without being redrawn? Redraw. */
     private val moved = ViewTreeObserver.OnPreDrawListener {
@@ -156,17 +200,25 @@ class LiquidGlassLayout @JvmOverloads constructor(
         }
         val radius = cornerRadius
         bounds.set(0f, 0f, width.toFloat(), height.toFloat())
+        val radii = continuousRadii
+        if (radii != null) ContinuousCorners.path(shape, 0f, 0f, width.toFloat(), height.toFloat(), radii)
         val image = backdrop
         if (image != null) {
             val old = previous
             if (old != null && fade < 1f) drawBackdrop(canvas, old, radius, 255)
             drawBackdrop(canvas, image, radius, if (old != null && fade < 1f) (fade * 255).roundToInt() else 255)
-            canvas.drawRoundRect(bounds, radius, radius, tintPaint)
-            if (shade != 0) canvas.drawRoundRect(bounds, radius, radius, shadePaint)
+            fill(canvas, radius, tintPaint)
+            if (shade != 0) fill(canvas, radius, shadePaint)
         } else {
-            canvas.drawRoundRect(bounds, radius, radius, fallbackPaint)
+            fill(canvas, radius, fallbackPaint)
         }
+        if (rim && radii != null) drawRim(canvas, radii)
         super.draw(canvas)
+    }
+
+    /** The glass's shape filled with `paint`: Apple's continuous corners, or round ones. */
+    private fun fill(canvas: Canvas, radius: Float, paint: Paint) {
+        if (continuousRadii != null) canvas.drawPath(shape, paint) else canvas.drawRoundRect(bounds, radius, radius, paint)
     }
 
     private fun drawBackdrop(canvas: Canvas, image: Bitmap, radius: Float, alpha: Int) {
@@ -174,7 +226,21 @@ class LiquidGlassLayout @JvmOverloads constructor(
             setLocalMatrix(Matrix().apply { setScale(width.toFloat() / image.width, height.toFloat() / image.height) })
         }
         backdropPaint.alpha = alpha
-        canvas.drawRoundRect(bounds, radius, radius, backdropPaint)
+        fill(canvas, radius, backdropPaint)
+    }
+
+    /**
+     * Light caught along the glass's edge, as Liquid Glass's specular highlights are lit from the top left:
+     * bright there, fainter down the sides, catching again at the bottom right.
+     */
+    private fun drawRim(canvas: Canvas, radii: FloatArray) {
+        val w = RIM_DP * density
+        val i = w / 2f
+        ContinuousCorners.path(rimShape, i, i, width - i, height - i, FloatArray(4) { (radii[it] - i).coerceAtLeast(0f) })
+        rimPaint.strokeWidth = w
+        rimPaint.shader = LinearGradient(0f, 0f, width.toFloat(), height.toFloat(),
+            intArrayOf(RIM_BRIGHT, RIM_FAINT, RIM_FAINT, RIM_CATCH), floatArrayOf(0f, 0.35f, 0.7f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawPath(rimShape, rimPaint)
     }
 
     /** Fades from `old` over to the newly cut piece. */
@@ -353,6 +419,12 @@ class LiquidGlassLayout @JvmOverloads constructor(
         const val SATURATE = 1.0f
         const val BRIGHTNESS = 0.70f
 
+        /** The specular rim: 1 dp; white at 55% at the top left, 12% along the sides, 40% at the bottom right. */
+        const val RIM_DP = 1f
+        const val RIM_BRIGHT = 0x8CFFFFFF.toInt()
+        const val RIM_FAINT = 0x1FFFFFFF
+        const val RIM_CATCH = 0x66FFFFFF
+
         // #lg-refract, in px of the 1440p page: a white box blurred by 11, its slope taken
         // across 2 px each way and amplified 3.3 times, moves red, green and blue by 18, 21, 24.
         const val REFRACT_BLUR = 11f
@@ -377,15 +449,14 @@ class LiquidGlassLayout @JvmOverloads constructor(
         private fun frostsOf(page: View) = pages.getOrPut(page) { PageFrosts() }
 
         /** CSS saturate() then brightness(), as one colour matrix. */
-        fun filterMatrix(): ColorMatrix {
-            val s = SATURATE
+        fun filterMatrix(s: Float = SATURATE, brightness: Float = BRIGHTNESS): ColorMatrix {
             val saturate = floatArrayOf(
                 0.213f + 0.787f * s, 0.715f - 0.715f * s, 0.072f - 0.072f * s, 0f, 0f,
                 0.213f - 0.213f * s, 0.715f + 0.285f * s, 0.072f - 0.072f * s, 0f, 0f,
                 0.213f - 0.213f * s, 0.715f - 0.715f * s, 0.072f + 0.928f * s, 0f, 0f,
                 0f, 0f, 0f, 1f, 0f,
             )
-            return ColorMatrix(saturate).apply { postConcat(ColorMatrix().apply { setScale(BRIGHTNESS, BRIGHTNESS, BRIGHTNESS, 1f) }) }
+            return ColorMatrix(saturate).apply { postConcat(ColorMatrix().apply { setScale(brightness, brightness, brightness, 1f) }) }
         }
 
         /**

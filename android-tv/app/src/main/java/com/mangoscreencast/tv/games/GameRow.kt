@@ -4,14 +4,16 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.GradientDrawable
+import android.graphics.Canvas
 import android.util.AttributeSet
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
-import com.mangoscreencast.tv.R
-import com.mangoscreencast.tv.ui.TileWall
+import com.mangoscreencast.tv.ui.AppleTvCard
+import com.mangoscreencast.tv.ui.CardShadow
+import com.mangoscreencast.tv.ui.ContinuousRectDrawable
+import com.mangoscreencast.tv.ui.RowGlide
 import kotlin.math.roundToInt
 
 /**
@@ -28,7 +30,7 @@ class GameRow @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     private val gap = GAP_DP * dp
     private val margin = SystemRow.MARGIN_DP * dp
 
-    private val cards = mutableListOf<FrameLayout>()
+    private val cards = mutableListOf<AppleTvCard>()
 
     var selected = 0
         private set
@@ -51,13 +53,15 @@ class GameRow @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         cards.forEach { removeView(it) }
         cards.clear()
         repeat(count) {
-            val card = FrameLayout(context).apply {
-                background = GradientDrawable().apply {
-                    cornerRadius = RADIUS_DP * dp
-                    setColor(EMPTY)
-                }
-                foreground = context.getDrawable(R.drawable.games_card_ring)
-                clipToOutline = true
+            // An Apple TV card: continuous corners, and lit (larger, the specular highlight, on its shadow)
+            // while it's the selected one and the remote is on the row. The row has the keys, not the card.
+            val card = AppleTvCard(context).apply {
+                radius = RADIUS_DP * dp
+                focusScaleX = FOCUS_SCALE
+                focusScaleY = FOCUS_SCALE
+                isFocusable = false
+                isClickable = false
+                background = ContinuousRectDrawable(EMPTY, RADIUS_DP * dp)
                 addView(ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_XY },
                     FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             }
@@ -84,8 +88,8 @@ class GameRow @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         mark()
         glide?.cancel()
         glide = ValueAnimator.ofFloat(offset, target(to)).apply {
-            duration = TileWall.GLIDE_MS
-            interpolator = TileWall.GLIDE
+            duration = RowGlide.MS
+            interpolator = RowGlide.CURVE
             addUpdateListener { offset = it.animatedValue as Float; place() }
             start()
         }
@@ -96,8 +100,7 @@ class GameRow @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         cards.forEachIndexed { i, card ->
             val on = active && i == selected
             card.isActivated = on
-            card.animate().scaleX(if (on) FOCUS_SCALE else 1f).scaleY(if (on) FOCUS_SCALE else 1f)
-                .setDuration(TileWall.GLIDE_MS).setInterpolator(TileWall.GLIDE).start()
+            card.lit = on
         }
     }
 
@@ -121,6 +124,12 @@ class GameRow @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         place()
     }
 
+    /** The lit card's shadow, under the cards. */
+    override fun dispatchDraw(canvas: Canvas) {
+        CardShadow.drawUnder(canvas, this)
+        super.dispatchDraw(canvas)
+    }
+
     private fun place() {
         cards.forEachIndexed { i, card -> card.translationX = margin + i * (cardW + gap) - offset }
     }
@@ -132,7 +141,7 @@ class GameRow @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         const val CARD_W_DP = 128f
         const val CARD_H_DP = 96f
         const val GAP_DP = 16f
-        const val RADIUS_DP = 8f
+        const val RADIUS_DP = 12f
 
         /** The selected card, this much larger. */
         const val FOCUS_SCALE = 1.08f

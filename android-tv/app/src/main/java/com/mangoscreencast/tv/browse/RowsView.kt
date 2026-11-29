@@ -15,6 +15,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
 import com.mangoscreencast.tv.R
+import com.mangoscreencast.tv.ui.AppleTv
+import com.mangoscreencast.tv.ui.AppleTvCard
 import kotlin.math.roundToInt
 
 /**
@@ -33,6 +35,8 @@ class RowsView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     private val column = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(0, (20 * dp).roundToInt(), 0, 0)
+        // A focused poster grows past its row's edges.
+        clipChildren = false
     }
 
     init {
@@ -51,7 +55,7 @@ class RowsView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
 
     fun show(rows: List<Row>, message: String? = null) {
         column.removeAllViews()
-        if (message != null) column.addView(text(message, 16f, R.font.geist_medium, 0xE6FFFFFF.toInt()).apply {
+        if (message != null) column.addView(text(message, 16f, R.font.inter_display_medium, 0xE6FFFFFF.toInt()).apply {
             maxWidth = (560 * dp).roundToInt()
             setLineSpacing(0f, 1.3f)
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
@@ -60,12 +64,17 @@ class RowsView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         })
         val inflater = LayoutInflater.from(context)
         for (row in rows) {
-            val block = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-            block.addView(text(row.title, 16f, R.font.geist_medium, 0xFFFFFFFF.toInt()), LinearLayout.LayoutParams(
+            val block = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                clipChildren = false
+            }
+            block.addView(text(row.title, AppleTv.CALLOUT, R.font.inter_display_semibold, 0xFFFFFFFF.toInt()), LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = margin })
             val line = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 setPadding(margin, 0, margin, 0)
+                clipChildren = false
+                clipToPadding = false
             }
             val scroller = RowScroll(context, margin).apply { addView(line) }
             block.addView(scroller, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
@@ -73,13 +82,18 @@ class RowsView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
             for (tile in row.tiles) {
                 val view = inflater.inflate(R.layout.item_browse_tile, line, false)
                 val frame = view.findViewById<FrameLayout>(R.id.tile_frame)
+                (frame as? AppleTvCard)?.apply {
+                    radius = POSTER_RADIUS_DP * dp
+                    focusScaleX = POSTER_FOCUS_SCALE
+                    focusScaleY = POSTER_FOCUS_SCALE
+                }
                 val caption = view.findViewById<TextView>(R.id.tile_caption)
                 caption.text = tile.caption
                 frame.contentDescription = tile.caption
                 tile.fill(frame)
                 frame.setOnClickListener { tile.clicked() }
                 frame.setOnFocusChangeListener { _, has ->
-                    caption.setTextColor(if (has) 0xFFFFFFFF.toInt() else 0xCCFFFFFF.toInt())
+                    caption.setTextColor(if (has) 0xFFFFFFFF.toInt() else 0x99FFFFFF.toInt())
                     if (has) {
                         smoothScrollTo(0, block.top - column.paddingTop)
                         tile.focused()
@@ -125,6 +139,7 @@ class RowsView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
             isHorizontalScrollBarEnabled = false
             overScrollMode = OVER_SCROLL_NEVER
             clipToPadding = false
+            clipChildren = false
             isFocusable = false
         }
 
@@ -136,6 +151,10 @@ class RowsView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     }
 
     companion object {
+        /** A poster's corners (continuous) and how much it grows with the focus, as the Apple TV app's. */
+        const val POSTER_RADIUS_DP = 12f
+        const val POSTER_FOCUS_SCALE = 1.1f
+
         /** A logo or icon `w` x `h` px, centred in a tile frame. */
         fun centred(frame: FrameLayout, view: View, w: Int, h: Int) {
             frame.addView(view, FrameLayout.LayoutParams(w, h, Gravity.CENTER))

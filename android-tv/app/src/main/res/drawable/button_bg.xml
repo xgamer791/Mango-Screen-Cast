@@ -1,15 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- tvOS's capsule button (UIKit's Glass Apple TV style: corners half its height): white at 10% at rest,
+     white with the focus. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true">
         <shape>
-            <solid android:color="@color/mango" />
-            <corners android:radius="@dimen/card_radius" />
+            <solid android:color="#F7FFFFFF" />
+            <corners android:radius="999dp" />
         </shape>
     </item>
     <item>
         <shape>
-            <solid android:color="@color/surface" />
-            <corners android:radius="@dimen/card_radius" />
+            <solid android:color="#1AFFFFFF" />
+            <corners android:radius="999dp" />
         </shape>
     </item>
 </selector>

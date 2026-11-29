@@ -3,7 +3,7 @@ package com.mangoscreencast.tv.games
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
@@ -14,7 +14,8 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
 import com.mangoscreencast.tv.R
-import com.mangoscreencast.tv.ui.TileWall
+import com.mangoscreencast.tv.ui.ContinuousRectDrawable
+import com.mangoscreencast.tv.ui.RowGlide
 import kotlin.math.roundToInt
 
 /**
@@ -34,7 +35,7 @@ class SystemRow @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     private val tiles = mutableListOf<FrameLayout>()
     private val name = TextView(context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-        typeface = ResourcesCompat.getFont(context, R.font.geist_medium)
+        typeface = ResourcesCompat.getFont(context, R.font.inter_display_medium)
         includeFontPadding = false
         setTextColor(0xFFFFFFFF.toInt())
         maxLines = 1
@@ -66,11 +67,14 @@ class SystemRow @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         names = systems.map { it.title }
         for (system in systems) {
             val tile = FrameLayout(context).apply {
-                background = GradientDrawable().apply {
-                    cornerRadius = RADIUS_DP * dp
-                    setColor(TILE)
+                background = ContinuousRectDrawable(TILE, RADIUS_DP * dp)
+                // The selected one, while the remote is on the row: a rim of light round its continuous corners.
+                foreground = StateListDrawable().apply {
+                    addState(intArrayOf(android.R.attr.state_activated), ContinuousRectDrawable(radius = RADIUS_DP * dp).apply {
+                        rimWidth = 3 * dp
+                        rimColor = RIM
+                    })
                 }
-                foreground = context.getDrawable(R.drawable.games_tile_ring)
                 addView(ImageView(context).apply {
                     // Drawn 1:1 on the selected tile; smoothed down with mipmaps on the small ones.
                     setImageDrawable(context.getDrawable(system.icon)?.also { (it as? BitmapDrawable)?.bitmap?.setHasMipMap(true) })
@@ -102,15 +106,15 @@ class SystemRow @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         glide?.cancel()
         progress = 0f
         glide = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = TileWall.GLIDE_MS
-            interpolator = TileWall.GLIDE
+            duration = RowGlide.MS
+            interpolator = RowGlide.CURVE
             addUpdateListener { progress = it.animatedValue as Float; place() }
             start()
         }
         name.animate().cancel()
         name.alpha = 0f
         name.text = names[selected]
-        name.animate().alpha(1f).setDuration(TileWall.GLIDE_MS).setInterpolator(TileWall.GLIDE).start()
+        name.animate().alpha(1f).setDuration(RowGlide.MS).setInterpolator(RowGlide.CURVE).start()
         place()
         return true
     }
@@ -163,6 +167,9 @@ class SystemRow @JvmOverloads constructor(context: Context, attrs: AttributeSet?
 
         /** Corners as round as the PS5's, and the controller across most of the tile. */
         const val RADIUS_DP = 12f
+
+        /** The selected tile's rim: white, a touch see-through, as tvOS's lit edge. */
+        const val RIM = 0xE6FFFFFF.toInt()
         const val ICON = 0.62f
         const val ICON_ALPHA = 0.92f
 

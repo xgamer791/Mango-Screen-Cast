@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Settings' pop-ups (Diagnostics, the TV's name), with the app tiles' corners: a shade
-     lighter than the app's surface, so their buttons (button_bg) show as boxes on it. -->
+<!-- Settings' pop-ups (Diagnostics, the TV's name), as tvOS's alerts: a platter of dark glass with its cells'
+     33 pt corners, a hairline rim, and capsule buttons (button_bg) on it. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:inset="16dp">
     <shape>
-        <solid android:color="@color/surface_focused" />
-        <corners android:radius="@dimen/card_radius" />
+        <solid android:color="#F21F1F22" />
+        <stroke
+            android:width="1dp"
+            android:color="#1FFFFFFF" />
+        <corners android:radius="16.5dp" />
     </shape>
 </inset>

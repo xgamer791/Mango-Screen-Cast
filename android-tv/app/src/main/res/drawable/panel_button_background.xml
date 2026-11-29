@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The panel's round buttons (All settings, Help): nothing behind the icon until they have the focus. -->
+<!-- The panel's round buttons (All settings, Help), as Control Center's: glass at rest, white with the focus. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true">
         <shape android:shape="oval">
@@ -8,7 +8,7 @@
     </item>
     <item>
         <shape android:shape="oval">
-            <solid android:color="@android:color/transparent" />
+            <solid android:color="@color/panel_tile" />
         </shape>
     </item>
 </selector>

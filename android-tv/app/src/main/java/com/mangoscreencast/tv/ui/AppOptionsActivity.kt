@@ -11,9 +11,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
-import android.graphics.Outline
 import android.graphics.drawable.Drawable
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -22,7 +20,6 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewOutlineProvider
 import android.view.animation.Interpolator
 import android.view.animation.LinearInterpolator
 import android.widget.ImageView
@@ -65,6 +62,10 @@ class AppOptionsActivity : Activity() {
         panel = findViewById(R.id.options_panel)
         scrim = findViewById(R.id.options_scrim)
         rows = findViewById(R.id.options_rows)
+        panel.background = ContinuousRectDrawable(getColor(R.color.panel_background), resources.getDimension(R.dimen.panel_corner_radius)).apply {
+            rimWidth = dp
+            rimColor = getColor(R.color.panel_rim)
+        }
         panel.clipToOutline = true
         // The app went between its tile being filled and now.
         if (!fill()) return finishNow()
@@ -146,18 +147,13 @@ class AppOptionsActivity : Activity() {
         }
         view.setImageDrawable(icon)
         val radius = ICON_RADIUS_DP * dp
-        view.outlineProvider = object : ViewOutlineProvider() {
-            override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, radius)
-        }
+        view.outlineProvider = ContinuousCorners.outline { radius }
         view.clipToOutline = true
     }
 
     /** A row as wide as the panel: its Lucide icon, its name and a line under it, lit as the gear panel's tiles are. */
     private fun addRow(icon: Int, name: String, line: String? = null, choose: () -> Unit) {
-        val background = GradientDrawable().apply {
-            cornerRadius = resources.getDimension(R.dimen.panel_tile_radius)
-            setColor(getColor(R.color.panel_tile))
-        }
+        val background = ContinuousRectDrawable(getColor(R.color.panel_tile), resources.getDimension(R.dimen.panel_tile_radius))
         val image = ImageView(this).apply {
             setImageResource(icon)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -193,7 +189,7 @@ class AppOptionsActivity : Activity() {
         val textLit = getColor(R.color.panel_content_focused)
         val iconLit = getColor(R.color.panel_icon_focused)
         SettingsMenuActivity.focusMotion(row) { f ->
-            background.setColor(evaluator.evaluate(f, rest, lit) as Int)
+            background.color = evaluator.evaluate(f, rest, lit) as Int
             val c = evaluator.evaluate(f, content, textLit) as Int
             label.setTextColor(c)
             under?.setTextColor(c)
@@ -207,7 +203,7 @@ class AppOptionsActivity : Activity() {
 
     private fun text(text: String, size: Float) = TextView(this).apply {
         this.text = text
-        typeface = ResourcesCompat.getFont(this@AppOptionsActivity, R.font.geist_medium)
+        typeface = ResourcesCompat.getFont(this@AppOptionsActivity, R.font.inter_display_medium)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
         setTextColor(getColor(R.color.panel_content))
         includeFontPadding = false

@@ -9,7 +9,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.graphics.Outline
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.TextUtils
@@ -80,6 +79,8 @@ class SettingsMenuActivity : Activity() {
         gridHolder = findViewById(R.id.panel_pages)
         dotsView = findViewById(R.id.panel_dots)
         sleepPage = findViewById(R.id.panel_sleep_page)
+        panel.background = glass(R.color.panel_background)
+        sleepPage.background = glass(R.color.panel_page_background)
         panel.clipToOutline = true
         header()
         tiles()
@@ -181,6 +182,12 @@ class SettingsMenuActivity : Activity() {
     }
 
     /** Opens one of the TV's screens over what's on screen, and the panel goes. */
+    /** Control Center's dark glass, its corners continuous and concentric with its modules', a hairline rim. */
+    private fun glass(colour: Int) = ContinuousRectDrawable(getColor(colour), resources.getDimension(R.dimen.panel_corner_radius)).apply {
+        rimWidth = dp
+        rimColor = getColor(R.color.panel_rim)
+    }
+
     private fun launch(intent: Intent, name: CharSequence) {
         try {
             startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -311,10 +318,7 @@ class SettingsMenuActivity : Activity() {
     }
 
     private fun plainTile(tile: PanelTiles.Tile, name: String): View {
-        val background = GradientDrawable().apply {
-            cornerRadius = resources.getDimension(R.dimen.panel_tile_radius)
-            setColor(getColor(R.color.panel_tile))
-        }
+        val background = ContinuousRectDrawable(getColor(R.color.panel_tile), resources.getDimension(R.dimen.panel_tile_radius))
         val icon = ImageView(this).apply {
             tile.icon?.let(::setImageResource)
             val pad = (2 * dp).roundToInt()
@@ -356,7 +360,7 @@ class SettingsMenuActivity : Activity() {
         val textLit = getColor(R.color.panel_content_focused)
         val iconLit = getColor(R.color.panel_icon_focused)
         focusMotion(view) { f ->
-            background.setColor(evaluator.evaluate(f, rest, lit) as Int)
+            background.color = evaluator.evaluate(f, rest, lit) as Int
             val text = evaluator.evaluate(f, content, textLit) as Int
             label.setTextColor(text)
             left?.setTextColor(text)
@@ -382,18 +386,15 @@ class SettingsMenuActivity : Activity() {
         }
         val radius = resources.getDimension(R.dimen.panel_tile_radius)
         val rim = View(this).apply {
-            background = GradientDrawable().apply {
-                cornerRadius = radius
-                setStroke(dp.roundToInt().coerceAtLeast(1), getColor(android.R.color.white))
+            background = ContinuousRectDrawable(radius = radius).apply {
+                rimWidth = 2 * dp
+                rimColor = getColor(android.R.color.white)
             }
             alpha = 0f
         }
         val label = label(name).apply { gravity = Gravity.CENTER }
         val view = FrameLayout(this).apply {
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: Outline) =
-                    outline.setRoundRect(0, 0, view.width, view.height, radius)
-            }
+            outlineProvider = ContinuousCorners.outline { radius }
             clipToOutline = true
             addView(rest, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(lit, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -413,7 +414,7 @@ class SettingsMenuActivity : Activity() {
 
     private fun label(text: String, size: Float = 12f) = TextView(this).apply {
         this.text = text
-        typeface = ResourcesCompat.getFont(this@SettingsMenuActivity, R.font.geist_medium)
+        typeface = ResourcesCompat.getFont(this@SettingsMenuActivity, R.font.inter_display_medium)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
         setTextColor(getColor(R.color.panel_content))
         includeFontPadding = false
@@ -439,7 +440,7 @@ class SettingsMenuActivity : Activity() {
         if (SleepTimer.end(this) != null) rows += getString(R.string.panel_sleep_off) to { SleepTimer.cancel(this) }
         for (minutes in SleepTimer.CHOICES) rows += SleepTimer.name(resources, minutes) to { SleepTimer.set(this, minutes) }
         for ((name, choose) in rows) {
-            list.addView(sleepRow(name, choose), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (50 * dp).roundToInt()).apply {
+            list.addView(sleepRow(name, choose), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (SLEEP_ROW_DP * dp).roundToInt()).apply {
                 bottomMargin = (8 * dp).roundToInt()
             })
         }
@@ -458,10 +459,8 @@ class SettingsMenuActivity : Activity() {
     }
 
     private fun sleepRow(name: String, choose: () -> Unit): View {
-        val background = GradientDrawable().apply {
-            cornerRadius = resources.getDimension(R.dimen.panel_tile_radius)
-            setColor(getColor(R.color.panel_row))
-        }
+        // A capsule, as tvOS's one-line cells are (33 pt corners on 66 pt): its height's half.
+        val background = ContinuousRectDrawable(getColor(R.color.panel_row), SLEEP_ROW_DP * dp / 2f)
         val text = label(name, size = 14f)
         val view = FrameLayout(this).apply {
             this.background = background
@@ -480,7 +479,7 @@ class SettingsMenuActivity : Activity() {
         val content = getColor(R.color.panel_row_text)
         val contentLit = getColor(R.color.panel_content_focused)
         focusMotion(view) { f ->
-            background.setColor(evaluator.evaluate(f, rest, lit) as Int)
+            background.color = evaluator.evaluate(f, rest, lit) as Int
             text.setTextColor(evaluator.evaluate(f, content, contentLit) as Int)
         }
         return view
@@ -528,10 +527,7 @@ class SettingsMenuActivity : Activity() {
     }
 
     private fun notificationView(item: PanelNotifications.Item): View {
-        val background = GradientDrawable().apply {
-            cornerRadius = resources.getDimension(R.dimen.panel_tile_radius)
-            setColor(getColor(R.color.panel_notification))
-        }
+        val background = ContinuousRectDrawable(getColor(R.color.panel_notification), resources.getDimension(R.dimen.panel_tile_radius))
         val icon = ImageView(this).apply {
             // Lucide's bell for every notification: the app's icons are Lucide only.
             setImageResource(R.drawable.ic_panel_notification)
@@ -543,7 +539,7 @@ class SettingsMenuActivity : Activity() {
             }
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        // Geist runs wider than the dashboard's face: at 11 and 10 sp it fits the lines the dashboard fits.
+        // Notifications in Callout-sized Inter, a little smaller to fit the dashboard's lines.
         val title = label(item.title, size = 11f)
         val text = label(item.text, size = 10f).apply { alpha = 0.72f }
         val words = LinearLayout(this).apply {
@@ -576,7 +572,7 @@ class SettingsMenuActivity : Activity() {
         val textLit = getColor(R.color.panel_content_focused)
         val iconLit = getColor(R.color.panel_icon_focused)
         focusMotion(view) { f ->
-            background.setColor(evaluator.evaluate(f, rest, lit) as Int)
+            background.color = evaluator.evaluate(f, rest, lit) as Int
             val c = evaluator.evaluate(f, content, textLit) as Int
             title.setTextColor(c)
             text.setTextColor(c)
@@ -618,6 +614,9 @@ class SettingsMenuActivity : Activity() {
         const val DOT_GAP_DP = 4f
         const val NOTIFICATION_GAP_DP = 8f
         const val NOTIFICATIONS_DIMMED = 0.6f
+
+        /** A Sleep timer row's height: a capsule. */
+        const val SLEEP_ROW_DP = 50f
 
         /**
          * Something with the focus grows to 1.025 and lights up in 300 ms (decelerating), and

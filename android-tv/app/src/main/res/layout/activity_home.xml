@@ -1,12 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The home screen, a clone of the Roku TV home screen on Android TV's 960 x 540 dp
-  canvas (the same on 1080p and 4K panels). Every place and size is the Roku
-  screen's, measured on a 4450 x 2546 capture: x px × 0.2157, y px × 0.2121.
-  The wordmark, clock and item count across the top; the menu on the left,
-  only its icons until Left from the wall opens it (HomeMenu); the wall of
-  tiles four across, the three Liquid Glass shortcuts first, running on past
-  the bottom of the screen, the focused tile's name over its left edge.
+  The home screen, Apple TV's (tvOS 26's Home, read from Apple's own firmware; see ui/AppleTv.kt), on
+  Android TV's 960 x 540 dp page, which is tvOS's 1920 x 1080 pt halved. The wallpaper fills it as tvOS's
+  top shelf does; the app grid (ui/AppGrid.kt) lays its icons six across, the first row on the dock's
+  Liquid Glass near the bottom, and glides up into the rest. Scrolled into the rows, the wallpaper blurs, as
+  tvOS's does behind its grid. The time at the top right; an update, when there's one, at the top left.
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -32,174 +30,69 @@
         android:contentDescription="@null"
         android:scaleType="centerCrop" />
 
-    <!-- Mango TV, where the Roku home screen says Roku TV: Geist Bold at the Roku wordmark's cap height. -->
-    <TextView
-        android:id="@+id/wordmark"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="51.8dp"
-        android:layout_marginTop="28.6dp"
-        android:fontFamily="@font/geist_bold"
-        android:includeFontPadding="false"
-        android:letterSpacing="-0.02"
-        android:maxLines="1"
-        android:text="@string/home_wordmark"
-        android:textColor="#FFFFFF"
-        android:textSize="27.5sp" />
+    <!-- The wallpaper blurred, coming in as the grid glides up into its rows. -->
+    <ImageView
+        android:id="@+id/wallpaper_blur"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop" />
 
-    <!-- The clock, its right edge at 872.3 dp, on the wordmark's baseline; the count, its right edge on
-         the wall's (101.8 + 726 = 827.8 dp, the cards' right side). -->
+    <com.mangoscreencast.tv.ui.AppGrid
+        android:id="@+id/app_grid"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <!-- The time, Callout, its right edge on the grid's (90 pt in). -->
     <com.mangoscreencast.tv.ui.ClockView
         android:id="@+id/clock"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="top|end"
-        android:layout_marginTop="40.2dp"
-        android:layout_marginEnd="85.9dp"
-        android:fontFamily="@font/geist_medium"
+        android:layout_marginTop="30dp"
+        android:layout_marginEnd="45dp"
+        android:fontFamily="@font/inter_display_medium"
         android:includeFontPadding="false"
         android:maxLines="1"
-        android:textColor="#FFFFFF"
-        android:textSize="15.7sp" />
+        android:shadowColor="#59000000"
+        android:shadowDy="1"
+        android:shadowRadius="6"
+        android:textColor="#F2FFFFFF"
+        android:textSize="15.5sp" />
 
-    <TextView
-        android:id="@+id/item_count"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|end"
-        android:layout_marginTop="91.1dp"
-        android:layout_marginEnd="132.2dp"
-        android:fontFamily="@font/geist_medium"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:textColor="#E6FFFFFF"
-        android:textSize="13.75sp" />
-
-    <!-- The menu: bars 34.2 dp tall every 35.85 dp, each placed on its own so no rounding adds up;
-         the focused one is white. The icons line up with the wordmark's left edge (51.8 dp); the
-         bars end where Roku's do (351 dp). -->
-    <FrameLayout
-        android:id="@+id/menu"
-        android:layout_width="311.2dp"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="39.8dp"
-        android:layout_marginTop="116.65dp">
-
-        <TextView
-            android:id="@+id/menu_home"
-            style="@style/Mango.HomeMenuItem"
-            android:drawableStart="@drawable/ic_menu_home"
-            android:layout_marginTop="0dp"
-            android:text="@string/menu_home" />
-
-        <TextView
-            android:id="@+id/menu_what_to_watch"
-            style="@style/Mango.HomeMenuItem"
-            android:drawableStart="@drawable/ic_menu_what_to_watch"
-            android:layout_marginTop="35.85dp"
-            android:text="@string/menu_what_to_watch" />
-
-        <TextView
-            android:id="@+id/menu_featured_free"
-            style="@style/Mango.HomeMenuItem"
-            android:drawableStart="@drawable/ic_menu_featured_free"
-            android:layout_marginTop="71.7dp"
-            android:text="@string/menu_featured_free" />
-
-        <TextView
-            android:id="@+id/menu_live_tv"
-            style="@style/Mango.HomeMenuItem"
-            android:drawableStart="@drawable/ic_menu_live_tv"
-            android:layout_marginTop="107.55dp"
-            android:text="@string/menu_live_tv" />
-
-        <TextView
-            android:id="@+id/menu_sports"
-            style="@style/Mango.HomeMenuItem"
-            android:drawableStart="@drawable/ic_menu_sports"
-            android:layout_marginTop="143.4dp"
-            android:text="@string/menu_sports" />
-
-        <TextView
-            android:id="@+id/menu_search"
-            style="@style/Mango.HomeMenuItem"
-            android:drawableStart="@drawable/ic_menu_search"
-            android:layout_marginTop="179.25dp"
-            android:text="@string/menu_search" />
-
-        <TextView
-            android:id="@+id/menu_store"
-            style="@style/Mango.HomeMenuItem"
-            android:drawableStart="@drawable/ic_menu_store"
-            android:layout_marginTop="215.1dp"
-            android:text="@string/menu_store" />
-
-        <TextView
-            android:id="@+id/menu_settings"
-            style="@style/Mango.HomeMenuItem"
-            android:drawableStart="@drawable/ic_menu_settings"
-            android:layout_marginTop="250.95dp"
-            android:text="@string/menu_settings" />
-    </FrameLayout>
-
-    <!-- The focused tile's name, over the wall's left edge, on the count's baseline; it moves with the wall. -->
-    <TextView
-        android:id="@+id/tile_name"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="101.8dp"
-        android:layout_marginTop="85.8dp"
-        android:ellipsize="end"
-        android:fontFamily="@font/geist_medium"
-        android:includeFontPadding="false"
-        android:letterSpacing="0.02"
-        android:maxLines="1"
-        android:maxWidth="420dp"
-        android:textColor="#E6FFFFFF"
-        android:textSize="19sp" />
-
-    <!-- The wall: 4 tiles across, 726 dp wide from 101.8 dp, 30 dp right of the menu's icons (402.3 dp while the menu is open), the rest
-         of the screen's width free on the right, from the bar's top to past the bottom of the screen. See TileGrid. -->
-    <com.mangoscreencast.tv.ui.TileWall
-        android:id="@+id/tile_wall"
-        android:layout_width="726dp"
-        android:layout_height="match_parent"
-        android:layout_marginStart="101.8dp"
-        android:layout_marginTop="116.9dp">
-
-        <com.mangoscreencast.tv.ui.TileGrid
-            android:id="@+id/tile_grid"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-    </com.mangoscreencast.tv.ui.TileWall>
-
-    <!-- Under the menu, only while there's an update to tell about. -->
+    <!-- An update to tell about: on a capsule of dark glass at the top left, its button Up from the dock. -->
     <LinearLayout
         android:id="@+id/update_area"
-        android:layout_width="268.8dp"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="82.2dp"
-        android:layout_marginTop="440dp"
-        android:orientation="vertical"
+        android:layout_marginStart="45dp"
+        android:layout_marginTop="24dp"
+        android:background="@drawable/update_capsule"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="18dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="6dp"
+        android:paddingBottom="6dp"
         android:visibility="gone">
 
         <TextView
             android:id="@+id/update_status"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
             android:ellipsize="end"
-            android:fontFamily="@font/geist_medium"
+            android:fontFamily="@font/inter_display_medium"
             android:includeFontPadding="false"
-            android:maxLines="2"
-            android:textColor="#E6FFFFFF"
-            android:textSize="11.2sp" />
+            android:maxWidth="360dp"
+            android:maxLines="1"
+            android:textColor="#F2FFFFFF"
+            android:textSize="12.5sp" />
 
         <Button
             android:id="@+id/update_button"
             style="@style/Mango.HomeButton"
-            android:layout_marginStart="16dp"
-            android:layout_marginTop="8dp"
+            android:layout_marginStart="12dp"
             android:visibility="gone" />
     </LinearLayout>
 </FrameLayout>
