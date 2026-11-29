@@ -156,23 +156,4 @@
     <string name="games_action">Press OK to play</string>
     <string name="games_no_access">Mango can\u2019t read the TV\u2019s games yet. Allow it all files access in the TV\u2019s settings for apps.</string>
     <string name="games_none">There are no games in RetroArch\u2019s playlists yet.</string>
-
-    <!-- The GOAT page (goat/GoatActivity.kt): the games on GOAT, from the Asus ROG tile. -->
-    <plurals name="goat_count">
-        <item quantity="one">%1$d game</item>
-        <item quantity="other">%1$d games</item>
-    </plurals>
-    <string name="goat_row">Games</string>
-    <string name="goat_play">Play</string>
-    <string name="goat_played_today">Played today</string>
-    <string name="goat_played_yesterday">Played yesterday</string>
-    <plurals name="goat_played_days">
-        <item quantity="one">Played %1$d day ago</item>
-        <item quantity="other">Played %1$d days ago</item>
-    </plurals>
-    <!-- %1$s is a month and year, such as "Oct 2026". -->
-    <string name="goat_played_on">Played %1$s</string>
-    <string name="goat_finding">Looking for GOAT\u2019s games\u2026</string>
-    <string name="goat_offline">Mango can\u2019t reach GOAT. Make sure it\u2019s on, then come back here. Press OK to open Moonlight instead.</string>
-    <string name="goat_none">GOAT has no games to show yet.</string>
 </resources>

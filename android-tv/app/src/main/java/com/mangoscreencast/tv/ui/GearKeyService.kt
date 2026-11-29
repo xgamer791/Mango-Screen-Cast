@@ -24,12 +24,24 @@ import java.lang.ref.WeakReference
  * when it's in front, as the dashboard did; Settings opened another way
  * (by voice) it closes. Every other key goes on as it was.
  *
+ * It also skips Moonlight's list of computers on the way out. Home's Asus ROG tile opens
+ * Moonlight straight on GOAT's games (its shortcut for GOAT), but Moonlight puts its list of
+ * computers behind them, so Back would land there. Back on Moonlight's games goes home instead;
+ * the service hears which window is in front to know (only its name, never what's in it).
+ *
  * It's turned on once over adb, as the TV's own settings are off:
  * `adb shell settings put secure enabled_accessibility_services
  * com.mangoscreencast.tv/com.mangoscreencast.tv.ui.GearKeyService`
  */
 class GearKeyService : AccessibilityService() {
+    /** The window in front, as "package/class", from the last window that came to the front. */
+    private var front: String? = null
+
     public override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && front == MOONLIGHT_GAMES) {
+            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) performGlobalAction(GLOBAL_ACTION_HOME)
+            return true
+        }
         if (event.keyCode != KeyEvent.KEYCODE_NOTIFICATION && event.keyCode != KeyEvent.KEYCODE_SETTINGS) return false
         if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
             when (val shown = FrontSettings.current()) {
@@ -41,7 +53,9 @@ class GearKeyService : AccessibilityService() {
         return true
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) front = "${event.packageName}/${event.className}"
+    }
 
     override fun onInterrupt() {}
 
@@ -78,6 +92,9 @@ class GearKeyService : AccessibilityService() {
 
     companion object {
         private var running: WeakReference<GearKeyService>? = null
+
+        /** Moonlight's games for one computer (its AppView), with its list of computers behind. */
+        private const val MOONLIGHT_GAMES = "com.limelight/com.limelight.AppView"
 
         /** The panel set or turned off the sleep timer. */
         fun sleepTimerChanged() {

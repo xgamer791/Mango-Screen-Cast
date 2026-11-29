@@ -118,12 +118,6 @@
             android:exported="false"
             android:configChanges="keyboard|keyboardHidden|navigation|screenSize|screenLayout|smallestScreenSize|orientation|uiMode" />
 
-        <!-- The GOAT page (goat/GoatActivity.kt): Home's Asus ROG tile, GOAT's games. -->
-        <activity
-            android:name=".goat.GoatActivity"
-            android:exported="false"
-            android:configChanges="keyboard|keyboardHidden|navigation|screenSize|screenLayout|smallestScreenSize|orientation|uiMode" />
-
         <!-- The pages the home screen's menu opens (What to Watch, Featured Free, Live TV, Sports, Search, Streaming Store). -->
         <activity
             android:name=".browse.BrowseActivity"
