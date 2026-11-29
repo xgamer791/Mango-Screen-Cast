@@ -78,7 +78,7 @@ class BrowseLayoutTest {
         // Each row in turn moves up to the top of the glass; the last one stays put.
         val column = rows.getChildAt(0) as ViewGroup
         val rowTops = (0 until column.childCount).map { column.getChildAt(it).top - column.paddingTop }
-        assertEquals((1..rows.frames.size).map { rowTops[minOf(it, rowTops.size - 1)] }, tops)
+        assertEquals((1..rows.frames.size + 1).map { rowTops[minOf(it, rowTops.size - 1)] }, tops)
         assertEquals(rows.frames.last().first(), rows.findFocus())
     }
 
