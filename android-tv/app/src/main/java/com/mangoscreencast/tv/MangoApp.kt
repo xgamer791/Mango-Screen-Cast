@@ -10,6 +10,7 @@ import android.util.Log
 import com.mangoscreencast.tv.airplay.AirPlayReceiver
 import com.mangoscreencast.tv.media.SoundWake
 import com.mangoscreencast.tv.ui.FocusSounds
+import com.mangoscreencast.tv.ui.FrontWindow
 import com.mangoscreencast.tv.ui.MirrorActivity
 import com.mangoscreencast.tv.update.AppUpdater
 
@@ -23,6 +24,9 @@ class MangoApp : Application() {
 
     private var startedActivities = 0
 
+    /** Mirroring started while a game was streaming in Moonlight: its player comes up when the game ends (showPlayer). */
+    private var playerWaiting = false
+
     /** Screens up that click as the remote moves, and what keeps their clicks prompt. */
     private var clickingScreens = 0
     private val soundWake = SoundWake()
@@ -33,6 +37,14 @@ class MangoApp : Application() {
         settings = Settings(this)
         receiver = AirPlayReceiver(this, settings)
         receiver.onMirroringStarted = ::showPlayer
+        // A player kept back for a Moonlight game (showPlayer) comes up the moment the game's over, if the phone's
+        // still mirroring.
+        FrontWindow.onChange {
+            if (!playerWaiting || FrontWindow.gaming()) return@onChange
+            playerWaiting = false
+            receiver.audio.held = false
+            if (receiver.status.state == AirPlayReceiver.State.MIRRORING) showPlayer()
+        }
         updater = AppUpdater(this, settings, receiver::log)
         // Install on our own only while the app is on screen and nothing is
         // using the TV, so an update never cuts off mirroring.
@@ -62,8 +74,20 @@ class MangoApp : Application() {
         })
     }
 
-    /** Brings up the full-screen player when a device starts mirroring. */
+    /**
+     * Brings up the full-screen player when a device starts mirroring. Not over a game streaming in Moonlight (the
+     * owner's rule: nothing in the background affects a game): Moonlight ends a stream another screen covers, so the
+     * player waits, and comes up as the game ends (FrontWindow). Mirroring itself goes on as always.
+     */
     private fun showPlayer() {
+        if (FrontWindow.gaming()) {
+            // Its sound waits with it: the game's is the TV's until it's over.
+            playerWaiting = true
+            receiver.audio.held = true
+            receiver.log("mirroring started during a game in Moonlight: the player comes up when the game ends")
+            return
+        }
+        receiver.audio.held = false
         if (startedActivities == 0 && !canOpenFromBackground()) {
             // Android drops this start silently; say why in Diagnostics.
             receiver.log("mirroring started while the app was closed, but Android only lets the player " +
