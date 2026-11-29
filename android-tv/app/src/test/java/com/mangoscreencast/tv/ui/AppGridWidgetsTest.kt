@@ -205,6 +205,16 @@ class AppGridWidgetsTest {
     }
 
     @Test
+    fun scrolledIntoTheRowsAGrownDockIsWhollyOnScreen() {
+        // The dock with no widget in it, scrolled to row 1: its top where Apple TV's is.
+        val plain = grid(20)
+        val plainTop = plain.dock.top - plain.scrollFor(1)
+        val grid = grid(20, widget("widget:WEATHER", MEDIUM, 0, 0))
+        assertEquals("grown for the widget, its top at the same place", plainTop, grid.dock.top - grid.scrollFor(1))
+        assertTrue("none of it off the screen", grid.dock.top - grid.scrollFor(1) >= 0)
+    }
+
+    @Test
     fun aWidgetAtTheDocksEndGrowsTheDockThatWay() {
         val grid = grid(8, widget("widget:WEATHER", MEDIUM, 4, 0))
         val right = grid.dock.right

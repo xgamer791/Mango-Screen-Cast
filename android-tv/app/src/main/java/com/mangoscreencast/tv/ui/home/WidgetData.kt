@@ -179,7 +179,9 @@ class WidgetData private constructor(private val app: Context) {
         val t = now()
         val settings = HomeScreenSettings(app)
         val today = day(t)
-        val weatherDue = settings.weather && t - store.weatherAt >= WEATHER_EVERY_MS
+        // An answer kept by a Mango from before the widgets' sizes has no hours: asked again at once.
+        val weatherDue = settings.weather &&
+            (t - store.weatherAt >= WEATHER_EVERY_MS || store.weather?.contains("\"hourly\"") == false)
         val spursDue = settings.spurs && t - store.spursAt >= spursEvery(t)
         val dailyDue = settings.spurs && (store.scheduleDay != today || store.westDay != today) &&
             t - store.dailyAskedAt >= SPURS_EVERY_MS
