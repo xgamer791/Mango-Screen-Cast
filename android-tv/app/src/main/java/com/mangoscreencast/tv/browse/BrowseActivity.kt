@@ -243,7 +243,11 @@ class BrowseActivity : Activity() {
         if (builtIn == null) return shown(key)
         AppRemover.putBack(this, builtIn) { result ->
             when (result) {
-                AppRemover.Result.Done -> if (!isDestroyed) shown(key)
+                AppRemover.Result.Done -> if (!isDestroyed) shown(key) else Settings(applicationContext).let { settings ->
+                    // Left before it was back: Home has it all the same.
+                    settings.homeDeleted = settings.homeDeleted - key
+                    settings.homeOrder = settings.homeOrder - key
+                }
                 AppRemover.Result.NotPaired ->
                     Toast.makeText(applicationContext, getString(R.string.store_put_back_pair, HomeTiles.name(this, key)), Toast.LENGTH_LONG).show()
                 is AppRemover.Result.Failed ->
