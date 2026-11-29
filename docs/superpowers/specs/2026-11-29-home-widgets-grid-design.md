@@ -37,6 +37,12 @@ one included), sizes **Small, Medium, Large**, pressing one opens a **full-scree
 - **The top row** is the dock: a widget there makes the dock as tall as the widget (it grows upward over the top
   shelf, the rows below stay where they are). In the dock a widget takes the top row only, whatever its size (a
   Large too): nothing under it in row 1 is kept free, and the dock's items are centred in its height, as the mockup.
+- **Above the dock** (Chris, on the TV: "allow the placement of widgets above the main bar, anywhere on the grid,
+  anywhere below the time"): rows -1 and -2 on the wallpaper, the same 6 columns, widgets only (apps stay in the
+  dock and the rows under it). Row -1's bottom is 24 dp over the dock's top, row -2 a row (130 dp) up; a widget
+  sits with its bottom on its lowest row's, never reaching down into the dock, and no higher than 56 dp from the
+  top (under the time), so with a Large in the dock (grown up 180 dp) there's room for row -1 only. Moving up out
+  of the dock jumps over its edge (a Large goes to row -2); nothing above the dock scrolls the grid.
 - **In the rows** a widget's top is its row's top (tiles' tops, as the mockup), a Small or Medium ending 5 dp above
   the next row and a Large 5 dp above the row after.
 - **A widget without fresh data** (just started, or the network down over 3 hours) keeps its cell and shows its
