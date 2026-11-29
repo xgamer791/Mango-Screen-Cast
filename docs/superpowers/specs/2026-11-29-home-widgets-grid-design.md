@@ -1,0 +1,70 @@
+# Home widgets in the app grid, at Apple's sizes, with full-screen pages
+
+Chris (2026-11-29, after seeing the first widgets on the TV): let him select the widgets and move them anywhere,
+snapping into place; they take too much room (his 13-inch iPad's are far smaller); use Apple's standard widget
+sizes and grid, found with REA; make both interactive; pressing a widget opens more. Then: design both widgets at
+every size and opened, Lucide icons only. Decided with him: widgets live **in the app grid** (any row, the top
+one included), sizes **Small, Medium, Large**, pressing one opens a **full-screen page**. Mockups (real data,
+3:45 PM 2026-11-29): `~/mango-widgets-design/` (sizes.png, weather-full.png, spurs-full.png, grid-*.png).
+
+## What Apple does (REA, iPadOS 26.5 simulator, iPad Pro 13-inch (M5), `/tmp/rea-ipad-widgets/`)
+
+- A Home Screen page with widgets is a grid of **6 columns × 4 rows in landscape** (4 × 6 portrait); one cell is
+  one app or one small widget; pitch 197.5 × 196 pt.
+- Small **1×1** (160 × 160 pt), Medium **2×1** (356 × 160), Large **2×2** (356 × 356), Extra Large 4×2 (not
+  used here). Continuous corners 27.2 pt (17% of a small widget), content margins 17.56 pt (11%).
+- Widgets are kept in **2-column blocks**: a medium asked for at column 2 snaps to column 1; small ones take any
+  cell. Default filling: first free place in reading order, apps fill the holes.
+- Edit words: "Edit Home Screen", "Edit Widget", "Remove Widget"; resizing ends on an allowed size class.
+- Tapping a widget asks to launch its target (its app or a link in it).
+
+## On the TV
+
+- Home's grid is 6 columns (tiles 125 × 75 dp, 24 dp apart; rows 130 dp apart). Widgets are items in the same
+  order (`homeOrder`, keys `widget:WEATHER`, `widget:SPURS`) and take cells:
+  - **Small** 1×1: **125 × 125 dp**; **Medium** 2×1: **274 × 125 dp**; **Large** 2×2: **274 × 255 dp**
+    (Apple's sizes scaled to the TV's grid; Large is a little short of square as TV rows are shorter).
+  - Corners 21 dp continuous, content inset 14 dp (Apple's proportions).
+- **Packing** (`HomeGrid`): items in Home's order, each at the first free place in reading order where it fits;
+  Medium and Large only on 2-column blocks (columns 1–2, 3–4, 5–6); a Large never in the top row (the dock is one
+  row). Apps fill the holes.
+- **The top row** is the dock: a Small or Medium widget there makes the dock as tall as the widget (it grows
+  upward, the rows below stay where they are).
+- Widgets are focusable like tiles (Apple TV's focus: they lift and grow a little). Moving through the grid goes
+  to the nearest item in that direction.
+- **OK** on a widget opens its full-screen page. **Holding OK** opens its options sheet: Small, Medium, Large (the
+  current one ticked), Edit Home Screen, Remove Widget (red). Edit Home Screen lifts it and the arrows move it
+  through Home's order as an app moves; OK sets it down. Remove Widget turns it off (the Home Screen page's switch
+  shows Off; turning it on again puts it first, Medium).
+- The widgets row above the dock (HomeWidgets as a row) goes; its fetching and keeping stay, shared by the grid's
+  widgets and the full-screen pages.
+
+## The widgets (Mango's system: Inter Display, Liquid Glass, white and #DADFE7 words, Lucide icons; the one colour is
+the live dot #FF453A)
+
+- Weather: Small (place, temperature, sky, H/L); Medium (+ next 5 hours); Large (+ 5 days with range bars on one
+  scale and a dot for now).
+- Spurs: Small (both logos; day and time, or the score with the live dot and clock); Medium (sides, records, time
+  or score, where to watch, arena); Large (+ quarter scores and the game's leaders during or after a game; before
+  one, the next three games).
+
+## Full-screen pages (WeatherPage, SpursPage: activities drawn at 1440p on Mango's glass page)
+
+- Weather: place, the temperature very large, sky, H/L, feels like; wind, humidity, UV index, sunset; the next 12
+  hours; 10 days with range bars and the chance of rain when it's 10% or more.
+- Spurs: the two sides large with the score (live dot and clock) or the tip-off time, where to watch and the arena;
+  quarter scores; leaders (points, rebounds, assists); the next five games with their channels ("TV not
+  announced" when ESPN lists none); the Western Conference's first eight with the Spurs' row lit.
+
+## Data
+
+- Open-Meteo, San Antonio: current (temperature, feels like, humidity, wind, UV, day/night, code), 12 hours, 10 days
+  (code, high, low, rain chance, sunrise, sunset), every 30 minutes.
+- ESPN: the team feed and today's game's own feed as now; the schedule (about 1 MB) and the standings (about 165
+  KB) at most once a day, kept as the few rows shown.
+
+## Tests
+
+Packing (blocks, holes, top row, order), the grid's layout and focus with widgets, the options sheet's rows and
+what they do, each widget at each size from saved real answers, the pages' contents from saved answers, the new
+data parsing (hours, 10 days, linescores, leaders, schedule, standings).
