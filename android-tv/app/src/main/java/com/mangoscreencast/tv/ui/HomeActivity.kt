@@ -1,6 +1,7 @@
 package com.mangoscreencast.tv.ui
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -23,7 +24,10 @@ import androidx.core.content.ContextCompat
 import com.mangoscreencast.tv.MangoApp
 import com.mangoscreencast.tv.R
 import com.mangoscreencast.tv.ui.home.GlassTheme
-import com.mangoscreencast.tv.ui.home.HomeWidgets
+import com.mangoscreencast.tv.ui.home.GridWidgets
+import com.mangoscreencast.tv.ui.home.HomeGrid
+import com.mangoscreencast.tv.ui.home.HomeScreenSettings
+import com.mangoscreencast.tv.ui.home.WidgetPages
 import com.mangoscreencast.tv.ReceiverService
 import com.mangoscreencast.tv.airplay.AirPlayReceiver
 import com.mangoscreencast.tv.airplay.AirPlayReceiver.State
@@ -46,6 +50,10 @@ import kotlin.math.roundToInt
  * Delete App takes any tile off Home: an app the TV can uninstall goes through its uninstaller, and its
  * tile once it's gone; the rest (built into the TV, or Mango's own) Home leaves off until the Streaming
  * Store puts them back or their app is installed again.
+ *
+ * The Home Screen page's widgets (Weather, the Spurs) are items of the grid, each on its cell at its size:
+ * OK opens its full-screen page, holding OK its options (its sizes, Edit Home Screen, Remove Widget), and
+ * while Home's in front they're kept showing what WidgetData has, drawn again in place as that changes.
  */
 class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
     private lateinit var updateArea: View
@@ -54,7 +62,7 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
     private lateinit var wallpaper: HomeWallpaper
     private lateinit var wallpaperBlur: ImageView
     private lateinit var grid: AppGrid
-    private lateinit var widgets: HomeWidgets
+    private lateinit var widgets: GridWidgets
 
     private val receiver get() = MangoApp.receiver
     private val updater get() = MangoApp.instance.updater
@@ -65,8 +73,13 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
     /** Whether there's an update to tell about at the top left. */
     private var updateToTell = false
 
-    /** The TV's other apps on the grid now and the tiles deleted, so it's filled again only when they change. */
-    private var shown: Pair<List<String>, Set<String>>? = null
+    /**
+     * What the grid was filled with: the TV's other apps, the tiles deleted, and the widgets that are on where
+     * they are, so it's filled again only when one of them changes.
+     */
+    private data class Shown(val apps: List<String>, val deleted: Set<String>, val widgets: List<HomeGrid.Placed>)
+
+    private var shown: Shown? = null
 
     /** Between onResume and onPause: anything over Home, the TV's uninstaller among them, has gone. */
     private var resumed = false
@@ -103,6 +116,9 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
     /** Put Back Deleted Apps: they're on Home again. */
     private val putBackHome: () -> Unit = { fillWall() }
 
+    /** A widget's size picked, or the widget removed, in its options: Home lays its widgets out again. */
+    private val widgetsHome: () -> Unit = { fillWall() }
+
     /** Apps installed or removed while the home screen is up take or leave their place on the grid. */
     private val packages = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = fillWall()
@@ -117,7 +133,7 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         updateButton = findViewById(R.id.update_button)
         wallpaperBlur = findViewById(R.id.wallpaper_blur)
         grid = findViewById(R.id.app_grid)
-        widgets = findViewById(R.id.home_widgets)
+        widgets = GridWidgets(grid)
         // A new wallpaper fades in; the dock's glass then frosts it, and the grid's blurred copy is made again.
         // Settings is a whole page of the dock's glass over it: frosted for that now, it's there as Settings opens.
         wallpaper = HomeWallpaper(findViewById(R.id.wallpaper), findViewById(R.id.wallpaper_next), changed = {
@@ -129,15 +145,16 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         grid.onScrolled = { into ->
             intoRows = into
             if (!wallpaperOnly) wallpaperBlur.alpha = into
-            // The widgets go up with the wallpaper's top shelf as the rows come up, fading as they go.
-            widgets.translationY = -into * AppGrid.GRID_SCROLL * resources.displayMetrics.density
-            if (!wallpaperOnly) widgets.alpha = 1f - into
         }
-        // A tile set down: Home keeps the order, as Apple TV keeps its Home screen's.
-        grid.onDropped = { MangoApp.settings.homeOrder = grid.tiles.mapNotNull(HomeTiles::keyOf) }
+        // An item set down: Home keeps the order and the widgets' cells, as Apple TV keeps its Home screen's.
+        grid.onDropped = {
+            HomeTiles.keep(grid)
+            shown = shown?.copy(widgets = grid.widgets.map { it.placed })
+        }
         AppOptionsActivity.editHome = editHome
         AppOptionsActivity.deleteHome = deleteHome
         AppOptionsActivity.putBackHome = putBackHome
+        AppOptionsActivity.widgetsHome = widgetsHome
         val layout = findViewById<View>(R.id.wallpaper).parent as ViewGroup
         overWallpaper = (0 until layout.childCount).map(layout::getChildAt)
             .filter { it.id != R.id.wallpaper && it.id != R.id.wallpaper_next && it.id != R.id.wallpaper_blur }
@@ -149,20 +166,20 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         }
 
         fillWall()
-        // Home opens on the dock's first icon.
-        grid.tiles.firstOrNull()?.requestFocus()
+        // Home opens on the dock's first item.
+        grid.items.firstOrNull()?.requestFocus()
         ReceiverService.sync(this)
     }
 
-    /** The grid's tiles; again only if the TV's other apps, or the tiles deleted, have changed. */
+    /** The grid's tiles and widgets; again only if the TV's other apps, the tiles deleted, or the widgets have changed. */
     private fun fillWall() {
         val own = StreamingApps.ALL.flatMap { it.packages }.toSet() + AppLauncher.LIVE_TV_PACKAGES + AppLauncher.EMULATION_PACKAGES +
             AppLauncher.MOONLIGHT_PACKAGES + AppLauncher.NOT_ON_WALL + packageName
         val others = launcher.otherApps(own)
         val names = others.map { it.packageName }
         val deleted = deletedTiles()
-        if (names to deleted == shown) return
-        shown = names to deleted
+        val placed = HomeScreenSettings(this).shown()
+        if (Shown(names, deleted, placed) == shown) return
         val tiles = others.mapNotNull { other ->
             try {
                 val app = packageManager.getApplicationInfo(other.packageName, 0)
@@ -173,10 +190,10 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
                 null
             }
         }
-        // A tile lifted as the apps change is set down first, where it is.
+        // An item lifted as the apps change is set down first, where it is.
         grid.drop()
-        val focusedAt = grid.tiles.indexOfFirst { it.isFocused }.takeIf { it >= 0 }
-        val focusedKey = focusedAt?.let { HomeTiles.keyOf(grid.tiles[it]) }
+        val focusedAt = grid.items.indexOfFirst { it.isFocused }.takeIf { it >= 0 }
+        val focusedKey = focusedAt?.let { HomeTiles.keyOf(grid.items[it]) }
         HomeTiles.fill(grid, tiles, HomeTiles.Actions(
             shortcut = ::openShortcut,
             page = ::openPage,
@@ -186,14 +203,29 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
             pageHeld = { page, key -> AppOptionsActivity.openTile(this, getString(page.label), key, heldIcon()) },
             appHeld = { app, key -> AppOptionsActivity.open(this, app, key, heldIcon()) },
             otherHeld = { other, key -> AppOptionsActivity.open(this, other.packageName, key, heldIcon()) },
-        ), MangoApp.settings.homeOrder, deleted)
+            widget = ::openWidget,
+            widgetHeld = { widget, _ -> AppOptionsActivity.openWidget(this, widget, heldIcon()) },
+        ), MangoApp.settings.homeOrder, deleted, placed)
         // Home keeps the order it shows, so a tile put back or a new app goes at the end, as on Apple TV.
         val order = grid.tiles.mapNotNull(HomeTiles::keyOf)
         if (order != MangoApp.settings.homeOrder) MangoApp.settings.homeOrder = order
-        // The focus stays on the tile it was on, wherever that is now; on its place if it went.
+        // And the widgets where they ended up (one that overlapped another went to the first place it fits).
+        val laid = grid.widgets.map { it.placed }
+        if (laid != placed) laid.forEach(HomeScreenSettings(this)::save)
+        shown = Shown(names, deleted, laid)
+        // The focus stays on the item it was on, wherever that is now; on its place if it went.
         focusedAt?.let { at ->
-            (grid.tiles.firstOrNull { HomeTiles.keyOf(it) == focusedKey } ?: grid.tiles.getOrNull(at.coerceAtMost(grid.tiles.size - 1)))
+            (grid.items.firstOrNull { HomeTiles.keyOf(it) == focusedKey } ?: grid.items.getOrNull(at.coerceAtMost(grid.items.size - 1)))
                 ?.requestFocus()
+        }
+    }
+
+    /** OK on a widget: its full-screen page. */
+    private fun openWidget(widget: HomeScreenSettings.Widget) {
+        try {
+            startActivity(WidgetPages.intent(this, widget.key))
+        } catch (_: ActivityNotFoundException) {
+            // Not on this TV's Mango yet: OK does nothing.
         }
     }
 
@@ -246,15 +278,14 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         fillWall()
     }
 
-    /** Lifts the tile with `key` to be moved, if it's still on Home. */
+    /** Lifts the tile or widget with `key` to be moved, if it's still on Home. */
     private fun lift(key: String) {
-        val at = grid.tiles.indexOfFirst { HomeTiles.keyOf(it) == key }
-        if (at >= 0) grid.lift(at)
+        grid.items.firstOrNull { HomeTiles.keyOf(it) == key }?.let { grid.lift(it) }
     }
 
     /** With only the wallpaper showing, a key (its press and its release) just brings the rest back. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        // A lifted tile takes every key: the arrows move it, OK or Back set it down.
+        // A lifted item takes every key: the arrows move it, OK or Back set it down.
         if (grid.liftedKey(event)) return true
         if (wallpaperOnly) {
             if (event.action == KeyEvent.ACTION_UP) showWallpaperOnly(false)
@@ -308,7 +339,7 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
      * comes back up as its options open): its options open by it (AppOptionsActivity).
      */
     private fun heldIcon(): Rect? {
-        val tile = grid.tiles.getOrNull(grid.focused) ?: return null
+        val tile = grid.focusedItem ?: return null
         if (tile.width == 0) return null
         val at = IntArray(2)
         tile.getLocationOnScreen(at)
@@ -410,12 +441,13 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         resumed = true
         // Back from the gear's panel: its Home Screen page may have turned a widget on or off, or the glass dark.
         grid.dock.shade = GlassTheme.shade(this)
+        if (HomeScreenSettings(this).shown() != shown?.widgets) fillWall()
         widgets.applySettings()
         // Back from the TV's uninstaller: its app's tile goes if it went.
         if (MangoApp.settings.homeDeleting.isNotEmpty()) fillWall()
     }
 
-    /** Something coming over Home (the gear's panel, an app) sets a lifted tile down where it is. */
+    /** Something coming over Home (the gear's panel, an app) sets a lifted item down where it is. */
     override fun onPause() {
         resumed = false
         grid.drop()
@@ -426,6 +458,7 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         if (AppOptionsActivity.editHome === editHome) AppOptionsActivity.editHome = null
         if (AppOptionsActivity.deleteHome === deleteHome) AppOptionsActivity.deleteHome = null
         if (AppOptionsActivity.putBackHome === putBackHome) AppOptionsActivity.putBackHome = null
+        if (AppOptionsActivity.widgetsHome === widgetsHome) AppOptionsActivity.widgetsHome = null
         super.onDestroy()
     }
 

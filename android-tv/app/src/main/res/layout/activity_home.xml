@@ -3,8 +3,8 @@
   The home screen, Apple TV's (tvOS 26's Home, read from Apple's own firmware; see ui/AppleTv.kt), on
   Android TV's 960 x 540 dp page, which is tvOS's 1920 x 1080 pt halved. The wallpaper fills it as tvOS's
   top shelf does; the app grid (ui/AppGrid.kt) lays its icons six across, the first row on the dock's
-  Liquid Glass near the bottom, and glides up into the rest. Scrolled into the rows, the wallpaper blurs, as
-  tvOS's does behind its grid. The time at the top right; an update, when there's one, at the top left.
+  Liquid Glass near the bottom, and glides up into the rest; the Home Screen page's widgets (Weather, the
+  Spurs) are items of the grid. Scrolled into the rows, the wallpaper blurs, as tvOS's does behind its grid. The time at the top right; an update, when there's one, at the top left.
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -43,16 +43,6 @@
         android:id="@+id/app_grid"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
-
-    <!-- The Home Screen page's widgets (Weather, Spurs) on the wallpaper above the top row: in line with its first
-         icon (45 dp in), ending 16 dp above the dock's glass (392 dp down), Medium (125 dp tall). Never focused. -->
-    <com.mangoscreencast.tv.ui.home.HomeWidgets
-        android:id="@+id/home_widgets"
-        android:layout_width="wrap_content"
-        android:layout_height="125dp"
-        android:layout_gravity="top|start"
-        android:layout_marginStart="45dp"
-        android:layout_marginTop="251dp" />
 
     <!-- The time, Callout, its right edge on the grid's (90 pt in). -->
     <com.mangoscreencast.tv.ui.ClockView
