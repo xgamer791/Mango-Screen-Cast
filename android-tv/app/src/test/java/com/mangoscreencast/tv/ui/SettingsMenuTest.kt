@@ -21,7 +21,7 @@ import java.time.Duration
  * The gear's panel, a copy of the Hisense's (Google TV's dashboard): 272 dp wide,
  * 24 dp from the right edge and 16 dp from the top and bottom; in 300 ms on
  * (0.12, 1, 0.4, 1) it comes in from beyond the right edge, fading in, and dims
- * what's behind to 60%; Back or the gear takes it out its own width to the right
+ * what's behind by a quarter (its Liquid Glass shows the rest); Back or the gear takes it out its own width to the right
  * in 500 ms on (0.4, 1, 0.12, 1), fading out, the dim going evenly.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -78,7 +78,8 @@ class SettingsMenuTest {
         pass(SettingsMenuActivity.OPEN_MS)
         assertEquals("in place", 0f, panel.translationX)
         assertEquals(1f, panel.alpha)
-        assertEquals("what's behind at 60%", 0.6f, scrim.alpha, 0.001f)
+        assertEquals("what's behind dimmed by a quarter", SettingsMenuActivity.DIM, scrim.alpha, 0.001f)
+        assertEquals(0.25f, SettingsMenuActivity.DIM)
     }
 
     @Test
@@ -100,7 +101,7 @@ class SettingsMenuTest {
         assertFalse("still going", menu.isFinishing)
         assertTrue(panel.translationX > 0f && panel.translationX < 544f)
         assertTrue(panel.alpha < 1f)
-        assertEquals("the dim goes evenly", 0.3f, scrim.alpha, 0.05f)
+        assertEquals("the dim goes evenly", SettingsMenuActivity.DIM / 2, scrim.alpha, 0.03f)
         pass(SettingsMenuActivity.CLOSE_MS / 2 + 100)
         assertEquals("its own width out", 544f, panel.translationX, 0.5f)
         assertEquals(0f, panel.alpha)
@@ -126,7 +127,7 @@ class SettingsMenuTest {
         assertFalse("it stays", menu.isFinishing)
         assertEquals(0f, panel.translationX)
         assertEquals(1f, panel.alpha)
-        assertEquals(0.6f, scrim.alpha, 0.001f)
+        assertEquals(SettingsMenuActivity.DIM, scrim.alpha, 0.001f)
     }
 
     @Test

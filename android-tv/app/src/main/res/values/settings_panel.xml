@@ -3,7 +3,8 @@
      continuous corners, its modules white at 10% at rest and white with the focus (tvOS's focus material), their
      glyphs and words black there. Sizes are the panel's own (it opens where the TV's did). -->
 <resources>
-    <!-- Dark glass (TVThinMaterial: black at 32% over what's behind, blurred and saturated, here without the blur). -->
+    <!-- The panel's Liquid Glass is drawn in code (ui/PanelGlass.kt: what's behind frosted and saturated, under
+         black at 32%, TVThinMaterial). These are what it is before its code runs. -->
     <color name="panel_background">#D91F1F22</color>
     <color name="panel_rim">#1FFFFFFF</color>
     <color name="panel_tile">#1AFFFFFF</color>
@@ -40,4 +41,6 @@
     <dimen name="panel_inset">12dp</dimen>
     <!-- dashboard_panel_fading_edge_length -->
     <dimen name="panel_fade">60dp</dimen>
+    <!-- How far the panel lifts off the screen, for its shadow. -->
+    <dimen name="panel_elevation">24dp</dimen>
 </resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An app's options (ui/AppOptionsActivity.kt), as tvOS 26's context menus are: a small sheet of Liquid
+     Glass (ui/PanelGlass.kt) by the app's icon, its rows plain on the glass until one has the focus, which
+     is then tvOS's focus material: white, its words and glyph black. -->
+<resources>
+    <!-- 264 dp wide and as tall as what's in it; corners concentric with its rows': their 20 dp and the 8 dp round them. -->
+    <dimen name="options_width">264dp</dimen>
+    <dimen name="options_corner_radius">28dp</dimen>
+    <dimen name="options_inset">8dp</dimen>
+    <dimen name="options_row_radius">20dp</dimen>
+    <!-- A row of one line, and of two (App info, with what's in it under it). -->
+    <dimen name="options_row_height">44dp</dimen>
+    <dimen name="options_row_height_two">56dp</dimen>
+    <!-- How far it sits from the icon, and from the screen's edges at least. -->
+    <dimen name="options_gap">14dp</dimen>
+    <dimen name="options_margin">20dp</dimen>
+    <!-- How far it lifts off the screen, and its focused row off it, for their shadows. -->
+    <dimen name="options_elevation">24dp</dimen>
+    <dimen name="options_row_lift">8dp</dimen>
+
+    <color name="options_title">#FFFFFF</color>
+    <color name="options_content">#F0FFFFFF</color>
+    <!-- Second lines: white at 55%, and black at 52% on the focused row. -->
+    <color name="options_secondary">#8CFFFFFF</color>
+    <color name="options_secondary_focused">#85000000</color>
+    <color name="options_content_focused">#000000</color>
+    <!-- The line under the app's name: white at 10%. -->
+    <color name="options_separator">#1AFFFFFF</color>
+    <!-- Uninstall, in tvOS's red: its dark-mode red on the glass, its light-mode red on the white of the focus. -->
+    <color name="options_destructive">#FF5A4F</color>
+    <color name="options_destructive_focused">#E0281E</color>
+</resources>

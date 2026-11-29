@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Rect
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -29,6 +30,7 @@ import com.mangoscreencast.tv.browse.BrowseActivity
 import com.mangoscreencast.tv.browse.Page
 import com.mangoscreencast.tv.update.AppUpdater
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 /**
  * The home screen, laid out as Apple TV's (tvOS 26): the wallpaper as its top shelf, and the app grid
@@ -144,8 +146,8 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
             app = opener::app,
             other = { launcher.start(this, it.launch) },
             shortcutHeld = ::shortcutOptions,
-            appHeld = { AppOptionsActivity.open(this, it) },
-            otherHeld = { AppOptionsActivity.open(this, it.packageName) },
+            appHeld = { AppOptionsActivity.open(this, it, heldIcon()) },
+            otherHeld = { AppOptionsActivity.open(this, it.packageName, heldIcon()) },
         ))
         focused?.let { grid.tiles.getOrNull(it.coerceAtMost(grid.tiles.size - 1))?.requestFocus() }
     }
@@ -189,8 +191,25 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
             HomeTiles.Shortcut.MOONLIGHT -> launcher.firstInstalled(AppLauncher.MOONLIGHT_PACKAGES)
             HomeTiles.Shortcut.NEWS -> null
         } ?: return false
-        AppOptionsActivity.open(this, app)
+        AppOptionsActivity.open(this, app, heldIcon())
         return true
+    }
+
+    /**
+     * Where the icon OK is held on is on screen, at its focused size (it's sunk under the press now, and
+     * comes back up as its options open): its options open by it (AppOptionsActivity).
+     */
+    private fun heldIcon(): Rect? {
+        val tile = grid.tiles.getOrNull(grid.focused) ?: return null
+        if (tile.width == 0) return null
+        val at = IntArray(2)
+        tile.getLocationOnScreen(at)
+        // Its middle stays where it is as it grows and sinks.
+        val cx = at[0] + tile.width * tile.scaleX / 2f
+        val cy = at[1] + tile.height * tile.scaleY / 2f
+        val w = tile.width * tile.focusScaleX / 2f
+        val h = tile.height * tile.focusScaleY / 2f
+        return Rect((cx - w).roundToInt(), (cy - h).roundToInt(), (cx + w).roundToInt(), (cy + h).roundToInt())
     }
 
     /**

@@ -2,12 +2,17 @@ package com.mangoscreencast.tv.ui
 
 import android.app.Activity
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.util.Size
 import android.view.LayoutInflater
+import android.view.PixelCopy
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -49,6 +54,15 @@ class Canvas1440Layout(context: Context) : FrameLayout(context), SurfaceHolder.C
             activity.setContentView(frame)
             return frame
         }
+
+        /** The page whose window is showing: the last to come on screen that hasn't left it. */
+        private var front: java.lang.ref.WeakReference<Canvas1440Layout>? = null
+
+        /**
+         * The page of Mango's that's on screen now, if one is: what a panel opening over it (an app's
+         * options, the gear's panel) frosts for its glass (PanelFrost). None while another app is in front.
+         */
+        fun onScreen(): Canvas1440Layout? = front?.get()?.takeIf { it.isAttachedToWindow && it.windowVisibility == View.VISIBLE }
     }
 
     private val surfaceView = SurfaceView(context).apply {
@@ -100,7 +114,43 @@ class Canvas1440Layout(context: Context) : FrameLayout(context), SurfaceHolder.C
     override fun onDetachedFromWindow() {
         observer?.takeIf { it.isAlive }?.removeOnDrawListener(this)
         observer = null
+        if (front?.get() === this) front = null
         super.onDetachedFromWindow()
+    }
+
+    /** On screen, it's the page a panel opens over; gone behind another app or page, it isn't. */
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == View.VISIBLE) {
+            front = java.lang.ref.WeakReference(this)
+        } else if (front?.get() === this) {
+            front = null
+        }
+    }
+
+    /**
+     * A copy of the page as it's on screen, `width` × `height` px, to `got` on the main thread: its
+     * surface's own pixels, or its window's while the page draws there (Android 8 and later). Null if
+     * it can't be copied.
+     */
+    fun copy(width: Int, height: Int, got: (Bitmap?) -> Unit) {
+        try {
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val done = PixelCopy.OnPixelCopyFinishedListener { result -> got(if (result == PixelCopy.SUCCESS) bitmap else null) }
+            val handler = Handler(Looper.getMainLooper())
+            val window = (context as? Activity)?.window
+            when {
+                showing && surface?.isValid == true -> PixelCopy.request(surfaceView, bitmap, done, handler)
+                Build.VERSION.SDK_INT >= 26 && window != null -> PixelCopy.request(window, bitmap, done, handler)
+                else -> got(null)
+            }
+        } catch (e: RuntimeException) {
+            // The surface went as it was asked, or there's no memory for the copy.
+            Log.w(TAG, "Couldn't copy the page", e)
+            got(null)
+        } catch (e: OutOfMemoryError) {
+            got(null)
+        }
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

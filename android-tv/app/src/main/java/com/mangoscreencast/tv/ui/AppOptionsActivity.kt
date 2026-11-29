@@ -11,7 +11,8 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
-import android.graphics.drawable.Drawable
+import android.graphics.Point
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -21,7 +22,8 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.Interpolator
-import android.view.animation.LinearInterpolator
+import android.view.animation.PathInterpolator
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -31,20 +33,26 @@ import com.mangoscreencast.tv.R
 import com.mangoscreencast.tv.apps.AppLauncher
 import com.mangoscreencast.tv.apps.StreamingApp
 import com.mangoscreencast.tv.apps.StreamingApps
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
  * An app's options, which Google TV's home screen gave on holding OK on an app
  * (and a Roku gives on its * button), and which Home lost when Mango took the
- * launcher's place. Holding OK on a tile of Home's wall opens them, on the gear
- * panel's card (SettingsMenuActivity): its colours, corners and place, its slide
- * in and out, and its tiles' light and growth on the row with the focus.
+ * launcher's place. Holding OK on an icon of Home's grid opens them as tvOS 26
+ * opens a held icon's menu: a small sheet of Liquid Glass (PanelGlassDrawable:
+ * Home behind it frosted, the specular rim, Apple's corners) by the icon, above
+ * it where there's room (over the dock, as a Mac's Dock menus are), else beside
+ * it. Home dims a little behind. The sheet comes up out of the icon, growing as
+ * it fades in, and Back sends it back the same way.
  *
- * In it: the app's icon, name and version, then Open, App info (the TV's own
- * screen for the app: force stop, storage and cache, notifications, permissions)
- * and Uninstall, through the TV's own uninstaller, which asks first. An app the TV
- * came with has Uninstall updates once it's been updated, and no Uninstall before.
- * A streaming app the TV doesn't have gets Install, its app store page, instead.
+ * In it: the app's name and version, then Open, App info (the TV's own screen
+ * for the app: force stop, storage and cache, notifications, permissions) and
+ * Uninstall, in red, through the TV's own uninstaller, which asks first. An app
+ * the TV came with has Uninstall updates once it's been updated, and no Uninstall
+ * before. A streaming app the TV doesn't have gets Install, its app store page,
+ * instead. The rows are plain on the glass; the one with the focus is tvOS's
+ * focus material, white, its words and glyph black, lifted on a shadow.
  */
 class AppOptionsActivity : Activity() {
     private lateinit var panel: View
@@ -62,18 +70,25 @@ class AppOptionsActivity : Activity() {
         panel = findViewById(R.id.options_panel)
         scrim = findViewById(R.id.options_scrim)
         rows = findViewById(R.id.options_rows)
-        panel.background = ContinuousRectDrawable(getColor(R.color.panel_background), resources.getDimension(R.dimen.panel_corner_radius)).apply {
-            rimWidth = dp
-            rimColor = getColor(R.color.panel_rim)
-        }
+        val glass = PanelGlassDrawable(panel, resources.getDimension(R.dimen.options_corner_radius), DIM)
+        panel.background = glass
         panel.clipToOutline = true
+        panel.elevation = resources.getDimension(R.dimen.options_elevation)
         // The app went between its tile being filled and now.
         if (!fill()) return finishNow()
+        place()
         panel.alpha = 0f
-        panel.translationX = resources.getDimension(R.dimen.panel_width) + resources.getDimension(R.dimen.panel_margin_end)
+        panel.scaleX = OPEN_FROM
+        panel.scaleY = OPEN_FROM
         scrim.alpha = 0f
         rows.getChildAt(0)?.requestFocus()
-        open()
+        // Its glass first (Home behind it, frosted: a moment at most), then it comes up.
+        PanelFrost.whenReady(intent.getIntExtra(PanelFrost.EXTRA, -1), ready = { frost ->
+            if (!isDestroyed && !closing) {
+                glass.frost = frost
+                open()
+            }
+        }, late = { frost -> if (!isDestroyed) glass.frost = frost })
     }
 
     override fun onDestroy() {
@@ -81,8 +96,34 @@ class AppOptionsActivity : Activity() {
         super.onDestroy()
     }
 
-    @Deprecated("Back closes the panel, as it closes the gear's")
+    @Deprecated("Back closes the sheet")
     override fun onBackPressed() = close()
+
+    // ---- Where it goes ----
+
+    /**
+     * Puts the sheet by the app's icon (the intent's sourceBounds: where the icon is on screen), whole
+     * on screen ([spot]), and has it grow from the point of it nearest the icon.
+     */
+    private fun place() {
+        val screen = resources.displayMetrics
+        val w = resources.getDimensionPixelSize(R.dimen.options_width)
+        panel.measure(
+            View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(screen.heightPixels, View.MeasureSpec.AT_MOST),
+        )
+        val h = panel.measuredHeight
+        val icon = intent.sourceBounds?.takeUnless { it.isEmpty }
+        val at = spot(icon, w, h, screen.widthPixels, screen.heightPixels,
+            resources.getDimensionPixelSize(R.dimen.options_margin), resources.getDimensionPixelSize(R.dimen.options_gap))
+        panel.layoutParams = (panel.layoutParams as FrameLayout.LayoutParams).apply {
+            gravity = Gravity.TOP or Gravity.LEFT
+            leftMargin = at.x
+            topMargin = at.y
+        }
+        panel.pivotX = ((icon?.exactCenterX() ?: (at.x + w).toFloat()) - at.x).coerceIn(0f, w.toFloat())
+        panel.pivotY = ((icon?.exactCenterY() ?: (at.y + h / 2f)) - at.y).coerceIn(0f, h.toFloat())
+    }
 
     // ---- What's in it ----
 
@@ -94,7 +135,7 @@ class AppOptionsActivity : Activity() {
         if (packageName == null) {
             // A streaming app this TV doesn't have: its store page, as OK on its tile opens.
             if (streaming == null) return false
-            head(streaming.name, null, getString(R.string.options_not_installed))
+            head(streaming.name, getString(R.string.options_not_installed))
             addRow(R.drawable.ic_lucide_download, getString(R.string.options_install)) {
                 opener.app(streaming)
                 finishNow()
@@ -108,7 +149,7 @@ class AppOptionsActivity : Activity() {
         }
         val app = info.applicationInfo ?: return false
         val name = app.loadLabel(packageManager)
-        head(name, app.loadIcon(packageManager), info.versionName?.let { getString(R.string.options_version, it) })
+        head(name, info.versionName?.let { getString(R.string.options_version, it) })
 
         addRow(R.drawable.ic_lucide_play, getString(R.string.options_open)) {
             if (streaming != null) {
@@ -126,53 +167,48 @@ class AppOptionsActivity : Activity() {
         val updated = (app.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
         if (!builtIn || updated) {
             val uninstall = getString(if (builtIn) R.string.options_uninstall_updates else R.string.options_uninstall)
-            addRow(R.drawable.ic_lucide_trash, uninstall) {
+            addRow(R.drawable.ic_lucide_trash, uninstall, destructive = true) {
                 launch(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", packageName, null)), uninstall)
             }
         }
         return true
     }
 
-    /** The app's icon (on rounded corners), its name, and a line under it. */
-    private fun head(name: CharSequence, icon: Drawable?, line: String?) {
+    /** The app's name, and a line under it. */
+    private fun head(name: CharSequence, line: String?) {
         findViewById<TextView>(R.id.options_name).text = name
         findViewById<TextView>(R.id.options_line).apply {
             text = line
             visibility = if (line == null) View.GONE else View.VISIBLE
         }
-        val view = findViewById<ImageView>(R.id.options_icon)
-        if (icon == null) {
-            view.visibility = View.GONE
-            return
-        }
-        view.setImageDrawable(icon)
-        val radius = ICON_RADIUS_DP * dp
-        view.outlineProvider = ContinuousCorners.outline { radius }
-        view.clipToOutline = true
     }
 
-    /** A row as wide as the panel: its Lucide icon, its name and a line under it, lit as the gear panel's tiles are. */
-    private fun addRow(icon: Int, name: String, line: String? = null, choose: () -> Unit) {
-        val background = ContinuousRectDrawable(getColor(R.color.panel_tile), resources.getDimension(R.dimen.panel_tile_radius))
+    /**
+     * A row as wide as the sheet: its Lucide glyph, its name and a line under it, plain on the glass. With
+     * the focus it's tvOS's focus material: white, its words and glyph black, a little larger, on a shadow.
+     * `destructive` (Uninstall) is red either way.
+     */
+    private fun addRow(icon: Int, name: String, line: String? = null, destructive: Boolean = false, choose: () -> Unit) {
+        val background = ContinuousRectDrawable(ROW_REST, resources.getDimension(R.dimen.options_row_radius))
         val image = ImageView(this).apply {
             setImageResource(icon)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        val label = text(name, 14f)
-        val under = line?.let { text(it, 10f).apply { alpha = 0.72f } }
+        val label = text(name, 15f)
+        val under = line?.let { text(it, 10.5f) }
         val words = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(label)
             if (under != null) {
                 addView(under, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = (4 * dp).roundToInt()
+                    topMargin = (3 * dp).roundToInt()
                 })
             }
         }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding((16 * dp).roundToInt(), 0, (12 * dp).roundToInt(), 0)
+            setPadding((13 * dp).roundToInt(), 0, (12 * dp).roundToInt(), 0)
             this.background = background
             isFocusable = true
             contentDescription = listOfNotNull(name, line).joinToString(". ")
@@ -183,36 +219,35 @@ class AppOptionsActivity : Activity() {
             setOnClickListener { choose() }
         }
         val evaluator = ArgbEvaluator()
-        val rest = getColor(R.color.panel_tile)
-        val lit = getColor(R.color.panel_tile_focused)
-        val content = getColor(R.color.panel_content)
-        val textLit = getColor(R.color.panel_content_focused)
-        val iconLit = getColor(R.color.panel_icon_focused)
+        val content = getColor(if (destructive) R.color.options_destructive else R.color.options_content)
+        val contentLit = getColor(if (destructive) R.color.options_destructive_focused else R.color.options_content_focused)
+        val second = getColor(R.color.options_secondary)
+        val secondLit = getColor(R.color.options_secondary_focused)
+        val lift = resources.getDimension(R.dimen.options_row_lift)
         SettingsMenuActivity.focusMotion(row) { f ->
-            background.color = evaluator.evaluate(f, rest, lit) as Int
-            val c = evaluator.evaluate(f, content, textLit) as Int
+            background.color = evaluator.evaluate(f, ROW_REST, ROW_FOCUSED) as Int
+            val c = evaluator.evaluate(f, content, contentLit) as Int
             label.setTextColor(c)
-            under?.setTextColor(c)
-            image.imageTintList = ColorStateList.valueOf(evaluator.evaluate(f, content, iconLit) as Int)
+            under?.setTextColor(evaluator.evaluate(f, second, secondLit) as Int)
+            image.imageTintList = ColorStateList.valueOf(c)
+            row.translationZ = lift * f
         }
-        val gap = if (rows.childCount > 0) resources.getDimensionPixelSize(R.dimen.panel_tile_gap) else 0
-        rows.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, resources.getDimensionPixelSize(R.dimen.panel_tile_height)).apply {
-            topMargin = gap
-        })
+        val height = resources.getDimensionPixelSize(if (line == null) R.dimen.options_row_height else R.dimen.options_row_height_two)
+        rows.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height))
     }
 
     private fun text(text: String, size: Float) = TextView(this).apply {
         this.text = text
         typeface = ResourcesCompat.getFont(this@AppOptionsActivity, R.font.inter_display_medium)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
-        setTextColor(getColor(R.color.panel_content))
+        setTextColor(getColor(R.color.options_content))
         includeFontPadding = false
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
-    /** Opens the app or the TV's screen for it, and the panel goes; says so if the TV can't. */
+    /** Opens the app or the TV's screen for it, and the sheet goes; says so if the TV can't. */
     private fun launch(intent: Intent?, name: CharSequence) {
         try {
             if (intent == null) throw ActivityNotFoundException()
@@ -226,31 +261,35 @@ class AppOptionsActivity : Activity() {
         }
     }
 
-    // ---- The slide, as the gear's panel's ----
+    // ---- Coming and going, as Liquid Glass does ----
 
-    /** In from beyond the right edge while its opacity goes to 1 and what's behind dims. */
+    /** Up out of the icon: growing the last of the way to its size as it fades in, while Home dims a little. */
     private fun open() {
-        val fromX = panel.translationX
-        animate(SettingsMenuActivity.OPEN_MS, SettingsMenuActivity.OPEN_CURVE) { f ->
-            panel.translationX = fromX * (1f - f)
-            panel.alpha = f
-            scrim.alpha = SettingsMenuActivity.DIM * f
+        animate(OPEN_MS, OPEN_CURVE) { f ->
+            val scale = OPEN_FROM + (1f - OPEN_FROM) * f
+            panel.scaleX = scale
+            panel.scaleY = scale
+            panel.alpha = (f * FADE_AHEAD).coerceAtMost(1f)
+            scrim.alpha = DIM * f
+            // Its glass is the piece of Home it's over now.
+            panel.invalidate()
         }
     }
 
-    /** Its own width to the right while it fades out, and the dim goes evenly over the same time. */
+    /** Back towards the icon, quicker: shrinking a little as it fades out, and the dim goes with it. */
     private fun close() {
         if (closing) return
         closing = true
-        val fromX = panel.translationX
-        val toX = resources.getDimension(R.dimen.panel_width)
+        val fromScale = panel.scaleX
         val fromAlpha = panel.alpha
         val fromDim = scrim.alpha
-        animate(SettingsMenuActivity.CLOSE_MS, LinearInterpolator(), done = ::finishNow) { t ->
-            val f = SettingsMenuActivity.CLOSE_CURVE.getInterpolation(t)
-            panel.translationX = fromX + (toX - fromX) * f
+        animate(CLOSE_MS, CLOSE_CURVE, done = ::finishNow) { f ->
+            val scale = fromScale + (CLOSE_TO - fromScale) * f
+            panel.scaleX = scale
+            panel.scaleY = scale
             panel.alpha = fromAlpha * (1f - f)
-            scrim.alpha = fromDim * (1f - t)
+            scrim.alpha = fromDim * (1f - f)
+            panel.invalidate()
         }
     }
 
@@ -287,19 +326,63 @@ class AppOptionsActivity : Activity() {
         private const val EXTRA_PACKAGE = "package"
         private const val EXTRA_STREAMING_APP = "streaming_app"
 
-        /** The icon's corners, as round to the eye as the panel's. */
-        private const val ICON_RADIUS_DP = 10f
+        /** A row at rest has no platter; with the focus, tvOS's focus material (white at 97%). */
+        private const val ROW_REST = 0x00FFFFFF
+        private const val ROW_FOCUSED = 0xF7FFFFFF.toInt()
 
-        /** The options of the app `packageName`. */
-        fun open(context: Context, packageName: String) =
-            start(context, Intent(context, AppOptionsActivity::class.java).putExtra(EXTRA_PACKAGE, packageName))
+        /** Home behind is dimmed by a fifth, and the glass with it. */
+        const val DIM = 0.2f
+
+        /** It comes up in 280 ms from 88% of its size, settling gently, opaque a little before it's full size. */
+        const val OPEN_MS = 280L
+        const val OPEN_FROM = 0.88f
+        const val FADE_AHEAD = 1.35f
+        val OPEN_CURVE: Interpolator = PathInterpolator(0.2f, 0.8f, 0.2f, 1f)
+
+        /** It goes in 170 ms, to 94% of its size, gathering speed. */
+        const val CLOSE_MS = 170L
+        const val CLOSE_TO = 0.94f
+        val CLOSE_CURVE: Interpolator = PathInterpolator(0.4f, 0f, 1f, 1f)
+
+        /**
+         * Where the sheet (`w` × `h` px) goes on a `screenW` × `screenH` px screen for an app's icon at
+         * `icon`: its top left. Above the icon and centred on it where there's room (the dock's icons), else
+         * beside it, to its right, or to its left if that's where the room is; never nearer than `margin` to
+         * the screen's edges, `gap` from the icon. With no icon, at the right of the screen, half way down.
+         */
+        internal fun spot(icon: Rect?, w: Int, h: Int, screenW: Int, screenH: Int, margin: Int, gap: Int): Point {
+            var x: Int
+            val y: Int
+            if (icon == null) {
+                x = screenW - margin - w
+                y = (screenH - h) / 2
+            } else if (icon.top - gap - h >= margin) {
+                x = icon.centerX() - w / 2
+                y = icon.top - gap - h
+            } else {
+                x = icon.right + gap
+                if (x + w > screenW - margin) x = icon.left - gap - w
+                y = icon.centerY() - h / 2
+            }
+            return Point(x.coerceIn(margin, max(margin, screenW - margin - w)), y.coerceIn(margin, max(margin, screenH - margin - h)))
+        }
+
+        /** The options of the app `packageName`, by its icon at `icon` on screen. */
+        fun open(context: Context, packageName: String, icon: Rect? = null) =
+            start(context, Intent(context, AppOptionsActivity::class.java).putExtra(EXTRA_PACKAGE, packageName), icon)
 
         /** A streaming app's options: the copy the TV has, or Install when it has none. */
-        fun open(context: Context, app: StreamingApp) =
-            start(context, Intent(context, AppOptionsActivity::class.java).putExtra(EXTRA_STREAMING_APP, app.name))
+        fun open(context: Context, app: StreamingApp, icon: Rect? = null) =
+            start(context, Intent(context, AppOptionsActivity::class.java).putExtra(EXTRA_STREAMING_APP, app.name), icon)
 
-        /** Over Home, in its task. NO_ANIMATION: the panel moves itself. */
-        private fun start(context: Context, intent: Intent) =
+        /**
+         * Over Home, in its task. The screen is copied first, to frost for the sheet's glass (PanelFrost).
+         * NO_ANIMATION: the sheet moves itself.
+         */
+        private fun start(context: Context, intent: Intent, icon: Rect?) {
+            intent.sourceBounds = icon
+            intent.putExtra(PanelFrost.EXTRA, PanelFrost.begin(context))
             context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
+        }
     }
 }

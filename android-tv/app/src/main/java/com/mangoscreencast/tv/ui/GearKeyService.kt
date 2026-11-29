@@ -1,12 +1,17 @@
 package com.mangoscreencast.tv.ui
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Activity
+import android.graphics.Bitmap
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.view.Display
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import java.lang.ref.WeakReference
+import java.util.concurrent.Executor
 
 /**
  * The remote's gear opens the gear's panel (SettingsMenuActivity), from whatever is on screen;
@@ -28,6 +33,9 @@ import java.lang.ref.WeakReference
  * Moonlight straight on GOAT's games (its shortcut for GOAT), but Moonlight puts its list of
  * computers behind them, so Back would land there. Back on Moonlight's games goes home instead;
  * the service hears which window is in front to know (only its name, never what's in it).
+ *
+ * And it gives the gear's panel its Liquid Glass over another app: a picture of the screen as the
+ * panel opens ([screenshot]), frosted at once for the panel to be glass over, and nothing else.
  *
  * It's turned on once over adb, as the TV's own settings are off:
  * `adb shell settings put secure enabled_accessibility_services
@@ -60,6 +68,44 @@ class GearKeyService : AccessibilityService() {
     }
 
     override fun onInterrupt() {}
+
+    /**
+     * A picture of the screen as it is now, to `got` on `executor`, for the gear panel's Liquid Glass over
+     * another app (PanelFrost), which can't see what's under it any other way: it's frosted at once, used
+     * for that panel alone, and never kept or sent anywhere. Null where it can't be taken (before Android 11,
+     * or the service isn't the one the system runs).
+     */
+    fun screenshot(executor: Executor, got: (Bitmap?) -> Unit) {
+        if (Build.VERSION.SDK_INT < 30) return got(null)
+        val able = try {
+            ((serviceInfo?.capabilities ?: 0) and AccessibilityServiceInfo.CAPABILITY_CAN_TAKE_SCREENSHOT) != 0
+        } catch (_: RuntimeException) {
+            false
+        }
+        if (!able) return got(null)
+        try {
+            takeScreenshot(Display.DEFAULT_DISPLAY, executor, object : AccessibilityService.TakeScreenshotCallback {
+                override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
+                    val buffer = screenshot.hardwareBuffer
+                    // The picture is in the graphics memory: copied out, so it can be shrunk and frosted.
+                    val copy = try {
+                        Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)?.let { hard ->
+                            hard.copy(Bitmap.Config.ARGB_8888, false).also { hard.recycle() }
+                        }
+                    } catch (_: Throwable) {
+                        null
+                    } finally {
+                        buffer.close()
+                    }
+                    got(copy)
+                }
+
+                override fun onFailure(errorCode: Int) = got(null)
+            })
+        } catch (_: RuntimeException) {
+            got(null)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -102,6 +148,9 @@ class GearKeyService : AccessibilityService() {
         fun sleepTimerChanged() {
             running?.get()?.sleepTimer()
         }
+
+        /** The service, while the system runs it. */
+        fun current(): GearKeyService? = running?.get()
     }
 }
 

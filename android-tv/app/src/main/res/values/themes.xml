@@ -33,6 +33,9 @@
         <item name="android:windowFullscreen">true</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowContentOverlay">@null</item>
+        <!-- Its glass and its focused rows lift off the screen on a soft, deep shadow (Android's own are faint). -->
+        <item name="android:ambientShadowAlpha">0.10</item>
+        <item name="android:spotShadowAlpha">0.40</item>
     </style>
 
     <style name="Theme.Mango.Fullscreen">

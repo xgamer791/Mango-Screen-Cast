@@ -36,11 +36,13 @@ import kotlin.math.roundToLong
  * The gear's panel, a copy of the one the Hisense's gear opened (Google TV's
  * dashboard, launcherx DashboardActivity, read from the TV's own launcher and
  * measured on its screen): a rounded panel 272 dp wide, 24 dp from the right
- * edge and 16 dp from the top and bottom, over whatever is on screen.
+ * edge and 16 dp from the top and bottom, over whatever is on screen. It's
+ * Liquid Glass, as tvOS 26's Control Center is (PanelGlassDrawable): what's on
+ * screen behind it frosted, whether that's Home or another app (PanelFrost).
  *
  * It opens as the dashboard does: in 300 ms on PathInterpolator(0.12, 1, 0.4, 1)
  * it comes in from beyond the right edge (its width and margin, 296 dp) while
- * its opacity goes from 0 to 1 and what's behind dims to 60%. It closes as the
+ * its opacity goes from 0 to 1 and what's behind dims by a quarter. It closes as the
  * dashboard's window leaves: in 500 ms on PathInterpolator(0.4, 1, 0.12, 1) it
  * moves its own width right while fading out, and the dim goes evenly over the
  * same time. The gear while it's closing brings it back.
@@ -79,9 +81,12 @@ class SettingsMenuActivity : Activity() {
         gridHolder = findViewById(R.id.panel_pages)
         dotsView = findViewById(R.id.panel_dots)
         sleepPage = findViewById(R.id.panel_sleep_page)
-        panel.background = glass(R.color.panel_background)
-        sleepPage.background = glass(R.color.panel_page_background)
+        // Control Center's Liquid Glass: what's on screen behind it, frosted (PanelFrost), for the panel
+        // and for the Sleep timer page that covers it.
+        val radius = resources.getDimension(R.dimen.panel_corner_radius)
+        val glass = listOf(panel, sleepPage).map { view -> PanelGlassDrawable(view, radius, DIM).also { view.background = it } }
         panel.clipToOutline = true
+        panel.elevation = resources.getDimension(R.dimen.panel_elevation)
         header()
         tiles()
         notifications()
@@ -90,7 +95,13 @@ class SettingsMenuActivity : Activity() {
         panel.translationX = openTravel()
         scrim.alpha = 0f
         findViewById<View>(R.id.panel_all_settings).requestFocus()
-        open()
+        // Its glass first (a moment at most), then it slides in.
+        PanelFrost.whenReady(intent.getIntExtra(PanelFrost.EXTRA, -1), ready = { frost ->
+            if (!isDestroyed) {
+                glass.forEach { it.frost = frost }
+                if (!closing) open()
+            }
+        }, late = { frost -> if (!isDestroyed) glass.forEach { it.frost = frost } })
     }
 
     override fun onResume() {
@@ -134,7 +145,14 @@ class SettingsMenuActivity : Activity() {
             panel.translationX = fromX * (1f - f)
             panel.alpha = fromAlpha + (1f - fromAlpha) * f
             scrim.alpha = fromDim + (DIM - fromDim) * f
+            moved()
         }
+    }
+
+    /** The panel is somewhere new: its glass is the piece of the screen it's over now. */
+    private fun moved() {
+        panel.invalidate()
+        if (sleepPage.visibility == View.VISIBLE) sleepPage.invalidate()
     }
 
     private fun close() {
@@ -149,6 +167,7 @@ class SettingsMenuActivity : Activity() {
             panel.translationX = fromX + (toX - fromX) * f
             panel.alpha = fromAlpha * (1f - f)
             scrim.alpha = fromDim * (1f - t)
+            moved()
         }
     }
 
@@ -182,12 +201,6 @@ class SettingsMenuActivity : Activity() {
     }
 
     /** Opens one of the TV's screens over what's on screen, and the panel goes. */
-    /** Control Center's dark glass, its corners continuous and concentric with its modules', a hairline rim. */
-    private fun glass(colour: Int) = ContinuousRectDrawable(getColor(colour), resources.getDimension(R.dimen.panel_corner_radius)).apply {
-        rimWidth = dp
-        rimColor = getColor(R.color.panel_rim)
-    }
-
     private fun launch(intent: Intent, name: CharSequence) {
         try {
             startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -598,8 +611,11 @@ class SettingsMenuActivity : Activity() {
         const val CLOSE_MS = 500L
         val CLOSE_CURVE: Interpolator = PathInterpolator(0.4f, 1f, 0.12f, 1f)
 
-        /** What's behind is dimmed to 60%. */
-        const val DIM = 0.6f
+        /**
+         * What's behind is dimmed by a quarter, and the panel's glass with it: Control Center leaves the
+         * screen lit behind its Liquid Glass (the dashboard's 60% left the glass nothing to show).
+         */
+        const val DIM = 0.25f
 
         /** dashboard_tile_scale and the tiles' focus timing. */
         const val TILE_SCALE = 1.025f
@@ -644,10 +660,14 @@ class SettingsMenuActivity : Activity() {
             }
         }
 
-        /** Opens the panel over whatever is on screen. NO_ANIMATION: the panel moves itself. */
+        /**
+         * Opens the panel over whatever is on screen, which is copied first, to frost for the panel's
+         * glass (PanelFrost). NO_ANIMATION: the panel moves itself.
+         */
         fun open(context: Context) {
             context.startActivity(
                 Intent(context, SettingsMenuActivity::class.java)
+                    .putExtra(PanelFrost.EXTRA, PanelFrost.begin(context))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
             )
         }
