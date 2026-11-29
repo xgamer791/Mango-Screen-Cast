@@ -293,9 +293,12 @@ class StockMenuSkin internal constructor(private val context: Context, private v
     private fun seen(sight: Sight?, menu: SkinMenu?) {
         val now = clock()
         val recent = lastMenu != 0L && now - lastMenu < GRACE_MS
+        // What's drawn of a menu is its page as it's remembered, with this reading laid over it.
+        val page = if (sight != null && skinned(sight.front) && !sight.keyboard && menu != null) memory.merge(menu) else null
         say(
             "in front: ${sight?.front}, keyboard: ${sight?.keyboard}, tree: ${sight?.root != null}, menu: " +
                 (menu?.let { "${it.layout} '${it.title}' with ${it.items.size} items" } ?: "none") +
+                (page?.let { " (${it.items.size} remembered)" } ?: "") +
                 ", expecting: ${expecting(now)}, recent: $recent, drawn: ${view != null}",
         )
         when {
@@ -309,11 +312,9 @@ class StockMenuSkin internal constructor(private val context: Context, private v
             }
             // A keyboard has to be seen, and what's typed into with it.
             sight.keyboard -> takeDown()
-            menu != null -> {
+            page != null -> {
                 lastMenu = now
                 expectUntil = 0L
-                // What's drawn is the page as it's remembered, with this reading laid over it.
-                val page = memory.merge(menu)
                 put { it.show(page) }
             }
             // Theirs is in front, but there's no menu to read on it: not yet, or for a moment, or not at all.
