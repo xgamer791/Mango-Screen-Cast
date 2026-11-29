@@ -37,6 +37,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.res.ResourcesCompat
 import com.mangoscreencast.tv.R
+import com.mangoscreencast.tv.ui.home.GlassTheme
 import com.mangoscreencast.tv.Settings as MangoSettings
 import com.mangoscreencast.tv.apps.AppLauncher
 import com.mangoscreencast.tv.apps.StreamingApp
@@ -137,6 +138,8 @@ class AppOptionsActivity : Activity() {
 
     /** The ink for the glass over the sheet's place on screen. */
     private fun inkOver(frost: Bitmap?): GlassInk {
+        // Dark glass is a smoked veil over the frost: white words on it, whatever's behind.
+        if (GlassTheme.dark(this)) return GlassInk.WHITE
         val screen = resources.displayMetrics
         val w = screen.widthPixels.toFloat()
         val h = screen.heightPixels.toFloat()

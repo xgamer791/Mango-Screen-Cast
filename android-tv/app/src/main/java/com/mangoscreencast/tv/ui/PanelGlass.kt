@@ -1,6 +1,7 @@
 package com.mangoscreencast.tv.ui
 
 import android.content.Context
+import com.mangoscreencast.tv.ui.home.GlassTheme
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
@@ -248,6 +249,9 @@ class PanelGlassDrawable(private val host: View, private val radius: Float) : Dr
     }
     private val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = TINT }
     private val plainPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PLAIN }
+
+    /** Dark glass's smoked veil over the tint (GlassTheme), none for Light. */
+    private val shadePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -291,6 +295,11 @@ class PanelGlassDrawable(private val host: View, private val radius: Float) : Dr
             frostPaint.shader = cut
             canvas.drawPath(shape, frostPaint)
             canvas.drawPath(shape, tintPaint)
+            val shade = GlassTheme.shade(host.context)
+            if (shade != 0) {
+                shadePaint.color = shade
+                canvas.drawPath(shape, shadePaint)
+            }
         }
         canvas.drawPath(shape, sheenPaint)
         canvas.drawPath(rimShape, rimPaint)
