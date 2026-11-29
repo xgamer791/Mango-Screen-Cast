@@ -28,7 +28,9 @@ breath every 4 seconds.
   frosted behind them) stop it; scrolled out of sight it draws nothing and looks again every 250 ms; a frame
   whose colour hasn't moved isn't drawn. (Measured on the TV with the first version: Home kept drawing
   24+ frames a second behind the idle gear panel.)
-- 30 updates a second (every 33 ms) are plenty for a 4 s fade and keep the 1440p canvas's redraws light.
+- 10 updates a second (every 100 ms), Chris's pick: each one redraws Home's whole 1440p page, about 47 ms on
+  the bedroom TV's chip (measured with framestats), so 30 a second couldn't keep up and held Mango at about 75%
+  of a core; 10 costs about a third of that, and a 4 s fade at 10 steps still reads as a smooth breath.
 - With Android's animations turned off (animator duration scale 0), the eye is steady Aura red.
 - Edit Home Screen moves the same view, so the tile keeps breathing wherever it's put. Only Home's tile
   breathes; the Streaming Store's Deleted from Home row and the options sheet keep the white eye.
