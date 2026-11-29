@@ -255,8 +255,9 @@ internal class RangeBar(context: Context) : View(context) {
 /**
  * The Weather widget, laid out as Apple Weather's at [size]. Small: the place, a large light temperature, and at
  * the bottom the sky's icon, its words and the day's high and low. Medium: the place and temperature at the top
- * left, the sky, its words and the high and low at the top right; under a hairline, now and the next five hours.
- * Large: under another hairline, five days with their ranges on one scale and a dot for now on today's.
+ * left, the sky, its words and the high and low at the top right; under them, now (white, semibold) and the next
+ * five hours. Large: under those, five days with their ranges on one scale and a dot for now on today's. Spacing
+ * parts them, not rules. Its glass takes the sky's tone ([skyWash]), as Apple Weather's widget wears the sky.
  */
 class WeatherWidget(private val context: Context, val size: WidgetSize = WidgetSize.MEDIUM) {
     /** The widget: a card of glass, [size] big wherever it's put. */
@@ -302,18 +303,15 @@ class WeatherWidget(private val context: Context, val size: WidgetSize = WidgetS
                 addView(left, lay.at(0f, weight = 1f))
                 addView(right, lay.at())
             }, lay.at(Lay.MATCH))
-            view.addView(if (size == LARGE) lay.rule(8f, 7f) else lay.rule(7f, 6f))
-            view.addView(hours, lay.at(Lay.MATCH))
-            if (size == LARGE) {
-                view.addView(lay.rule(8f, 2f))
-                view.addView(days, lay.at(Lay.MATCH))
-            }
+            view.addView(hours, lay.at(Lay.MATCH, top = if (size == LARGE) 13f else 11f))
+            if (size == LARGE) view.addView(days, lay.at(Lay.MATCH, top = 9f))
         }
         updating = Updating(context, view, lay, if (size == SMALL) 9.5f else 10f)
     }
 
     fun show(forecast: Weather.Forecast, place: Weather.Place, now: Long) {
         updating.clear()
+        view.wash = skyWash(forecast.code, forecast.isDay)
         city.text = place.name
         temperature.text = "${forecast.temperature}°"
         sky.setImageResource(Weather.icon(forecast.code, forecast.isDay))
@@ -322,7 +320,7 @@ class WeatherWidget(private val context: Context, val size: WidgetSize = WidgetS
         view.contentDescription = "${place.name}, ${forecast.temperature}°, ${words.text}, high ${forecast.high}°, low ${forecast.low}°"
         if (size != SMALL) {
             hours.removeAllViews()
-            for (hour in forecast.nextHours(HOURS)) hours.addView(hourColumn(hour), lay.at(0f, weight = 1f))
+            forecast.nextHours(HOURS).forEachIndexed { i, hour -> hours.addView(hourColumn(hour, i == 0), lay.at(0f, weight = 1f)) }
         }
         if (size == LARGE) {
             days.removeAllViews()
@@ -341,6 +339,7 @@ class WeatherWidget(private val context: Context, val size: WidgetSize = WidgetS
     fun bind(data: WidgetData): Boolean {
         val forecast = data.forecast
         if (forecast == null) {
+            view.wash = null
             updating.show(data.place.name)
             return false
         }
@@ -348,11 +347,12 @@ class WeatherWidget(private val context: Context, val size: WidgetSize = WidgetS
         return true
     }
 
-    /** An hour of the row: its time, its sky, its temperature. */
-    private fun hourColumn(hour: Weather.Hour) = lay.column(Gravity.CENTER_HORIZONTAL).apply {
-        addView(widgetText(context, 8.5f, color = WIDGET_SECONDARY).apply { text = hour.label }, lay.at())
-        addView(widgetIcon(context, Weather.icon(hour.code, hour.isDay)), lay.at(14f, 14f, top = 3f))
-        addView(widgetText(context, 10f).apply { text = "${hour.temperature}°" }, lay.at(top = 3f))
+    /** An hour of the row: its time (Now white and semibold, the rest grey), its sky, its temperature. */
+    private fun hourColumn(hour: Weather.Hour, first: Boolean) = lay.column(Gravity.CENTER_HORIZONTAL).apply {
+        val label = if (first) widgetText(context, 8.5f, R.font.inter_display_semibold) else widgetText(context, 8.5f, color = WIDGET_SECONDARY)
+        addView(label.apply { text = hour.label }, lay.at())
+        addView(widgetIcon(context, Weather.icon(hour.code, hour.isDay)), lay.at(16f, 16f, top = 3f))
+        addView(widgetText(context, 10.5f).apply { text = "${hour.temperature}°" }, lay.at(top = 3f))
     }
 
     /** A day of the list: its name, its sky, its low, its range on the scale, its high. */
@@ -378,10 +378,35 @@ class WeatherWidget(private val context: Context, val size: WidgetSize = WidgetS
     /** The temperature as shown (tests). */
     internal val temperatureText: CharSequence get() = temperature.text
 
-    private companion object {
+    internal companion object {
         /** Now and the next five hours; five days. */
         const val HOURS = 6
         const val DAYS = 5
+
+        /**
+         * The sky's tone over the glass, top to bottom, as Apple Weather's widget wears the sky: one muted blue
+         * family, deeper at the top and thinning to the frost at the bottom (white words read on all of them).
+         * Clear by day a clear blue, partly cloudy a softer one, overcast or fog slate, rain, snow or storms a
+         * darker steel, and any sky by night a deep navy.
+         */
+        fun skyWash(code: Int, isDay: Boolean): IntArray {
+            val tone = when {
+                !isDay -> NIGHT
+                code <= 1 -> CLEAR
+                code == 2 -> PARTLY
+                code == 3 || code == 45 || code == 48 -> OVERCAST
+                else -> WET
+            }
+            return intArrayOf((TOP_ALPHA shl 24) or tone, (BOTTOM_ALPHA shl 24) or tone)
+        }
+
+        const val CLEAR = 0x2F6FC4
+        const val PARTLY = 0x4672A8
+        const val OVERCAST = 0x56647A
+        const val WET = 0x3E4B5E
+        const val NIGHT = 0x172038
+        const val TOP_ALPHA = 0x99
+        const val BOTTOM_ALPHA = 0x2E
     }
 }
 

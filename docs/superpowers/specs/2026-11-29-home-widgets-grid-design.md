@@ -36,12 +36,17 @@ one included), sizes **Small, Medium, Large**, pressing one opens a **full-scree
   to the nearest place it does.
 - **The dock is apps alone** (Chris, on the TV: "I don't want widgets to be placed in the main bar, either above
   or below it"): no widget is ever in row 0 or reaches into it. Widgets go **above the dock** on the wallpaper,
-  under the time (rows -1 and -2, the same 6 columns; row -1's bottom 24 dp over the dock's top, row -2 a row
-  (130 dp) up, a Large taking both, nothing higher than 56 dp from the top), or **under it** (rows 1 and on, with
-  the apps round them). The dock stays an icon tall. A widget saved in the dock by an earlier Mango goes to the
-  nearest place out of it, just above it first. Moving up or down jumps over the dock; nothing above it scrolls
-  the grid. A new widget goes just above the dock first (row -1, then -2), then under it. At first: Weather
-  Medium at (0, -1), the Spurs Small at (2, -1).
+  in two rows hung from the time (Chris: "move the widgets up closer to the time"): row -2's top 16 dp under the
+  time (64 dp), row -1 a row (130 dp) lower, a Large taking both; or **under it** (rows 1 and on, with the apps
+  round them). A widget saved in the dock by an earlier Mango goes to the nearest place out of it. Moving up or
+  down jumps over the dock; nothing above it scrolls the grid. A new widget goes to the first place it fits from
+  the top row down, then under the dock. At first: Weather Medium at (0, -2), the Spurs Small at (2, -2).
+- **Same size, focused or not** (Chris: "force all widgets to be the same size"): a widget doesn't grow with the
+  focus; a 3 dp white outline (90%) inside its edge says it has it, and it lifts on its shadow.
+- **The Weather card wears the sky** (Chris: "improve the visuals on the weather card"): its glass takes a wash
+  of the sky's tone, deeper at the top and thinning to the frost (clear #2F6FC4, partly cloudy #4672A8, overcast
+  or fog #56647A, rain/snow/storms #3E4B5E, night #172038; 60% to 18%), as Apple Weather's widget wears the sky;
+  spacing parts its sections, not rules; now is white and semibold, the other hours grey; hour icons 16 dp.
 - **In the rows** a widget's top is its row's top (tiles' tops, as the mockup), a Small or Medium ending 5 dp above
   the next row and a Large 5 dp above the row after.
 - **A widget without fresh data** (just started, or the network down over 3 hours) keeps its cell and shows its

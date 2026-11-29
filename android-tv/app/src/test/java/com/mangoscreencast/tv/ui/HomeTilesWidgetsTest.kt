@@ -59,7 +59,7 @@ class HomeTilesWidgetsTest {
     fun theWidgetsThatAreOnAreItemsKeyedByWhatTheyAre() {
         val grid = grid()
         assertEquals(listOf("widget:WEATHER", "widget:SPURS"), grid.widgets.map { HomeTiles.keyOf(it.card) })
-        assertEquals(listOf(Placed("widget:WEATHER", WidgetSize.MEDIUM, 0, -1), Placed("widget:SPURS", WidgetSize.SMALL, 2, -1)), grid.widgets.map { it.placed })
+        assertEquals(listOf(Placed("widget:WEATHER", WidgetSize.MEDIUM, 0, -2), Placed("widget:SPURS", WidgetSize.SMALL, 2, -2)), grid.widgets.map { it.placed })
         assertEquals(listOf("widget:WEATHER", "widget:SPURS"), grid.items.take(2).map(HomeTiles::keyOf))
         assertTrue(grid.tiles.none { HomeTiles.keyOf(it)!!.startsWith("widget:") })
         HomeScreenSettings(activity).weather = false
@@ -99,12 +99,12 @@ class HomeTilesWidgetsTest {
     }
 
     @Test
-    fun aWidgetsCardTakesTheFocusAsAnIconDoesButHasNoEdgeOfItsOwn() {
+    fun aWidgetsCardTakesTheFocusAsAnIconDoesButKeepsItsSizeAndHasNoEdgeOfItsOwn() {
         val card = grid().widgets[0].card as WidgetCard
         assertTrue(card.isFocusable)
         assertFalse(card.edged)
-        assertEquals(1.04f, card.focusScaleX, 0f)
-        assertEquals(1.04f, card.focusScaleY, 0f)
+        assertEquals("every widget of a size the same size, focused or not", 1f, card.focusScaleX, 0f)
+        assertEquals(1f, card.focusScaleY, 0f)
         assertEquals(21 * dp, card.cornerRadius(), 0.01f)
         assertTrue("its glass fills it", card.glass.parent === card)
         assertFalse(card.glass.isFocusable)
@@ -124,7 +124,7 @@ class HomeTilesWidgetsTest {
         grid.move(HomeOrder.Direction.DOWN)
         grid.drop()
         HomeTiles.keep(grid)
-        assertEquals(Placed("widget:SPURS", WidgetSize.SMALL, 2, 1), HomeScreenSettings(activity).placed(Widget.SPURS))
-        assertEquals(Placed("widget:WEATHER", WidgetSize.MEDIUM, 0, -1), HomeScreenSettings(activity).placed(Widget.WEATHER))
+        assertEquals(Placed("widget:SPURS", WidgetSize.SMALL, 2, -1), HomeScreenSettings(activity).placed(Widget.SPURS))
+        assertEquals(Placed("widget:WEATHER", WidgetSize.MEDIUM, 0, -2), HomeScreenSettings(activity).placed(Widget.WEATHER))
     }
 }

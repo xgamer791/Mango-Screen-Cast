@@ -101,13 +101,13 @@ object HomeGrid {
     }
 
     /**
-     * Where a new widget goes: the first place it fits just above the dock (row -1, left to right), then the row
-     * over that, then the rows under the dock in reading order.
+     * Where a new widget goes: the first place it fits in reading order, from the top row under the time down to
+     * the one over the dock, then the rows under the dock.
      */
     fun firstFree(size: WidgetSize, others: List<Placed>, columns: Int = COLUMNS, top: Int = TOP_ROW): Cell {
         require(size.columns <= columns) { "a $size widget is wider than $columns columns" }
         val probe = Placed("", size, 0, 0)
-        for (row in (-1 downTo top).asSequence() + generateSequence(1) { it + 1 }) {
+        for (row in (top..-1).asSequence() + generateSequence(1) { it + 1 }) {
             for (column in 0..columns - size.columns) {
                 if (fits(probe.at(Cell(column, row)), others, columns, top)) return Cell(column, row)
             }
@@ -116,16 +116,17 @@ object HomeGrid {
     }
 
     /**
-     * The topmost row above the dock: two fit between the time and the dock, row -2's top at 113 dp
-     * (412 − 20 − [ABOVE_DOCK_GAP] − 130 − 125), under [UNDER_THE_TIME].
+     * The topmost row above the dock: two fit between the time and the dock, hung from the time (Chris: "move the
+     * widgets up closer to the time"): row -2's top at [UNDER_THE_TIME], row -1's a row (130 dp) under it, its
+     * bottom at 319, 73 dp over the dock.
      */
     const val TOP_ROW = -2
 
-    /** Between the dock and the widgets just above it, in dp: the grid's gap between icons. */
-    const val ABOVE_DOCK_GAP = AppleTv.ICON_GAP
+    /** The top of the rows above the dock, in dp: 16 under the time (30 dp down, its line 18 tall). */
+    const val UNDER_THE_TIME = 64f
 
-    /** The highest a widget's top goes, in dp: under the time (30 dp down, its line about 20). */
-    const val UNDER_THE_TIME = 56f
+    /** Where row [row] above the dock starts, in dp from the top of the page. */
+    fun aboveDockTop(row: Int) = UNDER_THE_TIME + (row - TOP_ROW) * AppleTv.ROW_PITCH
 
     /** Inside the columns, and no higher than the [top] row. */
     private fun within(widget: Placed, columns: Int, top: Int) =

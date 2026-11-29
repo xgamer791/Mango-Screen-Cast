@@ -81,6 +81,17 @@ class LiquidGlassLayout @JvmOverloads constructor(
             invalidate()
         }
 
+    /**
+     * A wash over the shade, top to bottom (two or more colours), as the Weather widget tints its glass with the
+     * sky's tone; none by default.
+     */
+    var wash: IntArray? = null
+        set(value) {
+            if (field contentEquals value) return
+            field = value
+            invalidate()
+        }
+
     /** The frost's pixels per page pixel: 1, or less for a heavy frost (it's smooth anyway). */
     var scale = 1f
 
@@ -148,6 +159,7 @@ class LiquidGlassLayout @JvmOverloads constructor(
     }
     private val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.glass_tint) }
     private val shadePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val washPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val fallbackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.glass_fallback) }
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val bounds = RectF()
@@ -209,11 +221,18 @@ class LiquidGlassLayout @JvmOverloads constructor(
             drawBackdrop(canvas, image, radius, if (old != null && fade < 1f) (fade * 255).roundToInt() else 255)
             fill(canvas, radius, tintPaint)
             if (shade != 0) fill(canvas, radius, shadePaint)
+            drawWash(canvas, radius)
         } else {
             fill(canvas, radius, fallbackPaint)
         }
         if (rim && radii != null) drawRim(canvas, radii)
         super.draw(canvas)
+    }
+
+    private fun drawWash(canvas: Canvas, radius: Float) {
+        val colors = wash ?: return
+        washPaint.shader = LinearGradient(0f, 0f, 0f, height.toFloat(), colors, null, Shader.TileMode.CLAMP)
+        fill(canvas, radius, washPaint)
     }
 
     /** The glass's shape filled with `paint`: Apple's continuous corners, or round ones. */
