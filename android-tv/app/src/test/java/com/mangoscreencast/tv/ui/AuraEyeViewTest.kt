@@ -30,8 +30,10 @@ class AuraEyeViewTest {
         holder.addView(eye)
         activity.setContentView(holder)
         idle(0)
-        // Robolectric leaves the activity's window GONE; on the TV the window manager shows Home's window.
+        // Robolectric leaves the activity's window GONE and unfocused; on the TV, Home's window is shown and has
+        // the focus while it's in front.
         eye.dispatchWindowVisibilityChanged(View.VISIBLE)
+        eye.dispatchWindowFocusChanged(true)
         return holder to eye
     }
 
@@ -67,5 +69,30 @@ class AuraEyeViewTest {
         val held = tint(eye)
         idle(1_000)
         assertEquals(held, tint(eye))
+    }
+
+    @Test
+    fun stopsWhileSomethingElseHasTheFocus() {
+        // The gear's panel or an app's options over Home take the focus; Home stays visible behind them.
+        val (_, eye) = shown()
+        eye.dispatchWindowFocusChanged(false)
+        assertFalse(eye.breathing)
+        val held = tint(eye)
+        idle(1_000)
+        assertEquals(held, tint(eye))
+        eye.dispatchWindowFocusChanged(true)
+        assertTrue(eye.breathing)
+    }
+
+    @Test
+    fun drawsNothingWhileScrolledOutOfSight() {
+        val (_, eye) = shown()
+        val before = tint(eye)
+        eye.translationY = 100_000f
+        idle(1_000)
+        assertEquals("no tint change off screen", before, tint(eye))
+        eye.translationY = 0f
+        idle(1_000)
+        assertNotEquals(before, tint(eye))
     }
 }
