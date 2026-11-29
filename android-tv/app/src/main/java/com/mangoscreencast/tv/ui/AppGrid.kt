@@ -6,6 +6,7 @@ import android.animation.TimeAnimator
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.PointF
 import android.text.TextUtils
 import android.util.AttributeSet
 import android.util.TypedValue
@@ -20,6 +21,7 @@ import android.view.animation.PathInterpolator
 import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
 import com.mangoscreencast.tv.R
+import com.mangoscreencast.tv.ui.home.HomeGrid
 import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.max
@@ -34,9 +36,15 @@ import kotlin.math.sqrt
  * focused row on screen; up to the dock, it glides back. The focused icon's name shows under it. Sizes
  * are AppleTv's, in dp of the 960 x 540 dp page; the grid fills the page.
  *
- * A tile can be lifted and moved, as on tvOS 26.5's Home (Edit Home Screen, or holding OK; read from its
- * Simulator with the REA skill): lifted, it jiggles as tvOS's does, the arrows move it (HomeOrder) while
- * the tiles it passes spring into their new places, and OK or Back sets it down there.
+ * Widgets (Weather, the Spurs) are items of the same grid at Apple's sizes, on the cells HomeGrid gives
+ * them, the apps on the cells around them. In the top row the dock grows up to hold one, its bottom where
+ * it always is and everything in it centred in its height; in the rows below a widget's top is its row's,
+ * and the rows never move. A widget takes the focus as an icon does, with no name under it.
+ *
+ * An item can be lifted and moved, as on tvOS 26.5's Home (Edit Home Screen, or holding OK; read from its
+ * Simulator with the REA skill): lifted, it jiggles as tvOS's does, the arrows move it while the items it
+ * passes spring into their new places, and OK or Back sets it down there. An app moves through Home's
+ * order (HomeOrder); a widget a cell at a time (HomeGrid.moved), the apps flowing round it.
  */
 class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : ViewGroup(context, attrs) {
     private val dp = resources.displayMetrics.density
@@ -55,7 +63,7 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     }
 
     /** The focused icon's name, under it. */
-    private val title = TextView(context).apply {
+    internal val title = TextView(context).apply {
         typeface = ResourcesCompat.getFont(context, R.font.inter_display_medium)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, AppleTv.CALLOUT)
         setTextColor(0xFFFFFFFF.toInt())
@@ -68,14 +76,34 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
-    private val icons = mutableListOf<AppleTvCard>()
+    /** A widget on the grid: its card, and where it is and its size (moved, somewhere new). */
+    class Widget(val card: AppleTvCard, placed: HomeGrid.Placed) {
+        var placed = placed
+            internal set
+    }
 
-    /** The grid's tiles in order: the dock's first. */
-    val tiles: List<AppleTvCard> get() = icons
+    private val apps = mutableListOf<AppleTvCard>()
+    private val placedWidgets = mutableListOf<Widget>()
 
-    /** The tile with the focus last, or -1. */
-    var focused = -1
+    /** Every item in reading order, and the cells each takes (HomeGrid). */
+    private var reading: List<AppleTvCard> = emptyList()
+    private val cells = HashMap<AppleTvCard, HomeGrid.Item>()
+
+    /** The grid's app tiles in Home's order: the dock's first. */
+    val tiles: List<AppleTvCard> get() = apps
+
+    /** The grid's widgets, where they are. */
+    val widgets: List<Widget> get() = placedWidgets
+
+    /** Everything on the grid, apps and widgets, in reading order. */
+    val items: List<AppleTvCard> get() = reading
+
+    /** The item with the focus last, or null. */
+    var focusedItem: AppleTvCard? = null
         private set
+
+    /** The app tile with the focus last (its place among [tiles]), or -1 (none, or a widget). */
+    val focused: Int get() = apps.indexOf(focusedItem)
 
     /** As the grid glides: 0 with the dock at the bottom of the screen, 1 with it at the top. */
     var onScrolled: ((Float) -> Unit)? = null
@@ -83,14 +111,17 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     private var glide: ValueAnimator? = null
     private var destination = 0
 
-    /** The tile lifted to be moved (Edit Home Screen), or -1. */
-    var lifted = -1
+    /** The item lifted to be moved (Edit Home Screen), or null. */
+    var liftedItem: AppleTvCard? = null
         private set
 
-    /** A lifted tile was set down: the tiles are in their new order. */
+    /** The app tile lifted (its place among [tiles]), or -1 (none, or a widget). */
+    val lifted: Int get() = apps.indexOf(liftedItem)
+
+    /** A lifted item was set down: the apps are in their new order, the widgets on their new cells. */
     var onDropped: (() -> Unit)? = null
 
-    /** The tile jiggling, or settling as it's set down, and its jiggle now: px, px and degrees. */
+    /** The item jiggling, or settling as it's set down, and its jiggle now: px, px and degrees. */
     private var jiggled: AppleTvCard? = null
     private var jiggleX = 0f
     private var jiggleY = 0f
@@ -99,26 +130,30 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     private var settleStart = -1L
     private var settleFrom = FloatArray(3)
 
-    /** Tiles on their way to new places: each move adds its own slide, as tvOS adds its animations. */
+    /** Items on their way to new places: each move adds its own slide, as tvOS adds its animations. */
     private class Slide(val tile: AppleTvCard, val dx: Float, val dy: Float, val start: Long, val curve: (Float) -> Float)
     private val slides = mutableListOf<Slide>()
 
-    /** The OK or Back that set a tile down: its release does nothing else. */
+    /** The dock's top on its way to a new height (a widget moved into or out of it): px from it, and since when. */
+    private var dockFrom = 0f
+    private var dockSince = -1L
+
+    /** The OK or Back that set an item down: its release does nothing else. */
     private var swallowUp = 0
 
     /** Drives the jiggle, the settle and the slides, a frame at a time. */
     private val motion = TimeAnimator().apply { setTimeListener { _, _, _ -> frame() } }
 
-    /** How far the dock has grown out at its left and right ends (0 to 1), for an end icon with the focus. */
+    /** How far the dock has grown out at its left and right ends (0 to 1), for an end item with the focus. */
     private var growLeft = 0f
     private var growRight = 0f
     private var growing: ValueAnimator? = null
 
     /** The focus leaving the grid takes the name with it. */
     private val focusWatch = ViewTreeObserver.OnGlobalFocusChangeListener { _, now ->
-        if (now == null || icons.none { it === now }) {
+        if (now == null || reading.none { it === now }) {
             title.animate().alpha(0f).setDuration(AppleTv.FOCUS_OUT_MS).start()
-            dockEnds(-1)
+            dockEnds(null)
         }
     }
 
@@ -130,22 +165,67 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         addView(title)
     }
 
-    /** The grid's tiles, in place of any before. */
-    fun setTiles(tiles: List<AppleTvCard>) {
-        lifted = -1
+    /** The grid's app tiles (in Home's order) and its widgets, in place of any before. */
+    fun setTiles(tiles: List<AppleTvCard>, widgets: List<Widget> = emptyList()) {
+        liftedItem = null
         jiggled = null
         settleStart = -1L
         slides.clear()
+        dockSince = -1L
         motion.cancel()
-        icons.forEach { removeView(it) }
-        icons.clear()
-        for (tile in tiles) {
-            icons += tile
-            addView(tile, indexOfChild(title))
-        }
-        dock.visibility = if (icons.isEmpty()) GONE else VISIBLE
-        if (focused >= icons.size) focused = -1
+        reading.forEach { removeView(it) }
+        apps.clear()
+        apps += tiles
+        placedWidgets.clear()
+        placedWidgets += widgets
+        place()
+        // In reading order, which is the order the focus finds them in.
+        for (item in reading) addView(item, indexOfChild(title))
+        dock.visibility = if (reading.isEmpty()) GONE else VISIBLE
+        if (focusedItem !in reading) focusedItem = null
         requestLayout()
+    }
+
+    /** Where everything goes now (HomeGrid): each item's cells, and the widgets where they ended up. */
+    private fun place() {
+        val layout = HomeGrid.place(placedWidgets.map { it.placed }, apps.indices.map { "$APP$it" })
+        layout.widgets.forEachIndexed { i, placed -> placedWidgets[i].placed = placed }
+        val byKey = placedWidgets.associateBy({ it.placed.key }, { it.card })
+        cells.clear()
+        reading = layout.items.map { item ->
+            val card = if (item.key.startsWith(APP)) apps[item.key.substring(APP.length).toInt()] else byKey.getValue(item.key)
+            cells[card] = item
+            card
+        }
+    }
+
+    private fun widgetOf(item: AppleTvCard?) = placedWidgets.firstOrNull { it.card === item }
+
+    /** An item's size in dp: an icon's, or its widget's. */
+    private fun widthOf(item: AppleTvCard) = widgetOf(item)?.placed?.size?.widthDp?.toFloat() ?: AppleTv.ICON_W
+    private fun heightOf(item: AppleTvCard) = widgetOf(item)?.placed?.size?.heightDp?.toFloat() ?: AppleTv.ICON_H
+
+    /** The dock's tallest item in dp: an icon, or a widget in the top row. */
+    private fun dockTallest(): Float = max(AppleTv.ICON_H, reading.filter { cells[it]?.row == 0 }.maxOfOrNull(::heightOf) ?: 0f)
+
+    /** The dock's top in dp: it grows up from where its bottom always is, 20 dp round its tallest item. */
+    private fun dockTop(tallest: Float = dockTallest()) = AppleTv.DOCK_ROW_TOP - AppleTv.DOCK_PADDING - (tallest - AppleTv.ICON_H)
+
+    /** Where `item` goes, in px: in the dock centred in its height, in a row on the row's top. */
+    private fun spot(item: AppleTvCard, tallest: Float): PointF {
+        val cell = cells.getValue(item)
+        val x = AppleTv.SIDE + cell.column * (AppleTv.ICON_W + AppleTv.ICON_GAP)
+        val y = if (cell.row == 0) {
+            dockTop(tallest) + AppleTv.DOCK_PADDING + (tallest - heightOf(item)) / 2f
+        } else {
+            AppleTv.DOCK_ROW_TOP + cell.row * AppleTv.ROW_PITCH
+        }
+        return PointF((x * dp).roundToInt().toFloat(), (y * dp).roundToInt().toFloat())
+    }
+
+    private fun spots(): Map<AppleTvCard, PointF> {
+        val tallest = dockTallest()
+        return reading.associateWith { spot(it, tallest) }
     }
 
     override fun onAttachedToWindow() {
@@ -163,44 +243,55 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
 
     override fun requestChildFocus(child: View?, focused: View?) {
         super.requestChildFocus(child, focused)
-        val at = icons.indexOfFirst { it === child }
-        if (at >= 0) focusMoved(at)
+        val item = reading.firstOrNull { it === child }
+        if (item != null) focusMoved(item)
     }
 
-    private fun focusMoved(at: Int) {
-        focused = at
-        glideTo(scrollFor(at / AppleTv.COLUMNS))
-        dockEnds(at)
-        name(at)
+    private fun focusMoved(item: AppleTvCard) {
+        focusedItem = item
+        glideTo(scrollFor(item))
+        dockEnds(item)
+        name(item)
     }
 
     /**
-     * Where the grid is scrolled to with row `row` focused, in px: the dock at the top, then a whole row
-     * further for as long as the focused icon, grown, and its name under it would run into the bottom
+     * Where the grid is scrolled to with an app tile in row `row` focused, in px: the dock at the top, then a
+     * whole row further for as long as the focused icon, grown, and its name under it would run into the bottom
      * [BOTTOM_SAFE] of the screen. Rows under it can run off the bottom; the focused one never does.
      */
     fun scrollFor(row: Int): Int {
+        title.measure(MeasureSpec.makeMeasureSpec((TITLE_WIDTH * dp).roundToInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        return scrollBelow(row, (AppleTv.ICON_H + AppleTv.ICON_FOCUSED_H) / 2 + TITLE_GAP + title.measuredHeight / dp)
+    }
+
+    /** Where the grid is scrolled to with `item` focused, in px: as [scrollFor] a row, a widget's whole height grown kept on screen. */
+    fun scrollFor(item: AppleTvCard): Int {
+        val cell = cells[item] ?: return 0
+        val widget = widgetOf(item) ?: return scrollFor(cell.row)
+        return scrollBelow(cell.row, widget.placed.size.heightDp * (1f + item.focusScaleY) / 2f)
+    }
+
+    /** The scroll that keeps `below` dp under row `row`'s top above the bottom [BOTTOM_SAFE], a whole row at a time. */
+    private fun scrollBelow(row: Int, below: Float): Int {
         if (row <= 0) return 0
         val page = (if (height > 0) height else resources.displayMetrics.heightPixels) / dp
-        title.measure(MeasureSpec.makeMeasureSpec((TITLE_WIDTH * dp).roundToInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-        val bottom = AppleTv.DOCK_ROW_TOP + row * AppleTv.ROW_PITCH + (AppleTv.ICON_H + AppleTv.ICON_FOCUSED_H) / 2 +
-            TITLE_GAP + title.measuredHeight / dp + BOTTOM_SAFE
+        val bottom = AppleTv.DOCK_ROW_TOP + row * AppleTv.ROW_PITCH + below + BOTTOM_SAFE
         val rows = max(0f, ceil((bottom - GRID_SCROLL - page) / AppleTv.ROW_PITCH))
         return ((GRID_SCROLL + rows * AppleTv.ROW_PITCH) * dp).roundToInt()
     }
 
-    /** The name of tile `at`, faded in under it at its focused size. */
-    private fun name(at: Int) {
-        val tile = icons[at]
-        title.text = tile.contentDescription
+    /** The name of app tile `item`, faded in under it at its focused size; a widget shows none. */
+    private fun name(item: AppleTvCard) {
         title.animate().cancel()
         title.alpha = 0f
+        if (widgetOf(item) != null) return
+        title.text = item.contentDescription
         placeTitle()
         title.animate().alpha(1f).setStartDelay(TITLE_DELAY_MS).setDuration(AppleTv.FOCUS_IN_MS).start()
     }
 
     private fun placeTitle() {
-        val tile = icons.getOrNull(focused) ?: return
+        val tile = focusedItem?.takeIf { it in apps } ?: return
         val w = (TITLE_WIDTH * dp).roundToInt()
         title.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         val cx = (tile.left + tile.right) / 2
@@ -209,63 +300,82 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         follow(tile)
     }
 
-    // ---- Lifting and moving a tile, as tvOS 26.5's Home does ----
+    // ---- Lifting and moving an item, as tvOS 26.5's Home does ----
 
-    /** Lifts tile `at` to be moved: it keeps the focus and its focused size, and jiggles until it's set down. */
+    /** Lifts app tile `at` to be moved. */
     fun lift(at: Int) {
-        val tile = icons.getOrNull(at) ?: return
-        if (lifted >= 0) drop()
-        if (!tile.isFocused) tile.requestFocus()
-        lifted = at
-        jiggled = tile
+        lift(apps.getOrNull(at) ?: return)
+    }
+
+    /** Lifts `item` to be moved: it keeps the focus and its focused size, and jiggles until it's set down. */
+    fun lift(item: AppleTvCard) {
+        if (item !in reading) return
+        if (liftedItem != null) drop()
+        if (!item.isFocused) item.requestFocus()
+        liftedItem = item
+        jiggled = item
         settleStart = -1L
         jiggleStart = AnimationUtils.currentAnimationTimeMillis()
         if (!motion.isStarted) motion.start()
         frame()
     }
 
-    /** Sets the lifted tile down where it is: its jiggle settles, and Home is told of the new order. */
+    /** Sets the lifted item down where it is: its jiggle settles, and Home is told of the new places. */
     fun drop() {
-        if (lifted < 0) return
-        lifted = -1
+        if (liftedItem == null) return
+        liftedItem = null
         settleFrom = floatArrayOf(jiggleX, jiggleY, jiggleR)
         settleStart = AnimationUtils.currentAnimationTimeMillis()
         frame()
         onDropped?.invoke()
     }
 
-    /** Moves the lifted tile a press of an arrow `direction`; true if it's lifted, whether or not it could go. */
+    /** Moves the lifted item a press of an arrow `direction`; true if one's lifted, whether or not it could go. */
     fun move(direction: HomeOrder.Direction): Boolean {
-        val from = lifted
-        if (from < 0) return false
-        val to = HomeOrder.moved(from, direction, icons.size)
-        if (to == from) return true
-        val now = AnimationUtils.currentAnimationTimeMillis()
-        val was = icons.toList()
-        icons.add(to, icons.removeAt(from))
-        for ((i, tile) in icons.withIndex()) {
-            val before = was.indexOf(tile)
-            if (before == i) continue
-            // From its old place to its new one: the lifted tile glides, the others spring (tvOS's animations).
-            slides += Slide(tile, slotX(before) - slotX(i), slotY(before) - slotY(i), now, if (i == to) { t -> glideCurve(t) } else { t -> springCurve(t) })
+        val item = liftedItem ?: return false
+        val widget = widgetOf(item)
+        val before = spots()
+        val dockBefore = dockTop()
+        if (widget == null) {
+            val from = apps.indexOf(item)
+            val to = HomeOrder.moved(from, direction, apps.size)
+            if (to == from) return true
+            apps.add(to, apps.removeAt(from))
+        } else {
+            val others = placedWidgets.filter { it !== widget }.map { it.placed }
+            // As far as a row past everything else, no further: below that would be empty rows.
+            val rows = HomeGrid.place(others, apps.indices.map { "$APP$it" }).rows + widget.placed.size.rows
+            widget.placed = HomeGrid.moved(widget.placed, HomeGrid.Direction.valueOf(direction.name), others, rows = rows) ?: return true
         }
-        lifted = to
-        focused = to
+        place()
+        val now = AnimationUtils.currentAnimationTimeMillis()
+        for ((other, at) in spots()) {
+            val was = before[other] ?: continue
+            if (was == at) continue
+            // From its old place to its new one: the lifted item glides, the others spring (tvOS's animations).
+            slides += Slide(other, was.x - at.x, was.y - at.y, now, if (other === item) { t -> glideCurve(t) } else { t -> springCurve(t) })
+        }
+        val dockNow = dockTop()
+        if (dockNow != dockBefore) {
+            // The dock grows or shrinks with the move, gliding as the lifted item does.
+            dockFrom = (dockBefore - dockNow) * dp + dockShift()
+            dockSince = now
+        }
         if (!motion.isStarted) motion.start()
         frame()
         requestLayout()
-        glideTo(scrollFor(to / AppleTv.COLUMNS))
-        dockEnds(to, MOVE_MS, EASE_IN_OUT)
+        glideTo(scrollFor(item))
+        dockEnds(item, MOVE_MS, EASE_IN_OUT)
         return true
     }
 
     /**
-     * A key while a tile is lifted: the arrows move it, OK or Back set it down, and Play/Pause and Menu do
-     * nothing, as on tvOS; anything else (the volume) goes on as ever. True if the key was the lifted tile's,
+     * A key while an item is lifted: the arrows move it, OK or Back set it down, and Play/Pause and Menu do
+     * nothing, as on tvOS; anything else (the volume) goes on as ever. True if the key was the lifted item's,
      * or the release of the press that set one down.
      */
     fun liftedKey(event: KeyEvent): Boolean {
-        if (lifted < 0) {
+        if (liftedItem == null) {
             if (swallowUp != 0 && event.keyCode == swallowUp) {
                 if (event.action == KeyEvent.ACTION_UP) swallowUp = 0
                 return true
@@ -289,15 +399,19 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         return true
     }
 
-    private fun slotX(i: Int) = (AppleTv.SIDE + (i % AppleTv.COLUMNS) * (AppleTv.ICON_W + AppleTv.ICON_GAP)) * dp
-    private fun slotY(i: Int) = (AppleTv.DOCK_ROW_TOP + (i / AppleTv.COLUMNS) * AppleTv.ROW_PITCH) * dp
+    /** How far the dock's top still is from where it's going, in px. */
+    private fun dockShift(): Float {
+        if (dockSince < 0) return 0f
+        val t = min(1f, (AnimationUtils.currentAnimationTimeMillis() - dockSince) / MOVE_MS.toFloat())
+        return dockFrom * (1f - glideCurve(t))
+    }
 
-    /** A frame of the jiggle, the settle and the slides; stops itself once there are none. */
+    /** A frame of the jiggle, the settle, the slides and the dock's new height; stops itself once there are none. */
     private fun frame() {
         val now = AnimationUtils.currentAnimationTimeMillis()
         val tile = jiggled
         if (tile != null) {
-            if (lifted >= 0) {
+            if (liftedItem != null) {
                 jiggleAt(((now - jiggleStart) % JIGGLE_MS) / JIGGLE_MS.toFloat())
             } else {
                 // Set down: from where the jiggle was straight back to rest (tvOS's 0.0875 s, linear).
@@ -309,9 +423,13 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
             }
         }
         slides.removeAll { now - it.start >= MOVE_MS }
-        icons.forEach(::follow)
+        reading.forEach(::follow)
         if (tile != null && jiggled == null) follow(tile)
-        if (jiggled == null && slides.isEmpty()) motion.cancel()
+        if (dockSince >= 0) {
+            if (now - dockSince >= MOVE_MS) dockSince = -1L
+            layoutDock()
+        }
+        if (jiggled == null && slides.isEmpty() && dockSince < 0) motion.cancel()
         invalidate()
     }
 
@@ -342,7 +460,7 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         tile.translationX = x + if (jiggling) jiggleX else 0f
         tile.translationY = y + if (jiggling) jiggleY else 0f
         tile.rotation = if (jiggling) jiggleR else 0f
-        if (icons.getOrNull(focused) === tile) {
+        if (focusedItem === tile && tile in apps) {
             // The name is part of the icon on tvOS: it moves and turns with it.
             title.translationX = tile.translationX
             title.translationY = tile.translationY
@@ -352,11 +470,11 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         }
     }
 
-    /** An icon at an end of the dock grows the dock out that way, its corners there tighter (tvOS's dock). */
-    private fun dockEnds(at: Int, ms: Long = AppleTv.FOCUS_IN_MS, curve: Interpolator = AppleTv.FOCUS_CURVE) {
-        val inDock = at in 0 until AppleTv.COLUMNS
-        val left = if (inDock && at == 0) 1f else 0f
-        val right = if (inDock && at == AppleTv.COLUMNS - 1) 1f else 0f
+    /** An item at an end of the dock grows the dock out that way, its corners there tighter (tvOS's dock). */
+    private fun dockEnds(item: AppleTvCard?, ms: Long = AppleTv.FOCUS_IN_MS, curve: Interpolator = AppleTv.FOCUS_CURVE) {
+        val cell = item?.let { cells[it] }?.takeIf { it.row == 0 }
+        val left = if (cell != null && cell.column == 0) 1f else 0f
+        val right = if (cell != null && cell.column + cell.columns == AppleTv.COLUMNS) 1f else 0f
         if (left == growLeft && right == growRight && growing == null) return
         growing?.cancel()
         val fromL = growLeft
@@ -403,28 +521,32 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val w = MeasureSpec.makeMeasureSpec((AppleTv.ICON_W * dp).roundToInt(), MeasureSpec.EXACTLY)
-        val h = MeasureSpec.makeMeasureSpec((AppleTv.ICON_H * dp).roundToInt(), MeasureSpec.EXACTLY)
-        icons.forEach { it.measure(w, h) }
+        for (item in reading) {
+            item.measure(
+                MeasureSpec.makeMeasureSpec((widthOf(item) * dp).roundToInt(), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec((heightOf(item) * dp).roundToInt(), MeasureSpec.EXACTLY),
+            )
+        }
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        icons.forEachIndexed { i, tile ->
-            val x = ((AppleTv.SIDE + (i % AppleTv.COLUMNS) * (AppleTv.ICON_W + AppleTv.ICON_GAP)) * dp).roundToInt()
-            val y = ((AppleTv.DOCK_ROW_TOP + (i / AppleTv.COLUMNS) * AppleTv.ROW_PITCH) * dp).roundToInt()
-            tile.layout(x, y, x + tile.measuredWidth, y + tile.measuredHeight)
+        for ((item, at) in spots()) {
+            item.layout(at.x.toInt(), at.y.toInt(), at.x.toInt() + item.measuredWidth, at.y.toInt() + item.measuredHeight)
         }
         layoutDock()
         placeTitle()
     }
 
-    /** The dock: 40 pt round its row of icons, from one side's inset to the other's, grown out at a focused end. */
+    /**
+     * The dock: 40 pt round its row of icons, from one side's inset to the other's, grown out at a focused end;
+     * as tall as its tallest item and 20 dp round it, its bottom always where an icons-only dock's is.
+     */
     private fun layoutDock() {
         val left = (AppleTv.SIDE - AppleTv.DOCK_PADDING - AppleTv.DOCK_EDGE_GROWTH * growLeft) * dp
         val right = width - (AppleTv.SIDE - AppleTv.DOCK_PADDING - AppleTv.DOCK_EDGE_GROWTH * growRight) * dp
-        val top = (AppleTv.DOCK_ROW_TOP - AppleTv.DOCK_PADDING) * dp
-        val bottom = top + (AppleTv.ICON_H + 2 * AppleTv.DOCK_PADDING) * dp
+        val bottom = (AppleTv.DOCK_ROW_TOP + AppleTv.ICON_H + AppleTv.DOCK_PADDING) * dp
+        val top = dockTop() * dp + dockShift()
         val w = (right - left).roundToInt()
         val h = (bottom - top).roundToInt()
         dock.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
@@ -434,11 +556,11 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         dock.continuousRadii = floatArrayOf(l, r, r, l)
     }
 
-    /** Each lit icon's shadow, under the icons; a lifted (or settling) icon over the others. */
+    /** Each lit item's shadow, under the items; a lifted (or settling) item over the others. */
     override fun dispatchDraw(canvas: Canvas) {
         val dockAt = indexOfChild(dock)
         if (dock.visibility == VISIBLE) drawChild(canvas, dock, drawingTime)
-        for (tile in icons) CardShadow.draw(canvas, tile)
+        for (item in reading) CardShadow.draw(canvas, item)
         val above = jiggled
         for (i in 0 until childCount) if (i != dockAt) {
             val child = getChildAt(i)
@@ -450,6 +572,9 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     }
 
     companion object {
+        /** The key an app takes in HomeGrid's layout: its place among the tiles (keys can't clash with a widget's). */
+        private const val APP = "#"
+
         /**
          * Scrolled into the rows, the dock's icons sit 106 pt from the top (measured on tvOS 26's Home), so the
          * grid has moved up 824 - 106 pt; rows up to the third are then on screen with room for the focused
@@ -487,7 +612,7 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         val JIGGLE_POSITION = arrayOf(floatArrayOf(-1f, 1f), floatArrayOf(-1f, -2f), floatArrayOf(-1f, 0f), floatArrayOf(1f, -1f), floatArrayOf(-1f, 1f))
         val JIGGLE_ROTATION = floatArrayOf(-0.02820452f, 0.02820452f, -0.02820452f)
 
-        /** The keys a lifted tile takes. */
+        /** The keys a lifted item takes. */
         private val LIFTED_KEYS = setOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP,
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY,

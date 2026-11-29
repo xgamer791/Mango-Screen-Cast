@@ -338,6 +338,16 @@ open class AppleTvCard @JvmOverloads constructor(context: Context, attrs: Attrib
     var focusScaleX = AppleTv.ICON_FOCUSED_W / AppleTv.ICON_W
     var focusScaleY = AppleTv.ICON_FOCUSED_H / AppleTv.ICON_H
 
+    /**
+     * Whether it draws its own hairline edge and, lit, the light along its top: an icon's. A widget's card
+     * doesn't, as its glass has a rim of its own; it only grows and lifts on its shadow.
+     */
+    var edged = true
+        set(value) {
+            field = value
+            invalidate()
+        }
+
     /** Lit as if it had the focus (a row that marks its selection itself). */
     var lit = false
         set(value) {
@@ -430,6 +440,7 @@ open class AppleTvCard @JvmOverloads constructor(context: Context, attrs: Attrib
 
     override fun draw(canvas: Canvas) {
         super.draw(canvas)
+        if (!edged) return
         val f = light
         edge.strokeWidth = 2f * density
         edge.color = Color.argb(((AppleTv.UNFOCUSED_BORDER + EDGE_LIT * f) * 255).roundToInt(), 255, 255, 255)
