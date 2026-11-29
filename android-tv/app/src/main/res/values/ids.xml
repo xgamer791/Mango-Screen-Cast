@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A Home tile's key in Home's saved order (ui/HomeTiles.kt, ui/HomeOrder.kt). -->
+    <item name="home_tile_key" type="id" />
+</resources>

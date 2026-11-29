@@ -3,6 +3,7 @@ package com.mangoscreencast.tv
 import android.content.Context
 import com.mangoscreencast.tv.display.FrameRateSetting
 import com.mangoscreencast.tv.display.ResolutionSetting
+import com.mangoscreencast.tv.ui.HomeOrder
 import java.util.UUID
 
 enum class LatencyMode {
@@ -119,6 +120,14 @@ class Settings(private val context: Context) {
             prefs.edit().putBoolean(KEY_REOPEN, value).commit()
         }
 
+    /**
+     * Home's tiles in the order they were last moved into (Edit Home Screen), each tile's key a line, as
+     * Apple TV keeps its Home screen's order; empty until one is moved. ui/HomeOrder.kt reads it.
+     */
+    var homeOrder: List<String>
+        get() = HomeOrder.parse(prefs.getString(KEY_HOME_ORDER, null))
+        set(value) = prefs.edit().putString(KEY_HOME_ORDER, HomeOrder.format(value)).apply()
+
     private companion object {
         const val DEFAULT_NAME = "Mango Screen Cast For macOS/iOS"
         const val KEY_ID = "device_id"
@@ -135,5 +144,6 @@ class Settings(private val context: Context) {
         const val KEY_UPDATES = "updates"
         const val KEY_UPDATE_CHECK = "update_check"
         const val KEY_REOPEN = "reopen_after_update"
+        const val KEY_HOME_ORDER = "home_order"
     }
 }

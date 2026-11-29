@@ -37,7 +37,9 @@ import kotlin.math.roundToInt
  * (AppGrid) six across, its first row on the dock's Liquid Glass, gliding up into the rest; the focused
  * icon's name under it; the time top right. The tiles are the shortcuts (News, Emulation, Asus ROG), the
  * streaming apps, Mango's own pages (as tvOS has its own apps on Home) and the TV's other apps. Holding
- * OK on a tile opens its app's options (AppOptionsActivity): Open, App info, Uninstall.
+ * OK on a tile opens its options (AppOptionsActivity): Edit Home Screen, then for an app Open, App info,
+ * Uninstall. Edit Home Screen, or OK held 1.5 s, lifts the tile; the arrows move it, in or out of the dock's
+ * row as anywhere, and OK or Back sets it down, as on Apple TV. Home keeps the order it's left in.
  */
 class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
     private lateinit var updateArea: View
@@ -82,6 +84,9 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         }
     }
 
+    /** Edit Home Screen in a tile's options: lifts that tile. */
+    private val editHome: (String) -> Unit = { key -> lift(key) }
+
     /** Apps installed or removed while the home screen is up take or leave their place on the grid. */
     private val packages = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = fillWall()
@@ -105,6 +110,9 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
             intoRows = into
             if (!wallpaperOnly) wallpaperBlur.alpha = into
         }
+        // A tile set down: Home keeps the order, as Apple TV keeps its Home screen's.
+        grid.onDropped = { MangoApp.settings.homeOrder = grid.tiles.mapNotNull(HomeTiles::keyOf) }
+        AppOptionsActivity.editHome = editHome
         val layout = findViewById<View>(R.id.wallpaper).parent as ViewGroup
         overWallpaper = (0 until layout.childCount).map(layout::getChildAt)
             .filter { it.id != R.id.wallpaper && it.id != R.id.wallpaper_next && it.id != R.id.wallpaper_blur }
@@ -139,21 +147,37 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
                 null
             }
         }
-        val focused = grid.tiles.indexOfFirst { it.isFocused }.takeIf { it >= 0 }
+        // A tile lifted as the apps change is set down first, where it is.
+        grid.drop()
+        val focusedAt = grid.tiles.indexOfFirst { it.isFocused }.takeIf { it >= 0 }
+        val focusedKey = focusedAt?.let { HomeTiles.keyOf(grid.tiles[it]) }
         HomeTiles.fill(grid, tiles, HomeTiles.Actions(
             shortcut = ::openShortcut,
             page = ::openPage,
             app = opener::app,
             other = { launcher.start(this, it.launch) },
             shortcutHeld = ::shortcutOptions,
-            appHeld = { AppOptionsActivity.open(this, it, heldIcon()) },
-            otherHeld = { AppOptionsActivity.open(this, it.packageName, heldIcon()) },
-        ))
-        focused?.let { grid.tiles.getOrNull(it.coerceAtMost(grid.tiles.size - 1))?.requestFocus() }
+            pageHeld = { page, key -> AppOptionsActivity.openTile(this, getString(page.label), key, heldIcon()) },
+            appHeld = { app, key -> AppOptionsActivity.open(this, app, key, heldIcon()) },
+            otherHeld = { other, key -> AppOptionsActivity.open(this, other.packageName, key, heldIcon()) },
+        ), MangoApp.settings.homeOrder)
+        // The focus stays on the tile it was on, wherever that is now; on its place if it went.
+        focusedAt?.let { at ->
+            (grid.tiles.firstOrNull { HomeTiles.keyOf(it) == focusedKey } ?: grid.tiles.getOrNull(at.coerceAtMost(grid.tiles.size - 1)))
+                ?.requestFocus()
+        }
+    }
+
+    /** Lifts the tile with `key` to be moved, if it's still on Home. */
+    private fun lift(key: String) {
+        val at = grid.tiles.indexOfFirst { HomeTiles.keyOf(it) == key }
+        if (at >= 0) grid.lift(at)
     }
 
     /** With only the wallpaper showing, a key (its press and its release) just brings the rest back. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // A lifted tile takes every key: the arrows move it, OK or Back set it down.
+        if (grid.liftedKey(event)) return true
         if (wallpaperOnly) {
             if (event.action == KeyEvent.ACTION_UP) showWallpaperOnly(false)
             return true
@@ -184,15 +208,21 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         }
     }
 
-    /** Holding OK on Emulation or Moonlight: the options of the app it opens (RetroArch, Moonlight). News has none. */
-    private fun shortcutOptions(shortcut: HomeTiles.Shortcut): Boolean {
+    /**
+     * Holding OK on Emulation or Moonlight: the options of the app it opens (RetroArch, Moonlight). News, which
+     * has no app of its own, and a shortcut whose app isn't installed have Edit Home Screen alone.
+     */
+    private fun shortcutOptions(shortcut: HomeTiles.Shortcut, key: String) {
         val app = when (shortcut) {
             HomeTiles.Shortcut.EMULATION -> launcher.firstInstalled(AppLauncher.EMULATION_PACKAGES)
             HomeTiles.Shortcut.MOONLIGHT -> launcher.firstInstalled(AppLauncher.MOONLIGHT_PACKAGES)
             HomeTiles.Shortcut.NEWS -> null
-        } ?: return false
-        AppOptionsActivity.open(this, app, heldIcon())
-        return true
+        }
+        if (app != null) {
+            AppOptionsActivity.open(this, app, key, heldIcon())
+        } else {
+            AppOptionsActivity.openTile(this, getString(shortcut.label), key, heldIcon())
+        }
     }
 
     /**
@@ -294,6 +324,17 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         handler.postDelayed(recheckUpdates, AppUpdater.RECHECK_INTERVAL_MS)
         wallpaper.start()
         blurWallpaper()
+    }
+
+    /** Something coming over Home (the gear's panel, an app) sets a lifted tile down where it is. */
+    override fun onPause() {
+        grid.drop()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        if (AppOptionsActivity.editHome === editHome) AppOptionsActivity.editHome = null
+        super.onDestroy()
     }
 
     override fun onStop() {
