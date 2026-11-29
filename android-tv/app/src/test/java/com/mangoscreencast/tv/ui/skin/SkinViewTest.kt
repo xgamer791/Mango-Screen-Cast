@@ -243,6 +243,86 @@ class SkinViewTest {
     }
 
     @Test
+    fun theSameMenuAgainTouchesNothing() {
+        // Their menu is read again whenever anything of it stirs, and twice a second besides.
+        show(network())
+        show(network(focus = "MangoNet"))
+        frames(80)
+        val first = scene
+        val views = rows.toList()
+        val going = rows[0].lit
+        val coming = rows[1].lit
+        assertTrue("the focus is on its way: $going, $coming", going > 0f && going < 1f && coming > 0f && coming < 1f)
+        view.show(network(focus = "MangoNet"))
+        assertSame(first, scene)
+        assertEquals(1, view.sceneCount)
+        assertEquals("the same row views", views, rows)
+        assertEquals("the focus isn't started again", going, rows[0].lit)
+        assertEquals(coming, rows[1].lit)
+        frames(400)
+        assertEquals(0f, rows[0].lit)
+        assertEquals(1f, rows[1].lit)
+    }
+
+    @Test
+    fun onlyTheRowsThatChangedAreDrawnAgain() {
+        fun apps(focus: Int, third: String = "") = SkinMenu(
+            "Apps",
+            (1..5).map { SkinItem.Row("App $it", value = if (it == 3) third else "", opens = true, focused = it == focus) },
+            "", SkinMenu.Layout.PAGE, SkinBounds.NONE,
+        )
+        show(apps(1))
+        show(apps(2))
+        frames(400)
+        // The third row's value changes while the focus stays: no row's focus moves, and nothing else is touched.
+        show(apps(2, third = "Updating"))
+        assertEquals("Updating", rows[2].shownValue.toString())
+        assertEquals(listOf(0f, 1f, 0f, 0f, 0f), rows.map { it.lit })
+        assertTrue(rows.all { it.alpha == 1f && it.translationY == 0f })
+    }
+
+    @Test
+    fun aRowStillFadingInIsntSentBackToTheStartByTheNextReading() {
+        fun apps(count: Int) = SkinMenu(
+            "Apps", (1..count).map { SkinItem.Row("App $it", opens = true, focused = it == 1) }, "", SkinMenu.Layout.PAGE, SkinBounds.NONE,
+        )
+        show(apps(3))
+        show(apps(4))
+        assertEquals("a new row comes in from nothing", 0f, rows[3].alpha)
+        frames(100)
+        val partly = rows[3].alpha
+        assertTrue("on its way in: $partly", partly > 0f && partly < 1f)
+        // Another row is read before the first has finished coming in.
+        show(apps(5))
+        assertTrue("it goes on from where it was: ${rows[3].alpha}", rows[3].alpha >= partly)
+        frames(400)
+        assertTrue(rows.all { it.alpha == 1f })
+        assertEquals(5, rows.size)
+    }
+
+    @Test
+    fun everyRowOfAListHasItsSecondLineTheSameWay() {
+        // One row's second line is too long to go beside its name, so every row's goes under.
+        val long = "Debug mode when USB is connected, and for as long as it stays connected"
+        show(
+            SkinMenu(
+                "Developer options",
+                listOf(
+                    SkinItem.Row("Stay awake", second = "Screen will never sleep", kind = SkinItem.Kind.SWITCH, focused = true),
+                    SkinItem.Row("Picture color mode", second = "Use sRGB", opens = true),
+                    SkinItem.Row("USB debugging", second = long, opens = true),
+                    SkinItem.Row("Revoke authorizations", opens = true),
+                ),
+                "", SkinMenu.Layout.PAGE, SkinBounds.NONE,
+            ),
+        )
+        assertEquals(listOf(true, true, true, false), rows.map { it.twoLine })
+        assertEquals("Use sRGB", rows[1].shownSecond.toString())
+        assertEquals("", rows[1].shownValue.toString())
+        assertEquals(listOf(100, 100, 100, 66), rows.map { it.height })
+    }
+
+    @Test
     fun theListScrollsToKeepTheRowWithTheFocusInView() {
         fun apps(focus: Int) = SkinMenu(
             "Apps", (1..14).map { SkinItem.Row("App $it", opens = true, focused = it == focus) }, "", SkinMenu.Layout.PAGE, SkinBounds.NONE,

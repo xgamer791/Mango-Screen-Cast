@@ -58,6 +58,12 @@ sealed interface SkinItem {
         val steps: Boolean = false,
         val enabled: Boolean = true,
         val focused: Boolean = false,
+        /**
+         * Only part of it was on screen, at the edge of the TV's own list as that scrolls: what was read of
+         * it may be cut short. SkinMemory keeps what it said when it was whole; it's never true of a row
+         * that's drawn.
+         */
+        val partial: Boolean = false,
     ) : SkinItem
 
     enum class Kind { PLAIN, SWITCH, CHECK, RADIO, SLIDER }

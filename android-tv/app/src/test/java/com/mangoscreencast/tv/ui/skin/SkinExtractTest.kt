@@ -521,6 +521,44 @@ class SkinExtractTest {
     }
 
     @Test
+    fun aRowCutOffAtTheEdgeOfTheirListIsMarkedSo() {
+        // Developer options on the TV: Stay awake is half under the page's name, the rest are whole.
+        val menu = read(SkinDump.read("tv-developer.xml"))!!
+        assertTrue(menu.rows[0].partial)
+        assertEquals("Stay awake", menu.rows[0].name)
+        assertTrue(menu.rows.drop(1).none { it.partial })
+        assertTrue(read(SkinDump.read("tv-remotes.xml"))!!.rows.none { it.partial })
+    }
+
+    @Test
+    fun aCutOffRowsWordsGoWhereTheWholeRowsDo() {
+        // Its name and what's under it are squeezed onto one line by the list's edge: under the name, as in the rows above.
+        val p = TvSettingsViews.MAIN
+        val cut = SkinNode(
+            className = "android.widget.LinearLayout", bounds = at(p + 104, 1046, p + 784, SCREEN_H), focusable = true, clickable = true,
+            children = listOf(
+                words("Desktop", at(p + 248, 1046, p + 420, SCREEN_H), "android:id/title"),
+                words("Currently connected", at(p + 248, 1050, p + 480, SCREEN_H), "android:id/summary"),
+            ),
+        )
+        val menu = read(
+            TvSettingsViews.screen(
+                TvSettingsViews.pane(
+                    p, TvSettingsViews.PREVIEW, "Wireless debugging",
+                    TvSettingsViews.row(p, 270, "Laptop", "Currently connected", focused = true),
+                    TvSettingsViews.row(p, 398, "Phone", "Never used"),
+                    cut,
+                ),
+            ),
+        )!!
+        val desktop = menu.rows[2]
+        assertTrue(desktop.partial)
+        assertEquals("Currently connected", desktop.second)
+        assertEquals("", desktop.value)
+        assertFalse(menu.rows[0].partial || menu.rows[1].partial)
+    }
+
+    @Test
     fun aDumpKeepsEachViewsPlaceAndState() {
         val screen = SkinDump.read("tv-remotes.xml")
         assertEquals("com.android.tv.settings", screen.packageName)

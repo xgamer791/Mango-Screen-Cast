@@ -14,6 +14,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -156,6 +157,72 @@ class StockMenuSkinTest {
         frames(StockMenuSkin.POLL_MS + 100)
         assertTrue("read afresh", screen.afresh > afresh)
         assertEquals("Add new network", skin.shown?.focused?.name)
+    }
+
+    /** Their list of `names`, showing the ones from `from` to `to`, the one called `focus` focused. */
+    private fun list(names: List<String>, from: Int, to: Int, focus: String): SkinNode {
+        val p = TvSettingsViews.MAIN
+        val rows = names.subList(from, to).mapIndexed { i, name -> TvSettingsViews.row(p, 270 + i * 128, name, focused = name == focus) }
+        return TvSettingsViews.screen(TvSettingsViews.pane(p, TvSettingsViews.PREVIEW, "Developer options", *rows.toTypedArray()), TvSettingsViews.pane(TvSettingsViews.PREVIEW, SCREEN_W, null, frame = "frame2"))
+    }
+
+    private val options = (1..10).map { "Option $it" }
+
+    @Test
+    fun aRowThatScrollsOutOfTheirListStaysInTheDrawing() {
+        theirs(list(options, 0, 6, "Option 4"))
+        assertEquals(6, skin.shown!!.rows.size)
+        changed(list(options, 1, 7, "Option 5"))
+        changed(list(options, 2, 8, "Option 6"))
+        assertEquals("the two that went off the top of theirs are still in Mango's", options.take(8), skin.shown!!.rows.map { it.name })
+        assertEquals("Option 6", skin.shown?.focused?.name)
+    }
+
+    @Test
+    fun aRowComingAndGoingAtTheEdgeOfTheirListChangesNothingInTheDrawing() {
+        theirs(list(options, 0, 7, "Option 4"))
+        val drawn = skin.shown
+        // The seventh row, half on their screen, is read and not read by turns.
+        changed(list(options, 0, 6, "Option 4"))
+        assertSame("the very menu that was drawn: nothing was drawn again", drawn, skin.shown)
+        changed(list(options, 0, 7, "Option 4"))
+        assertSame(drawn, skin.shown)
+    }
+
+    @Test
+    fun readingTheSameMenuTwiceASecondDrawsNothingAgain() {
+        theirs()
+        val drawn = skin.shown
+        val looks = screen.looks
+        frames(StockMenuSkin.POLL_MS * 3 + 100)
+        assertTrue("it was read again", screen.looks >= looks + 3)
+        assertSame(drawn, skin.shown)
+    }
+
+    @Test
+    fun aReadingWithNoMenuInTheMiddleOfAPageChangesNothing() {
+        theirs(list(options, 0, 6, "Option 4"))
+        changed(list(options, 2, 8, "Option 6"))
+        val drawn = skin.shown
+        val drawing = skin.drawing
+        // For a moment, as their list moves, nothing of it has the focus.
+        changed(list(options, 2, 8, "nothing"))
+        assertTrue(skin.showing)
+        assertSame(drawing, skin.drawing)
+        assertSame(drawn, skin.shown)
+        changed(list(options, 3, 9, "Option 7"))
+        assertEquals("and the page is still remembered", options.take(9), skin.shown!!.rows.map { it.name })
+    }
+
+    @Test
+    fun whenTheirMenuGoesThePageIsForgotten() {
+        theirs(list(options, 0, 6, "Option 4"))
+        changed(list(options, 2, 8, "Option 6"))
+        screen.front = context.packageName
+        skin.onEvent(window, context.packageName)
+        assertFalse(skin.showing)
+        theirs(list(options, 4, 10, "Option 8"))
+        assertEquals("only what's on their screen now", options.subList(4, 10), skin.shown!!.rows.map { it.name })
     }
 
     @Test

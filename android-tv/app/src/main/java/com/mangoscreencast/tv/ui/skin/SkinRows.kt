@@ -14,6 +14,7 @@ import android.graphics.RectF
 import android.graphics.Region
 import android.graphics.drawable.Drawable
 import android.os.Build
+import android.text.TextPaint
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -302,23 +303,20 @@ internal class SkinRowView(context: Context, private val style: SkinStyle) : Lin
     }
 
     /**
-     * Makes it `row`, in a list whose rows are `across` px wide. With `glide` what changed moves there (the
-     * focus coming or going, a slider's track); without, it's drawn as it is at once.
+     * Makes it `row`, in a list whose rows are `across` px wide and have their second lines under their names
+     * (`stacked`) or beside them. With `glide` what changed moves there (the focus coming or going, a slider's
+     * track); without, it's drawn as it is at once.
      */
-    fun bind(row: SkinItem.Row, across: Int, glide: Boolean) {
+    fun bind(row: SkinItem.Row, across: Int, stacked: Boolean, glide: Boolean) {
         name.text = row.name
-        endGlyph = when {
-            (row.kind == SkinItem.Kind.RADIO || row.kind == SkinItem.Kind.CHECK) && row.on -> R.drawable.ic_lucide_check
-            row.steps -> R.drawable.ic_lucide_arrow_left_right
-            row.opens -> R.drawable.ic_lucide_arrow_up_right
-            else -> 0
-        }
+        endGlyph = glyphFor(row)
         val sliding = row.kind == SkinItem.Kind.SLIDER && row.fraction != null
         // A switch says On or Off where a value goes.
         var beside = if (row.kind == SkinItem.Kind.SWITCH) context.getString(if (row.on) R.string.on else R.string.off) else row.value
         var under = row.second
-        // A second line that fits beside the name goes there, as a value does, and the row stays a capsule.
-        if (beside.isEmpty() && !sliding && fitsBeside(row.name, under, across)) {
+        // A second line goes beside the name, as a value does, and the row stays a capsule: unless the list's
+        // rows have theirs under their names, which they all do if one of them has to.
+        if (beside.isEmpty() && !sliding && !stacked) {
             beside = under
             under = ""
         }
@@ -341,14 +339,6 @@ internal class SkinRowView(context: Context, private val style: SkinStyle) : Lin
         faded = !row.enabled
         focusedRow = row.focused
         light(if (row.focused) 1f else 0f, glide)
-    }
-
-    /** Whether `under`, a row's second line, fits on the row's own line as its value would. */
-    private fun fitsBeside(name: String, under: String, across: Int): Boolean {
-        if (under.isEmpty() || under.length > BESIDE_LENGTH || under.contains('\n')) return false
-        val glyph = if (endGlyph == 0) 0f else (END_GLYPH + 10 + END_GLYPH_OUT) * dp
-        val room = across - 2 * style.inset * dp - 12 * dp - glyph
-        return this.name.paint.measureText(name) + value.paint.measureText(under) <= room
     }
 
     private fun light(to: Float, glide: Boolean) {
@@ -418,15 +408,25 @@ internal class SkinRowView(context: Context, private val style: SkinStyle) : Lin
 
         /** A second line longer than this stays under its name. */
         const val BESIDE_LENGTH = 40
+
+        /** The glyph a row ends in: a check for the one chosen, the arrows for what Left and Right or OK do; 0 for none. */
+        fun glyphFor(row: SkinItem.Row): Int = when {
+            (row.kind == SkinItem.Kind.RADIO || row.kind == SkinItem.Kind.CHECK) && row.on -> R.drawable.ic_lucide_check
+            row.steps -> R.drawable.ic_lucide_arrow_left_right
+            row.opens -> R.drawable.ic_lucide_arrow_up_right
+            else -> 0
+        }
     }
 }
 
 /**
  * A menu's list: its headers, rows and notes one under the other, each where its turn puts it, the list
- * scrolled so the row with the focus is in view. Given the menu again as it changes ([show]), it keeps the
- * rows that are still there, which move to their new places on tvOS's focus timing while the focus passes
- * from one to the other; rows that are new fade in. The rows fade out at its top and bottom edges where
- * there are more.
+ * scrolled so the row with the focus is in view. Given the menu again as it changes ([show]), it touches
+ * only what changed: a row that's the same is left exactly as it is (the menu is read again many times a
+ * second, mostly the same), a row whose words or focus changed is drawn again, rows whose places changed
+ * move there on tvOS's focus timing, and rows that are new fade in. Second lines go the same way in every
+ * row: beside the names, or under them all if one of them won't fit beside. The rows fade out at its top
+ * and bottom edges where there are more.
  */
 internal class SkinList(context: Context, private val style: SkinStyle) : ViewGroup(context) {
     private val dp = resources.displayMetrics.density
@@ -438,6 +438,34 @@ internal class SkinList(context: Context, private val style: SkinStyle) : ViewGr
         var height = 0
         var from = 0f
         var entering = false
+
+        /** How see-through it was when it last set off, while it's coming in. */
+        var fadeFrom = 0f
+
+        /** How it was last drawn: its second line under its name or beside it, and how wide. */
+        var stacked = false
+        var across = 0
+    }
+
+    /** A row's name and value as they're written, to tell whether a second line fits beside a name. */
+    private val nameInk = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = ResourcesCompat.getFont(context, R.font.inter_display_semibold)
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, style.text, resources.displayMetrics)
+    }
+    private val valueInk = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = ResourcesCompat.getFont(context, R.font.inter_display_medium)
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, style.text, resources.displayMetrics)
+    }
+
+    /** Whether `row` has a second line that has to go under its name: there's a value beside it already, or no room. */
+    private fun needsUnder(row: SkinItem.Row, rowWidth: Int): Boolean {
+        val under = row.second
+        if (under.isEmpty()) return false
+        if (row.value.isNotEmpty() || row.kind == SkinItem.Kind.SWITCH || row.kind == SkinItem.Kind.SLIDER) return true
+        if (under.length > SkinRowView.BESIDE_LENGTH || under.contains('\n')) return true
+        val glyph = if (SkinRowView.glyphFor(row) == 0) 0f else (SkinRowView.END_GLYPH + 10 + SkinRowView.END_GLYPH_OUT) * dp
+        val room = rowWidth - 2 * style.inset * dp - 12 * dp - glyph
+        return nameInk.measureText(row.name) + valueInk.measureText(under) > room
     }
 
     private var entries = ArrayList<Entry>()
@@ -476,20 +504,28 @@ internal class SkinList(context: Context, private val style: SkinStyle) : ViewGr
     }
 
     /**
-     * Shows `items`, its rows `rowWidth` px wide. With `glide`, what's still there moves to its new place and
-     * the focus passes over; without, the list is simply drawn as it is.
+     * Shows `items`, its rows `rowWidth` px wide. Only what's different from what's shown is touched: the same
+     * items again are nothing at all. With `glide`, a row that changed is drawn again as it changes (the focus
+     * passing over), rows whose places changed move there, and new rows fade in; a move already under way is
+     * left to finish if nothing's place changed. Without `glide`, the list is simply drawn as it is.
      */
     fun show(items: List<SkinItem>, rowWidth: Int, glide: Boolean) {
         val moving = glide && isLaidOut && entries.isNotEmpty()
+        // Second lines go under their names in every row, if there's a row where one has to.
+        val stacked = items.any { it is SkinItem.Row && needsUnder(it, rowWidth) }
         val before = HashMap<String, Entry>()
         for (entry in entries) before[entry.key] = entry
-        // Where each thing is drawn now, which it starts from.
-        val was = HashMap<String, Float>()
-        for (entry in entries) was[entry.key] = entry.top + entry.from * (1f - progress)
-        val scrollWas = scrolled
+        // Where each thing is drawn now, which it starts from, and where it was on its way to.
+        val drawn = HashMap<String, Float>()
+        val aimed = HashMap<String, Int>()
+        for (entry in entries) {
+            drawn[entry.key] = entry.top + entry.from * (1f - progress)
+            aimed[entry.key] = entry.top
+        }
         across = rowWidth
         val next = ArrayList<Entry>()
         val seen = HashMap<String, Int>()
+        var changed = false
         for (item in items) {
             val base = when (item) {
                 is SkinItem.Header -> "h:" + item.text
@@ -500,29 +536,57 @@ internal class SkinList(context: Context, private val style: SkinStyle) : ViewGr
             val count = seen[base] ?: 0
             seen[base] = count + 1
             val key = "$base#$count"
-            val entry = before.remove(key) ?: Entry(key, make(item)).also {
-                it.entering = moving
-                addView(it.view)
+            var entry = before.remove(key)
+            if (entry == null) {
+                entry = Entry(key, make(item))
+                entry.entering = moving
+                if (moving) entry.view.alpha = 0f
+                addView(entry.view)
+                changed = true
             }
-            entry.item = item
-            when (item) {
-                is SkinItem.Row -> (entry.view as SkinRowView).bind(item, rowWidth, moving && !entry.entering)
-                is SkinItem.Header -> (entry.view as TextView).text = item.text
-                is SkinItem.Note -> (entry.view as TextView).text = item.text
+            if (entry.item != item || entry.stacked != stacked || entry.across != rowWidth) {
+                when (item) {
+                    is SkinItem.Row -> (entry.view as SkinRowView).bind(item, rowWidth, stacked, moving && !entry.entering)
+                    is SkinItem.Header -> (entry.view as TextView).text = item.text
+                    is SkinItem.Note -> (entry.view as TextView).text = item.text
+                }
+                entry.item = item
+                entry.stacked = stacked
+                entry.across = rowWidth
+                changed = true
             }
             next += entry
         }
-        for (gone in before.values) removeView(gone.view)
+        for (gone in before.values) {
+            removeView(gone.view)
+            changed = true
+        }
+        // The same things, the same way round: there's nothing to do.
+        if (!changed && next.size == entries.size && next.indices.all { next[it] === entries[it] }) return
         entries = next
         place()
-        for (entry in entries) {
-            val start = was[entry.key]
-            entry.from = if (moving && start != null) start - entry.top else 0f
-        }
-        scrollFrom = scrollWas
-        scrollTo = scrollFor()
-        motion?.cancel()
-        if (moving) {
+        val target = scrollFor()
+        val shifted = target != scrollTo || entries.any { aimed[it.key] != it.top }
+        if (!moving) {
+            motion?.cancel()
+            progress = 1f
+            for (entry in entries) {
+                entry.from = 0f
+                entry.entering = false
+                entry.view.alpha = 1f
+            }
+            scrollFrom = target
+            scrollTo = target
+        } else if (shifted) {
+            // Everything sets off again from where it's drawn now, a row that's still fading in from as far in as it is.
+            for (entry in entries) {
+                val was = drawn[entry.key]
+                entry.from = if (was != null) was - entry.top else 0f
+                entry.fadeFrom = if (entry.entering) entry.view.alpha else 1f
+            }
+            scrollFrom = scrolled
+            scrollTo = target
+            motion?.cancel()
             progress = 0f
             motion = ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = AppleTv.FOCUS_IN_MS
@@ -533,8 +597,6 @@ internal class SkinList(context: Context, private val style: SkinStyle) : ViewGr
                 }
                 start()
             }
-        } else {
-            progress = 1f
         }
         move()
         requestLayout()
@@ -626,7 +688,7 @@ internal class SkinList(context: Context, private val style: SkinStyle) : ViewGr
         scrolled = scrollFrom + (scrollTo - scrollFrom) * progress
         for (entry in entries) {
             entry.view.translationY = entry.from * (1f - progress) - scrolled
-            if (entry.entering) entry.view.alpha = progress
+            if (entry.entering) entry.view.alpha = entry.fadeFrom + (1f - entry.fadeFrom) * progress
         }
         if (progress >= 1f) for (entry in entries) entry.entering = false
         invalidate()
