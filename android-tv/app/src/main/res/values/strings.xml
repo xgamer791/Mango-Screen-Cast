@@ -76,6 +76,7 @@
     <string name="goat_power_other">%1$s mode</string>
     <string name="goat_power_full">GOAT · full power</string>
     <string name="goat_power_quiet">GOAT · quiet fans</string>
+    <string name="goat_power_changed">GOAT · power plan changed</string>
     <!-- The gear key service, as the TV's accessibility settings list it. -->
     <string name="gear_service_label">Mango gear button</string>
     <string name="gear_service_description">Opens Mango Settings when you press the gear button on the remote. Mango only acts on that button; every other key works as usual. While one of this TV’s own settings menus is open, it also reads that menu, so Mango can draw it its own way.</string>
