@@ -31,7 +31,7 @@ object HomeTiles {
         NEWS(R.string.shortcut_news, R.drawable.ic_tile_news),
         // RetroArch's invader, and its name in the app's own type, as the other tiles' names are.
         EMULATION(R.string.shortcut_emulation, R.drawable.ic_tile_retroarch, R.string.shortcut_retroarch),
-        // Moonlight, the TV's game streaming from GOAT, on Lucide's monitor-pc.
+        // Moonlight, the TV's game streaming from GOAT, on Lucide's monitor-pc and named after GOAT ("Asus ROG").
         MOONLIGHT(R.string.shortcut_moonlight, R.drawable.ic_tile_moonlight),
     }
 
