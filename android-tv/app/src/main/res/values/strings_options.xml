@@ -30,6 +30,11 @@
     <string name="options_delete_pair_again">Mango has to pair with the TV again. Delete %1$s again to pair.</string>
     <string name="options_delete_no_pairing">Mango couldn’t open the TV’s settings to pair with it.</string>
     <string name="options_delete_store">It comes off Home. Until it’s back, holding OK on any app has Put Back Deleted Apps.</string>
+    <!-- A widget's options (holding OK on Weather or the Spurs): its sizes, as Apple names them, and taking it off Home. -->
+    <string name="options_widget_small">Small</string>
+    <string name="options_widget_medium">Medium</string>
+    <string name="options_widget_large">Large</string>
+    <string name="options_remove_widget">Remove Widget</string>
     <!-- While the Streaming Store tile is itself deleted. -->
     <string name="options_put_back">Put Back Deleted Apps</string>
 </resources>

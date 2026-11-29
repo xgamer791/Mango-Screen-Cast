@@ -38,6 +38,9 @@ import android.widget.Toast
 import androidx.core.content.res.ResourcesCompat
 import com.mangoscreencast.tv.R
 import com.mangoscreencast.tv.ui.home.GlassTheme
+import com.mangoscreencast.tv.ui.home.HomeGrid
+import com.mangoscreencast.tv.ui.home.HomeScreenSettings
+import com.mangoscreencast.tv.ui.home.WidgetSize
 import com.mangoscreencast.tv.Settings as MangoSettings
 import com.mangoscreencast.tv.apps.AppLauncher
 import com.mangoscreencast.tv.apps.StreamingApp
@@ -80,6 +83,13 @@ import kotlin.math.roundToInt
  * Holding OK on: the press that opened it, still down 1.5 s after it began, lifts
  * the tile at once, as tvOS's Home lifts an app held that long (HBAppCell's long
  * press, read with the REA skill) whatever menu it had shown.
+ *
+ * A widget's (Weather, the Spurs) has Apple's words for one (iPadOS's Edit Widget
+ * sizes, Edit Home Screen, Remove Widget): its name, Small, Medium and Large with
+ * the size it is ticked, a rule, Edit Home Screen, and Remove Widget in Delete
+ * App's red. A size keeps its corner if it fits there, else goes to the nearest
+ * place it does (HomeGrid.resized), and Home lays its widgets out again; Remove
+ * Widget turns it off, as the Home Screen page's switch does.
  */
 class AppOptionsActivity : Activity() {
     private lateinit var panel: View
@@ -214,6 +224,10 @@ class AppOptionsActivity : Activity() {
 
     /** The app's head and its rows; false if the TV no longer has it. */
     private fun fill(): Boolean {
+        HomeScreenSettings.Widget.of(intent.getStringExtra(EXTRA_WIDGET))?.let { widget ->
+            fillWidget(widget)
+            return true
+        }
         val streaming = intent.getStringExtra(EXTRA_STREAMING_APP)?.let { name -> StreamingApps.ALL.firstOrNull { it.name == name } }
         val packageName = streaming?.let { (opener.launcher.entry(it) as? AppLauncher.Entry.Installed)?.packageName }
             ?: intent.getStringExtra(EXTRA_PACKAGE)
@@ -272,6 +286,51 @@ class AppOptionsActivity : Activity() {
         }
         addDeleteRow(name, Installed(packageName, builtIn))
         return true
+    }
+
+    /** A widget's name, its sizes (the one it is ticked), a rule, Edit Home Screen and Remove Widget. */
+    private fun fillWidget(widget: HomeScreenSettings.Widget) {
+        head(getString(widget.label), null)
+        findViewById<View>(R.id.options_rule).visibility = View.GONE
+        val now = HomeScreenSettings(this).placed(widget).size
+        for (size in WidgetSize.entries) {
+            val name = getString(SIZE_NAMES.getValue(size))
+            val chosen = size == now
+            addRow(null, name, end = if (chosen) R.drawable.ic_lucide_check else null,
+                said = if (chosen) "$name, ${getString(R.string.panel_home_chosen)}" else name) { resize(widget, size) }
+        }
+        addRule()
+        addEditRow(R.drawable.ic_lucide_layout_grid)
+        addRow(R.drawable.ic_lucide_trash, getString(R.string.options_remove_widget), destructive = true) {
+            HomeScreenSettings(this).turn(widget, false)
+            widgetsHome?.invoke()
+            close()
+        }
+    }
+
+    /** [widget] at [size]: its corner kept if it fits there, else the nearest place it does; Home lays it out again. */
+    private fun resize(widget: HomeScreenSettings.Widget, size: WidgetSize) {
+        val settings = HomeScreenSettings(this)
+        val placed = settings.placed(widget)
+        if (placed.size != size) {
+            settings.save(HomeGrid.resized(placed, size, settings.shown()))
+            widgetsHome?.invoke()
+        }
+        close()
+    }
+
+    /** A hairline across the rows, between a widget's sizes and the rest. */
+    private fun addRule() {
+        val rule = View(this)
+        val paint = { rule.setBackgroundColor(ink.faint) }
+        paint()
+        dress += paint
+        rows.addView(rule, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp.roundToInt().coerceAtLeast(1)).apply {
+            marginStart = (12 * dp).roundToInt()
+            marginEnd = (12 * dp).roundToInt()
+            topMargin = (5 * dp).roundToInt()
+            bottomMargin = (5 * dp).roundToInt()
+        })
     }
 
     /** An app on the TV, as Delete App deletes it. */
@@ -351,9 +410,9 @@ class AppOptionsActivity : Activity() {
     }
 
     /** Edit Home Screen, for a tile Home asked about. */
-    private fun addEditRow() {
+    private fun addEditRow(icon: Int = R.drawable.ic_lucide_tv_minimal) {
         if (intent.getStringExtra(EXTRA_KEY) == null) return
-        addRow(R.drawable.ic_lucide_tv_minimal, getString(R.string.options_edit_home)) { edit() }
+        addRow(icon, getString(R.string.options_edit_home)) { edit() }
     }
 
     /** The app's name, and a line under it. */
@@ -375,15 +434,27 @@ class AppOptionsActivity : Activity() {
     }
 
     /**
-     * A row as wide as the sheet: its Lucide glyph, its name and a line under it, plain on the glass, in
-     * the glass's ink. With the focus it's tvOS's focus material: white, its words and glyph near black, a
-     * little larger, on a shadow. `destructive` (Delete App) is red either way.
+     * A row as wide as the sheet: its Lucide glyph (a widget's sizes have none), its name and a line under it,
+     * and a glyph at its end if it has one (the size a widget is, ticked), plain on the glass, in the glass's ink.
+     * With the focus it's tvOS's focus material: white, its words and glyphs near black, a little larger, on a
+     * shadow. `destructive` (Delete App, Remove Widget) is red either way.
      */
-    private fun addRow(icon: Int, name: String, line: String? = null, destructive: Boolean = false, choose: () -> Unit) {
+    private fun addRow(
+        icon: Int?, name: String, line: String? = null, destructive: Boolean = false, end: Int? = null,
+        said: String = listOfNotNull(name, line).joinToString(". "), choose: () -> Unit,
+    ) {
         val background = ContinuousRectDrawable(ROW_REST, resources.getDimension(R.dimen.options_row_radius))
-        val image = ImageView(this).apply {
-            setImageResource(icon)
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        val image = icon?.let { res ->
+            ImageView(this).apply {
+                setImageResource(res)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+        }
+        val endImage = end?.let { res ->
+            ImageView(this).apply {
+                setImageResource(res)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
         }
         val label = text(name, 15f)
         val under = line?.let { text(it, 10.5f) }
@@ -409,11 +480,16 @@ class AppOptionsActivity : Activity() {
                 }
             }
             isFocusable = true
-            contentDescription = listOfNotNull(name, line).joinToString(". ")
-            addView(image, LinearLayout.LayoutParams((20 * dp).roundToInt(), (20 * dp).roundToInt()))
+            contentDescription = said
+            if (image != null) addView(image, LinearLayout.LayoutParams((20 * dp).roundToInt(), (20 * dp).roundToInt()))
             addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = (12 * dp).roundToInt()
+                marginStart = if (image != null) (12 * dp).roundToInt() else 0
             })
+            if (endImage != null) {
+                addView(endImage, LinearLayout.LayoutParams((18 * dp).roundToInt(), (18 * dp).roundToInt()).apply {
+                    marginStart = (8 * dp).roundToInt()
+                })
+            }
             setOnClickListener { choose() }
         }
         val evaluator = ArgbEvaluator()
@@ -428,7 +504,8 @@ class AppOptionsActivity : Activity() {
             label.setTextColor(c)
             under?.setTextColor(evaluator.evaluate(turned, ink.secondary, GlassInk.ON_FOCUSED_SECONDARY) as Int)
             for (text in listOfNotNull(label, under)) ink.shade(text, turned)
-            image.imageTintList = ColorStateList.valueOf(c)
+            image?.imageTintList = ColorStateList.valueOf(c)
+            endImage?.imageTintList = ColorStateList.valueOf(c)
             row.translationZ = lift * f
         }
         val height = resources.getDimensionPixelSize(if (line == null) R.dimen.options_row_height else R.dimen.options_row_height_two)
@@ -526,6 +603,7 @@ class AppOptionsActivity : Activity() {
         private const val EXTRA_STREAMING_APP = "streaming_app"
         private const val EXTRA_KEY = "tile_key"
         private const val EXTRA_NAME = "tile_name"
+        private const val EXTRA_WIDGET = "widget"
 
         /** How long OK is held to lift a tile, as tvOS's HBAppCell's long press (minimumPressDuration 1.5 s). */
         const val LIFT_HOLD_MS = 1500L
@@ -541,6 +619,16 @@ class AppOptionsActivity : Activity() {
 
         /** Home, showing the tiles put back (Put Back Deleted Apps); set while Home is up. */
         var putBackHome: (() -> Unit)? = null
+
+        /** Home, laying its widgets out again (a widget's size picked, or Remove Widget); set while Home is up. */
+        var widgetsHome: (() -> Unit)? = null
+
+        /** A widget's sizes, as Apple names them. */
+        private val SIZE_NAMES = mapOf(
+            WidgetSize.SMALL to R.string.options_widget_small,
+            WidgetSize.MEDIUM to R.string.options_widget_medium,
+            WidgetSize.LARGE to R.string.options_widget_large,
+        )
 
         /** Apps whose going stops something else working, and what: said as they're deleted. */
         private val WARNINGS = mapOf(
@@ -629,6 +717,10 @@ class AppOptionsActivity : Activity() {
         /** The options of a tile with no app behind it (News, Mango's own pages): Edit Home Screen. */
         fun openTile(context: Context, name: String, key: String, icon: Rect? = null) =
             start(context, Intent(context, AppOptionsActivity::class.java).putExtra(EXTRA_NAME, name).putExtra(EXTRA_KEY, key), icon)
+
+        /** A widget's options, by it at `icon` on screen: its sizes, Edit Home Screen, Remove Widget. */
+        fun openWidget(context: Context, widget: HomeScreenSettings.Widget, icon: Rect? = null) =
+            start(context, Intent(context, AppOptionsActivity::class.java).putExtra(EXTRA_WIDGET, widget.key).putExtra(EXTRA_KEY, widget.key), icon)
 
         /**
          * Over Home, in its task. The screen is copied first, to frost for the sheet's glass (PanelFrost).
