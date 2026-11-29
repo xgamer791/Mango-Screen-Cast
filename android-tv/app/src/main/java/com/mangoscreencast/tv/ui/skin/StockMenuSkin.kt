@@ -110,7 +110,9 @@ class StockMenuSkin internal constructor(private val context: Context, private v
     fun onEvent(type: Int, pkg: String) {
         val window = type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
         if (!watching) {
-            if (window && skinned(pkg) && wanted()) start()
+            if (window && skinned(pkg)) {
+                if (wanted()) start() else say("their menu is up and not followed: switch ${settings.rebuiltTvMenus}, pairing ${Pairing.underWay}")
+            }
             return
         }
         if (!wanted()) return stop()
@@ -172,6 +174,7 @@ class StockMenuSkin internal constructor(private val context: Context, private v
 
     /** Stops following their menu: the drawing comes down now, and the service hears only windows again. */
     fun stop() {
+        if (watching || view != null) say("stopped following")
         session++
         main.removeCallbacks(readNow)
         main.removeCallbacks(poll)
@@ -195,7 +198,18 @@ class StockMenuSkin internal constructor(private val context: Context, private v
         }
     }
 
+    /** What was last said to the log about what's being followed, so a reading that's the same isn't said again. */
+    private var said = ""
+
+    /** Says in the log what the skin makes of the screen, when that changes: how it's found out on a TV what it did. */
+    private fun say(words: String) {
+        if (words == said) return
+        said = words
+        Log.i(TAG, words)
+    }
+
     private fun start() {
+        say("following their menu")
         watching = true
         session++
         lastMenu = 0L
@@ -271,6 +285,11 @@ class StockMenuSkin internal constructor(private val context: Context, private v
     private fun seen(sight: Sight?, menu: SkinMenu?) {
         val now = clock()
         val recent = lastMenu != 0L && now - lastMenu < GRACE_MS
+        say(
+            "in front: ${sight?.front}, keyboard: ${sight?.keyboard}, tree: ${sight?.root != null}, menu: " +
+                (menu?.let { "${it.layout} '${it.title}' with ${it.items.size} items" } ?: "none") +
+                ", expecting: ${expecting(now)}, recent: $recent, drawn: ${view != null}",
+        )
         when {
             // The screen couldn't be read at all.
             sight == null -> stop()
@@ -377,7 +396,7 @@ class StockMenuSkin internal constructor(private val context: Context, private v
         const val EXPECT_MS = 2000L
 
         /** How long the last drawing stays while their menu can't be read, and how soon it's looked at again. */
-        const val GRACE_MS = 350L
+        const val GRACE_MS = 900L
         const val AGAIN_MS = 50L
 
         /** A frame, and how often a menu is read afresh in case it changed without saying so. */
