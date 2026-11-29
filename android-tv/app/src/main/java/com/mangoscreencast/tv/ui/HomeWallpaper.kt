@@ -12,7 +12,8 @@ import java.util.Calendar
 import java.util.TimeZone
 
 /**
- * Home's wallpaper: Halloween night through October, then the three tropical
+ * Home's wallpaper: Halloween night through October, the gingerbread men from
+ * the day after Thanksgiving through December, and otherwise the three tropical
  * sunsets, a different one every quarter of an hour (on the clock: :00, :15,
  * :30, :45), the new one fading in over the old. `back` shows the wallpaper;
  * `front` sits over it, clear, and carries the next one in. `changed` runs
@@ -87,12 +88,30 @@ class HomeWallpaper(
             R.drawable.home_wallpaper_tropical_3,
         )
 
-        /** The wallpaper at `now` (ms since 1970) on the TV's clock: Halloween's all October, else the quarter hour's sunset. */
+        /**
+         * The wallpaper at `now` (ms since 1970) on the TV's clock: Halloween's all October, the gingerbread
+         * men's from the day after Thanksgiving through December, else the quarter hour's sunset.
+         */
         @DrawableRes
         fun at(now: Long, zone: TimeZone = TimeZone.getDefault()): Int {
-            val month = Calendar.getInstance(zone).apply { timeInMillis = now }.get(Calendar.MONTH)
-            if (month == Calendar.OCTOBER) return R.drawable.home_wallpaper_halloween
+            val day = Calendar.getInstance(zone).apply { timeInMillis = now }
+            if (day.get(Calendar.MONTH) == Calendar.OCTOBER) return R.drawable.home_wallpaper_halloween
+            if (christmas(day)) return R.drawable.home_wallpaper_christmas
             return TROPICAL[((now / TURN_MS) % TROPICAL.size).toInt()]
+        }
+
+        /** From the day after Thanksgiving (November's fourth Thursday) to the end of December. */
+        private fun christmas(day: Calendar): Boolean = when (day.get(Calendar.MONTH)) {
+            Calendar.DECEMBER -> true
+            Calendar.NOVEMBER -> {
+                val first = Calendar.getInstance(day.timeZone).apply {
+                    clear()
+                    set(day.get(Calendar.YEAR), Calendar.NOVEMBER, 1)
+                }
+                val firstThursday = 1 + (Calendar.THURSDAY - first.get(Calendar.DAY_OF_WEEK) + 7) % 7
+                day.get(Calendar.DAY_OF_MONTH) > firstThursday + 21
+            }
+            else -> false
         }
     }
 }

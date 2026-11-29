@@ -19,19 +19,33 @@ import java.time.Duration
 import java.util.Calendar
 import java.util.TimeZone
 
-/** Halloween's wallpaper through October, then the tropical sunsets in turn, a quarter hour each, fading in. */
+/**
+ * Halloween's wallpaper through October, the gingerbread men's from the day after Thanksgiving through December,
+ * else the tropical sunsets in turn, a quarter hour each, fading in.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class HomeWallpaperTest {
     private val chicago = TimeZone.getTimeZone("America/Chicago")
 
-    private fun time(month: Int, day: Int, hour: Int, minute: Int): Long =
-        Calendar.getInstance(chicago).apply { clear(); set(2026, month, day, hour, minute) }.timeInMillis
+    private fun time(month: Int, day: Int, hour: Int, minute: Int, year: Int = 2026): Long =
+        Calendar.getInstance(chicago).apply { clear(); set(year, month, day, hour, minute) }.timeInMillis
 
     @Test
     fun halloweenAllOctober() {
         for (t in listOf(time(Calendar.OCTOBER, 1, 0, 0), time(Calendar.OCTOBER, 25, 21, 0), time(Calendar.OCTOBER, 31, 23, 59)))
             assertEquals(R.drawable.home_wallpaper_halloween, HomeWallpaper.at(t, chicago))
+    }
+
+    @Test
+    fun gingerbreadFromTheDayAfterThanksgivingThroughDecember() {
+        // Thanksgiving is November 26 in 2026 and November 25 in 2027.
+        for (t in listOf(time(Calendar.NOVEMBER, 27, 0, 0), time(Calendar.NOVEMBER, 29, 11, 39), time(Calendar.DECEMBER, 25, 8, 0),
+                time(Calendar.DECEMBER, 31, 23, 59), time(Calendar.NOVEMBER, 26, 0, 0, year = 2027)))
+            assertEquals(R.drawable.home_wallpaper_christmas, HomeWallpaper.at(t, chicago))
+        for (t in listOf(time(Calendar.NOVEMBER, 26, 23, 59), time(Calendar.JANUARY, 1, 0, 0, year = 2027),
+                time(Calendar.NOVEMBER, 25, 23, 59, year = 2027)))
+            assertTrue(HomeWallpaper.at(t, chicago) in HomeWallpaper.TROPICAL)
     }
 
     @Test
