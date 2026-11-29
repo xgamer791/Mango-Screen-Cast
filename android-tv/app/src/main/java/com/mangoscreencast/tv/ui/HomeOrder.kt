@@ -5,6 +5,8 @@ package com.mangoscreencast.tv.ui
  * AppOrder.plist): one list of every tile, the dock's row its first six, the rest the rows under it. A tile
  * Home hasn't placed yet (a new app) goes at the end, as tvOS adds a new app last.
  *
+ * Tiles deleted from Home (Delete App) are kept apart, each with when it went, and leave the order.
+ *
  * And where a lifted tile goes with each press of the remote's arrows (Edit Home Screen), as tvOS's does:
  * left and right a place at a time, stopping at either end of its row; up and down a whole row, up doing
  * nothing in the top row and down nothing in the last, and down onto a shorter last row landing on its end.
@@ -30,6 +32,29 @@ object HomeOrder {
             Direction.UP -> if (index < columns) index else index - columns
             Direction.DOWN -> if (index / columns == lastRow) index else minOf(index + columns, count - 1)
         }
+    }
+
+    /**
+     * The tiles deleted from Home (Delete App) still deleted: one whose app has been installed since it was
+     * deleted comes back, at the end, as a newly installed app comes onto Apple TV's Home. `installedAt` is
+     * when a tile's app was first installed, null if it has none on the TV.
+     */
+    fun stillDeleted(deleted: Map<String, Long>, installedAt: (String) -> Long?): Map<String, Long> =
+        deleted.filter { (key, at) -> installedAt(key)?.let { it <= at } ?: true }
+
+    /** The deleted tiles as kept in the settings: a key and when it was deleted (ms) a line. */
+    fun parseDeleted(saved: String?): Map<String, Long> = pairs(saved).mapNotNull { (key, at) -> at.toLongOrNull()?.let { key to it } }.toMap()
+
+    fun formatDeleted(deleted: Map<String, Long>): String = deleted.entries.joinToString("\n") { "${it.key}\t${it.value}" }
+
+    /** Uninstalls asked for by Delete App, the tile's key and its app's package a line. */
+    fun parseDeleting(saved: String?): Map<String, String> = pairs(saved).toMap()
+
+    fun formatDeleting(deleting: Map<String, String>): String = deleting.entries.joinToString("\n") { "${it.key}\t${it.value}" }
+
+    private fun pairs(saved: String?) = parse(saved).mapNotNull { line ->
+        val tab = line.lastIndexOf('\t')
+        if (tab <= 0) null else line.substring(0, tab) to line.substring(tab + 1)
     }
 
     /** The saved order as kept in the settings: a key a line. */

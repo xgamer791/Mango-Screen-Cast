@@ -19,10 +19,12 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import com.mangoscreencast.tv.R
+import com.mangoscreencast.tv.Settings
 import com.mangoscreencast.tv.apps.AppLauncher
 import com.mangoscreencast.tv.apps.StreamingApp
 import com.mangoscreencast.tv.apps.StreamingApps
 import com.mangoscreencast.tv.ui.Canvas1440Layout
+import com.mangoscreencast.tv.ui.HomeTiles
 import com.mangoscreencast.tv.ui.HomeWallpaper
 import com.mangoscreencast.tv.ui.LiquidGlassLayout
 import com.mangoscreencast.tv.ui.Opener
@@ -204,7 +206,42 @@ class BrowseActivity : Activity() {
                 getString(R.string.store_action_play), R.drawable.ic_lucide_play)
             art(HomeWallpaper.at(System.currentTimeMillis()))
         }, clicked = { opener.store() })
-        rows.show(listOf(RowsView.Row(getString(R.string.store_your_apps), apps), RowsView.Row(getString(R.string.store_more), listOf(play))))
+        rows.show(listOfNotNull(
+            RowsView.Row(getString(R.string.store_your_apps), apps),
+            deletedRow(),
+            RowsView.Row(getString(R.string.store_more), listOf(play)),
+        ))
+    }
+
+    /**
+     * The tiles deleted from Home (Delete App), as the App Store is where a deleted app comes back to Apple TV's
+     * Home: OK puts one back, at the end of Home. None, no row.
+     */
+    private fun deletedRow(): RowsView.Row? {
+        val settings = Settings(this)
+        val tiles = settings.homeDeleted.keys.mapNotNull { key ->
+            val name = HomeTiles.name(this, key) ?: return@mapNotNull null
+            RowsView.Tile(name, fill = { frame ->
+                if (!HomeTiles.dress(frame, key, frame.layoutParams.width, frame.layoutParams.height)) frame.setBackgroundResource(R.drawable.tile_bg_dark)
+            }, focused = {
+                info(getString(R.string.store_deleted), name, "", getString(R.string.store_deleted_about),
+                    getString(R.string.store_put_back, name), R.drawable.ic_lucide_undo_2)
+                art(HomeWallpaper.at(System.currentTimeMillis()))
+            }, clicked = { putBack(key) })
+        }
+        return if (tiles.isEmpty()) null else RowsView.Row(getString(R.string.store_deleted), tiles)
+    }
+
+    /** Puts tile `key` back on Home, at the end; the focus stays in the row, or goes to the first tile once it's empty. */
+    private fun putBack(key: String) {
+        val settings = Settings(this)
+        val row = rows.frames.indexOfFirst { frames -> frames.any { it.hasFocus() } }
+        val at = rows.frames.getOrNull(row)?.indexOfFirst { it.hasFocus() } ?: 0
+        settings.homeDeleted = settings.homeDeleted - key
+        settings.homeOrder = settings.homeOrder - key
+        showStore()
+        val stillThere = rows.frames.getOrNull(row)?.takeIf { deletedRow() != null }
+        (stillThere?.getOrNull(at.coerceAtMost(stillThere.size - 1)) ?: rows.frames.firstOrNull()?.firstOrNull())?.requestFocus()
     }
 
     private fun describeApp(app: StreamingApp) {

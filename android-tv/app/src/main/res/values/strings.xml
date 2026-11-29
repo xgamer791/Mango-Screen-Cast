@@ -48,6 +48,10 @@
     <string name="store_action_open">Press OK to open %1$s</string>
     <string name="store_your_apps">Your streaming apps</string>
     <string name="store_more">More apps</string>
+    <!-- The Streaming Store's row of tiles deleted from Home (Delete App), each put back with OK. -->
+    <string name="store_deleted">Deleted from Home</string>
+    <string name="store_deleted_about">It goes back at the end of Home.</string>
+    <string name="store_put_back">Press OK to put %1$s back on Home</string>
     <string name="store_play">Google Play</string>
     <string name="store_all_apps">App store</string>
     <string name="store_about_play">Every app for this TV, from Google.</string>

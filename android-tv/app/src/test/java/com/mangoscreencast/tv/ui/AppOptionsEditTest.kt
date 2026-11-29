@@ -51,10 +51,10 @@ class AppOptionsEditTest {
     }
 
     @Test
-    fun newsHasEditHomeScreen() {
+    fun newsHasEditHomeScreenAndDeleteApp() {
         val options = openNews()
         assertEquals("News", options.findViewById<TextView>(R.id.options_name).text.toString())
-        assertEquals(listOf("Edit Home Screen"), rowNames(options))
+        assertEquals(listOf("Edit Home Screen", "Delete App"), rowNames(options))
     }
 
     @Test

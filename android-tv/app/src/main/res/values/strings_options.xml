@@ -7,10 +7,19 @@
     <string name="options_app_info">App info</string>
     <!-- Under App info: what the TV's own screen for the app has. -->
     <string name="options_app_info_line">Force stop, storage, permissions</string>
-    <string name="options_uninstall">Uninstall</string>
     <!-- For an app the TV came with: back to the copy it came with. -->
     <string name="options_uninstall_updates">Uninstall updates</string>
     <string name="options_install">Install</string>
     <string name="options_not_installed">Not on this TV</string>
     <string name="options_version">Version %1$s</string>
+    <!-- Last in every tile's options, as in tvOS's menu. -->
+    <string name="options_delete">Delete App</string>
+    <!-- Asked before Home takes a tile off itself (nothing for the TV to uninstall), as tvOS asks. -->
+    <string name="options_delete_title">Delete “%1$s”?</string>
+    <string name="options_delete_confirm">Delete</string>
+    <string name="options_delete_tile">It comes off Home. The Streaming Store can put it back.</string>
+    <string name="options_delete_built_in">It’s built into the TV, so it stays installed, but it comes off Home. The Streaming Store can put it back.</string>
+    <string name="options_delete_store">It comes off Home. Until it’s back, holding OK on any app has Put Back Deleted Apps.</string>
+    <!-- While the Streaming Store tile is itself deleted. -->
+    <string name="options_put_back">Put Back Deleted Apps</string>
 </resources>

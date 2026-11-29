@@ -128,6 +128,16 @@ class Settings(private val context: Context) {
         get() = HomeOrder.parse(prefs.getString(KEY_HOME_ORDER, null))
         set(value) = prefs.edit().putString(KEY_HOME_ORDER, HomeOrder.format(value)).apply()
 
+    /** The tiles deleted from Home (Delete App), each with when it was deleted. ui/HomeOrder.kt reads it. */
+    var homeDeleted: Map<String, Long>
+        get() = HomeOrder.parseDeleted(prefs.getString(KEY_HOME_DELETED, null))
+        set(value) = prefs.edit().putString(KEY_HOME_DELETED, HomeOrder.formatDeleted(value)).apply()
+
+    /** Uninstalls Delete App asked the TV for: the tile goes once its app has. */
+    var homeDeleting: Map<String, String>
+        get() = HomeOrder.parseDeleting(prefs.getString(KEY_HOME_DELETING, null))
+        set(value) = prefs.edit().putString(KEY_HOME_DELETING, HomeOrder.formatDeleting(value)).apply()
+
     private companion object {
         const val DEFAULT_NAME = "Mango Screen Cast For macOS/iOS"
         const val KEY_ID = "device_id"
@@ -145,5 +155,7 @@ class Settings(private val context: Context) {
         const val KEY_UPDATE_CHECK = "update_check"
         const val KEY_REOPEN = "reopen_after_update"
         const val KEY_HOME_ORDER = "home_order"
+        const val KEY_HOME_DELETED = "home_deleted"
+        const val KEY_HOME_DELETING = "home_deleting"
     }
 }

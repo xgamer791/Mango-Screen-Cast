@@ -26,7 +26,8 @@ import kotlin.math.roundToInt
  * apps on Home (What to Watch, Featured Free, Live TV, Sports, Search, Streaming Store, Settings), then the
  * TV's other apps; then in the order they were moved into (Edit Home Screen, HomeOrder), a new one last. The
  * shortcuts and pages are drawn as Apple draws its own icons: a colour deepening down the icon under a white
- * glyph. OK on a tile calls its action; holding OK, its options, every tile's with Edit Home Screen.
+ * glyph. OK on a tile calls its action; holding OK, its options, every tile's with Edit Home Screen and
+ * Delete App. A deleted tile is left off until it's put back (the Streaming Store) or its app is installed again.
  */
 object HomeTiles {
     /** A shortcut: its name, its glyph, and its icon's colours, top to bottom. */
@@ -75,10 +76,18 @@ object HomeTiles {
     fun key(shortcut: Shortcut) = "shortcut:${shortcut.name}"
     fun key(page: Page) = "page:${page.name}"
     fun key(app: StreamingApp) = "app:${app.name}"
-    fun key(other: AppLauncher.OtherApp) = "pkg:${other.packageName}"
+    fun key(other: AppLauncher.OtherApp) = "$PACKAGE_KEY${other.packageName}"
 
     /** The key a tile was filled with. */
     fun keyOf(tile: View): String? = tile.getTag(R.id.home_tile_key) as? String
+
+    /** What a key is a tile of. */
+    fun shortcutOf(key: String) = Shortcut.entries.firstOrNull { key(it) == key }
+    fun pageOf(key: String) = Page.entries.firstOrNull { key(it) == key }
+    fun streamingOf(key: String) = StreamingApps.ALL.firstOrNull { key(it) == key }
+    fun packageOf(key: String) = key.removePrefix(PACKAGE_KEY).takeIf { key.startsWith(PACKAGE_KEY) }
+
+    private const val PACKAGE_KEY = "pkg:"
 
     /** One of the TV's other apps: its name and its TV banner (if it has one). */
     class OtherTile(val app: AppLauncher.OtherApp, val label: CharSequence, val banner: Drawable?)
@@ -90,8 +99,11 @@ object HomeTiles {
     private const val GLYPH_WIDTH = 0.46f
     private const val GLYPH_HEIGHT = 0.44f
 
-    /** Fills `grid`, its tiles in the `saved` order (keys), the ones not in it after in Home's own order. */
-    fun fill(grid: AppGrid, others: List<OtherTile>, actions: Actions, saved: List<String> = emptyList()) {
+    /**
+     * Fills `grid`, its tiles in the `saved` order (keys), the ones not in it after in Home's own order, and
+     * none of the `deleted` (Delete App).
+     */
+    fun fill(grid: AppGrid, others: List<OtherTile>, actions: Actions, saved: List<String> = emptyList(), deleted: Set<String> = emptySet()) {
         val context = grid.context
         val tiles = mutableListOf<AppleTvCard>()
         for (shortcut in Shortcut.entries) {
@@ -139,6 +151,7 @@ object HomeTiles {
                 setOnLongClickListener { actions.otherHeld(other.app, key); true }
             }
         }
+        tiles.removeAll { keyOf(it) in deleted }
         val byKey = tiles.associateBy { keyOf(it) }
         grid.setTiles(HomeOrder.arrange(tiles.mapNotNull(::keyOf), saved).mapNotNull(byKey::get))
     }
@@ -156,20 +169,72 @@ object HomeTiles {
 
     /** `res` centred on an icon, as large as fits `width` and `height` of it (fractions), keeping its shape. */
     private fun image(context: Context, @DrawableRes res: Int, width: Float, height: Float): ImageView {
+        val density = context.resources.displayMetrics.density
+        return boxed(context, res, AppleTv.ICON_W * density * width, AppleTv.ICON_H * density * height)
+    }
+
+    /** `res` centred, as large as fits a `boxW` x `boxH` px box, keeping its shape. */
+    private fun boxed(context: Context, @DrawableRes res: Int, boxW: Float, boxH: Float): ImageView {
         val view = ImageView(context).apply {
             setImageResource(res)
             scaleType = ImageView.ScaleType.FIT_CENTER
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         val drawable = view.drawable
-        val density = context.resources.displayMetrics.density
-        val boxW = AppleTv.ICON_W * density * width
-        val boxH = AppleTv.ICON_H * density * height
         val w = drawable?.intrinsicWidth?.toFloat()?.takeIf { it > 0 } ?: boxW
         val h = drawable?.intrinsicHeight?.toFloat()?.takeIf { it > 0 } ?: boxH
         val scale = min(boxW / w, boxH / h)
         view.layoutParams = FrameLayout.LayoutParams((w * scale).roundToInt(), (h * scale).roundToInt(), Gravity.CENTER)
         return view
+    }
+
+    // ---- Deleted tiles, as the Streaming Store shows them to put back ----
+
+    /** Tile `key`'s name, or null if there's no such tile now (its app has gone). */
+    fun name(context: Context, key: String): String? {
+        shortcutOf(key)?.let { return context.getString(it.label) }
+        pageOf(key)?.let { return context.getString(it.label) }
+        streamingOf(key)?.let { return it.name }
+        val packageName = packageOf(key) ?: return null
+        return try {
+            context.packageManager.getApplicationInfo(packageName, 0).loadLabel(context.packageManager).toString()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Draws tile `key` into `frame` (`w` x `h` px) as Home draws it; false if there's no such tile now. */
+    fun dress(frame: FrameLayout, key: String, w: Int, h: Int): Boolean {
+        val context = frame.context
+        val shortcut = shortcutOf(key)
+        val page = pageOf(key)
+        if (shortcut != null || page != null) {
+            frame.background = ContinuousRectDrawable().apply {
+                gradient = intArrayOf(shortcut?.top ?: page!!.top, shortcut?.bottom ?: page!!.bottom)
+            }
+            frame.addView(boxed(context, shortcut?.icon ?: page!!.icon, w * GLYPH_WIDTH, h * GLYPH_HEIGHT).apply {
+                imageTintList = ColorStateList.valueOf(page?.glyph ?: Color.WHITE)
+            })
+            return true
+        }
+        streamingOf(key)?.let { app ->
+            frame.setBackgroundResource(app.tile)
+            frame.addView(boxed(context, app.logo, w * LOGO_WIDTH, h * app.logoHeight))
+            return true
+        }
+        val packageName = packageOf(key) ?: return false
+        val pm = context.packageManager
+        val banner = try {
+            pm.getApplicationInfo(packageName, 0).let { it.loadBanner(pm) ?: it.loadIcon(pm) }
+        } catch (_: Exception) {
+            return false
+        }
+        frame.background = ColorDrawable(edgeColour(banner))
+        frame.addView(ImageView(context).apply {
+            setImageDrawable(banner)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        return true
     }
 
     /** The colour round a banner's edge (its corners, averaged), to fill the icon above and below it. */

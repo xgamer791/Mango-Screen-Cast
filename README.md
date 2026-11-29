@@ -34,9 +34,17 @@ iPad: put your Mac's screen on it, or use it as a second display. See
   doesn't have opens its page in Google Play (the Amazon Appstore on a Fire
   TV) to install it, and opens on the next press after that. **Holding OK**
   on a tile brings up its options in a panel like the gear's: Edit Home
-  Screen first, as on Apple TV, then for an app Open, App info (the TV's own
-  screen for the app: force stop, storage and cache, permissions) and
-  Uninstall. **Edit Home Screen**, or holding OK for 1.5 seconds, lifts the
+  Screen first, as on Apple TV, then for an app Open and App info (the TV's
+  own screen for the app: force stop, storage and cache, permissions), and
+  last **Delete App**, on every tile. An app the TV can uninstall goes
+  through the TV's uninstaller, which asks first, and its tile goes with it.
+  Anything else (an app built into the TV, which Android TV won't uninstall,
+  News, Mango's own pages like Sports, a streaming app the TV doesn't have)
+  is asked about as Apple TV asks ("Delete “Sports”?") and taken off Home;
+  the Streaming Store's **Deleted from Home** row puts any of them back, at
+  the end, and an app installed again comes back by itself. While the
+  Streaming Store tile is itself deleted, every tile's options have Put Back
+  Deleted Apps. **Edit Home Screen**, or holding OK for 1.5 seconds, lifts the
   tile: it jiggles as Apple TV's do, the arrows move it anywhere on the grid,
   in or out of the dock's row (left and right stop at a row's ends, up and
   down go a row), the tiles it passes slide into its old place, and OK or

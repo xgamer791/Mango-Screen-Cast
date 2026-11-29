@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Rect
@@ -40,6 +41,9 @@ import kotlin.math.roundToInt
  * OK on a tile opens its options (AppOptionsActivity): Edit Home Screen, then for an app Open, App info,
  * Uninstall. Edit Home Screen, or OK held 1.5 s, lifts the tile; the arrows move it, in or out of the dock's
  * row as anywhere, and OK or Back sets it down, as on Apple TV. Home keeps the order it's left in.
+ * Delete App takes any tile off Home: an app the TV can uninstall goes through its uninstaller, and its
+ * tile once it's gone; the rest (built into the TV, or Mango's own) Home leaves off until the Streaming
+ * Store puts them back or their app is installed again.
  */
 class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
     private lateinit var updateArea: View
@@ -58,8 +62,11 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
     /** Whether there's an update to tell about at the top left. */
     private var updateToTell = false
 
-    /** The TV's other apps on the grid now, so it's filled again only when they change. */
-    private var othersShown: List<String>? = null
+    /** The TV's other apps on the grid now and the tiles deleted, so it's filled again only when they change. */
+    private var shown: Pair<List<String>, Set<String>>? = null
+
+    /** Between onResume and onPause: anything over Home, the TV's uninstaller among them, has gone. */
+    private var resumed = false
 
     /** Everything on the page but the wallpaper, which Back twice hides. */
     private lateinit var overWallpaper: List<View>
@@ -87,6 +94,12 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
     /** Edit Home Screen in a tile's options: lifts that tile. */
     private val editHome: (String) -> Unit = { key -> lift(key) }
 
+    /** Delete App on a tile there's nothing to uninstall for: it comes off Home. */
+    private val deleteHome: (String) -> Unit = { key -> delete(key) }
+
+    /** Put Back Deleted Apps: they're on Home again. */
+    private val putBackHome: () -> Unit = { fillWall() }
+
     /** Apps installed or removed while the home screen is up take or leave their place on the grid. */
     private val packages = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = fillWall()
@@ -113,6 +126,8 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         // A tile set down: Home keeps the order, as Apple TV keeps its Home screen's.
         grid.onDropped = { MangoApp.settings.homeOrder = grid.tiles.mapNotNull(HomeTiles::keyOf) }
         AppOptionsActivity.editHome = editHome
+        AppOptionsActivity.deleteHome = deleteHome
+        AppOptionsActivity.putBackHome = putBackHome
         val layout = findViewById<View>(R.id.wallpaper).parent as ViewGroup
         overWallpaper = (0 until layout.childCount).map(layout::getChildAt)
             .filter { it.id != R.id.wallpaper && it.id != R.id.wallpaper_next && it.id != R.id.wallpaper_blur }
@@ -129,14 +144,15 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         ReceiverService.sync(this)
     }
 
-    /** The grid's tiles; again only if the TV's other apps have changed. */
+    /** The grid's tiles; again only if the TV's other apps, or the tiles deleted, have changed. */
     private fun fillWall() {
         val own = StreamingApps.ALL.flatMap { it.packages }.toSet() + AppLauncher.LIVE_TV_PACKAGES + AppLauncher.EMULATION_PACKAGES +
             AppLauncher.MOONLIGHT_PACKAGES + AppLauncher.NOT_ON_WALL + packageName
         val others = launcher.otherApps(own)
         val names = others.map { it.packageName }
-        if (names == othersShown) return
-        othersShown = names
+        val deleted = deletedTiles()
+        if (names to deleted == shown) return
+        shown = names to deleted
         val tiles = others.mapNotNull { other ->
             try {
                 val app = packageManager.getApplicationInfo(other.packageName, 0)
@@ -160,12 +176,64 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
             pageHeld = { page, key -> AppOptionsActivity.openTile(this, getString(page.label), key, heldIcon()) },
             appHeld = { app, key -> AppOptionsActivity.open(this, app, key, heldIcon()) },
             otherHeld = { other, key -> AppOptionsActivity.open(this, other.packageName, key, heldIcon()) },
-        ), MangoApp.settings.homeOrder)
+        ), MangoApp.settings.homeOrder, deleted)
+        // Home keeps the order it shows, so a tile put back or a new app goes at the end, as on Apple TV.
+        val order = grid.tiles.mapNotNull(HomeTiles::keyOf)
+        if (order != MangoApp.settings.homeOrder) MangoApp.settings.homeOrder = order
         // The focus stays on the tile it was on, wherever that is now; on its place if it went.
         focusedAt?.let { at ->
             (grid.tiles.firstOrNull { HomeTiles.keyOf(it) == focusedKey } ?: grid.tiles.getOrNull(at.coerceAtMost(grid.tiles.size - 1)))
                 ?.requestFocus()
         }
+    }
+
+    /**
+     * The tiles deleted from Home. An app Delete App had the TV uninstall takes its tile with it once it's gone
+     * (an uninstall turned down is forgotten once Home's back in front); one installed again since its tile was
+     * deleted brings it back, at the end, as a newly installed app comes onto Apple TV's Home.
+     */
+    private fun deletedTiles(): Set<String> {
+        val settings = MangoApp.settings
+        val asked = settings.homeDeleting
+        if (asked.isNotEmpty()) {
+            val gone = asked.filterValues { installedAt(it) == null }.keys
+            if (gone.isNotEmpty()) {
+                val now = System.currentTimeMillis()
+                settings.homeDeleted = settings.homeDeleted + gone.associateWith { now }
+                settings.homeOrder = settings.homeOrder - gone
+            }
+            settings.homeDeleting = if (resumed) emptyMap() else asked - gone
+        }
+        val deleted = settings.homeDeleted
+        val still = HomeOrder.stillDeleted(deleted) { key -> tilePackage(key)?.let(::installedAt) }
+        if (still.size != deleted.size) settings.homeDeleted = still
+        return still.keys
+    }
+
+    /** The package behind a tile, if it has one on the TV. */
+    private fun tilePackage(key: String): String? =
+        HomeTiles.packageOf(key)
+            ?: HomeTiles.streamingOf(key)?.let { (launcher.entry(it) as? AppLauncher.Entry.Installed)?.packageName }
+            ?: when (HomeTiles.shortcutOf(key)) {
+                HomeTiles.Shortcut.EMULATION -> launcher.firstInstalled(AppLauncher.EMULATION_PACKAGES)
+                HomeTiles.Shortcut.MOONLIGHT -> launcher.firstInstalled(AppLauncher.MOONLIGHT_PACKAGES)
+                else -> null
+            }
+
+    /** When `packageName` was first installed, or null if the TV hasn't got it. */
+    private fun installedAt(packageName: String): Long? = try {
+        packageManager.getPackageInfo(packageName, 0).firstInstallTime
+    } catch (_: PackageManager.NameNotFoundException) {
+        null
+    }
+
+    /** Takes tile `key` off Home; the focus goes to the tile that takes its place. */
+    private fun delete(key: String) {
+        val settings = MangoApp.settings
+        grid.drop()
+        settings.homeDeleted = settings.homeDeleted + (key to System.currentTimeMillis())
+        settings.homeOrder = settings.homeOrder - key
+        fillWall()
     }
 
     /** Lifts the tile with `key` to be moved, if it's still on Home. */
@@ -326,14 +394,24 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         blurWallpaper()
     }
 
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        // Back from the TV's uninstaller: its app's tile goes if it went.
+        if (MangoApp.settings.homeDeleting.isNotEmpty()) fillWall()
+    }
+
     /** Something coming over Home (the gear's panel, an app) sets a lifted tile down where it is. */
     override fun onPause() {
+        resumed = false
         grid.drop()
         super.onPause()
     }
 
     override fun onDestroy() {
         if (AppOptionsActivity.editHome === editHome) AppOptionsActivity.editHome = null
+        if (AppOptionsActivity.deleteHome === deleteHome) AppOptionsActivity.deleteHome = null
+        if (AppOptionsActivity.putBackHome === putBackHome) AppOptionsActivity.putBackHome = null
         super.onDestroy()
     }
 

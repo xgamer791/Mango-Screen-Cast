@@ -5,6 +5,7 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.ArgbEvaluator
 import android.animation.ValueAnimator
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -35,6 +36,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.res.ResourcesCompat
 import com.mangoscreencast.tv.R
+import com.mangoscreencast.tv.Settings as MangoSettings
 import com.mangoscreencast.tv.apps.AppLauncher
 import com.mangoscreencast.tv.apps.StreamingApp
 import com.mangoscreencast.tv.apps.StreamingApps
@@ -54,11 +56,16 @@ import kotlin.math.roundToInt
  * In it: the app's name and version, then Edit Home Screen, first as in tvOS's
  * menu, which lifts the tile to be moved (AppGrid.lift); Open, App info (the TV's
  * own screen for the app: force stop, storage and cache, notifications,
- * permissions) and Uninstall, in red, through the TV's own uninstaller, which asks
- * first. An app the TV came with has Uninstall updates once it's been updated, and
- * no Uninstall before. A streaming app the TV doesn't have gets Install, its app
- * store page, instead. A tile with no app behind it (News, Mango's own pages) has
- * its name and Edit Home Screen. The rows are plain on the glass; the one with the
+ * permissions); for an app the TV came with that's been updated, Uninstall updates;
+ * and last, in red as tvOS's, Delete App, on every tile. An app the TV can
+ * uninstall goes through its uninstaller, which asks first, and its tile with it;
+ * anything else (an app built into the TV, which Android TV won't uninstall, a
+ * streaming app the TV doesn't have, News, Mango's own pages) Mango asks about as
+ * tvOS does ("Delete “Sports”?", Cancel first) and Home leaves off until the
+ * Streaming Store puts it back. A streaming app the TV doesn't have gets Install,
+ * its app store page, in place of Open. A tile with no app behind it (News,
+ * Mango's own pages) has its name, Edit Home Screen and Delete App. While the
+ * Streaming Store tile is itself deleted, every sheet has Put Back Deleted Apps. The rows are plain on the glass; the one with the
  * focus is tvOS's focus material, white, its words and glyph black, lifted on a
  * shadow.
  *
@@ -77,6 +84,7 @@ class AppOptionsActivity : Activity() {
     private val openedAt = SystemClock.uptimeMillis()
     private var editing = false
     private val opener by lazy { Opener(this) }
+    private val settings by lazy { MangoSettings(this) }
 
     private val dp get() = resources.displayMetrics.density
 
@@ -172,9 +180,11 @@ class AppOptionsActivity : Activity() {
             ?: intent.getStringExtra(EXTRA_PACKAGE)
         val tileName = intent.getStringExtra(EXTRA_NAME)
         if (packageName == null && streaming == null && tileName != null) {
-            // News or one of Mango's own pages: nothing to open or uninstall, but it moves as any tile.
+            // News or one of Mango's own pages: nothing to open or uninstall, but it moves and goes as any tile.
             head(tileName, null)
             addEditRow()
+            addPutBackRow()
+            addDeleteRow(tileName, uninstall = null, builtIn = false)
             return true
         }
         if (packageName == null) {
@@ -182,10 +192,12 @@ class AppOptionsActivity : Activity() {
             if (streaming == null) return false
             head(streaming.name, getString(R.string.options_not_installed))
             addEditRow()
+            addPutBackRow()
             addRow(R.drawable.ic_lucide_download, getString(R.string.options_install)) {
                 opener.app(streaming)
                 finishNow()
             }
+            addDeleteRow(streaming.name, uninstall = null, builtIn = false)
             return true
         }
         val info = try {
@@ -198,6 +210,7 @@ class AppOptionsActivity : Activity() {
         head(name, info.versionName?.let { getString(R.string.options_version, it) })
 
         addEditRow()
+        addPutBackRow()
         addRow(R.drawable.ic_lucide_play, getString(R.string.options_open)) {
             if (streaming != null) {
                 opener.app(streaming)
@@ -212,13 +225,68 @@ class AppOptionsActivity : Activity() {
         }
         val builtIn = (app.flags and ApplicationInfo.FLAG_SYSTEM) != 0
         val updated = (app.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
-        if (!builtIn || updated) {
-            val uninstall = getString(if (builtIn) R.string.options_uninstall_updates else R.string.options_uninstall)
+        if (builtIn && updated) {
+            val uninstall = getString(R.string.options_uninstall_updates)
             addRow(R.drawable.ic_lucide_trash, uninstall, destructive = true) {
                 launch(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", packageName, null)), uninstall)
             }
         }
+        // Android TV's uninstaller offers to uninstall an app the TV came with, then says it couldn't: Home takes
+        // its tile off instead.
+        addDeleteRow(name, uninstall = packageName.takeUnless { builtIn }, builtIn = builtIn)
         return true
+    }
+
+    /**
+     * Delete App, last and red, as on tvOS. With `uninstall` (an app the TV can uninstall), the TV's uninstaller,
+     * which asks first, and Home takes the tile off once the app's gone; without, Mango asks as tvOS does and
+     * Home takes the tile off.
+     */
+    private fun addDeleteRow(name: CharSequence, uninstall: String?, builtIn: Boolean) {
+        val key = intent.getStringExtra(EXTRA_KEY) ?: return
+        val label = getString(R.string.options_delete)
+        addRow(R.drawable.ic_lucide_trash, label, destructive = true) {
+            if (uninstall != null) {
+                settings.homeDeleting = settings.homeDeleting + (key to uninstall)
+                launch(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", uninstall, null)), label)
+            } else {
+                confirmDelete(key, name, builtIn)
+            }
+        }
+    }
+
+    /** tvOS's question: "Delete “Sports”?", Cancel with the focus, Delete in red. */
+    private fun confirmDelete(key: String, name: CharSequence, builtIn: Boolean) {
+        val message = when {
+            key == HomeTiles.key(HomeTiles.Page.STORE) -> R.string.options_delete_store
+            builtIn -> R.string.options_delete_built_in
+            else -> R.string.options_delete_tile
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(getString(R.string.options_delete_title, name))
+            .setMessage(message)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.options_delete_confirm) { _, _ ->
+                deleteHome?.invoke(key)
+                close()
+            }
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(getColor(R.color.options_destructive))
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.requestFocus()
+        }
+        dialog.show()
+    }
+
+    /** While the Streaming Store, where deleted tiles are put back, is itself deleted: all of them back on Home. */
+    private fun addPutBackRow() {
+        if (intent.getStringExtra(EXTRA_KEY) == null) return
+        if (HomeTiles.key(HomeTiles.Page.STORE) !in settings.homeDeleted) return
+        addRow(R.drawable.ic_lucide_undo_2, getString(R.string.options_put_back)) {
+            settings.homeDeleted = emptyMap()
+            putBackHome?.invoke()
+            close()
+        }
     }
 
     /** Edit Home Screen, for a tile Home asked about. */
@@ -399,6 +467,12 @@ class AppOptionsActivity : Activity() {
 
         /** Home, lifting the tile with this key (Edit Home Screen); set while Home is up. */
         var editHome: ((String) -> Unit)? = null
+
+        /** Home, taking the tile with this key off (Delete App); set while Home is up. */
+        var deleteHome: ((String) -> Unit)? = null
+
+        /** Home, showing the tiles put back (Put Back Deleted Apps); set while Home is up. */
+        var putBackHome: (() -> Unit)? = null
 
         /** A row at rest has no platter; with the focus, tvOS's focus material (white at 97%). */
         private const val ROW_REST = 0x00FFFFFF

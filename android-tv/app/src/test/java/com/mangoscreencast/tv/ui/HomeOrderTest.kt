@@ -56,4 +56,21 @@ class HomeOrderTest {
         assertEquals(3, HomeOrder.moved(2, RIGHT, 4))
         assertEquals(3, HomeOrder.moved(3, RIGHT, 4))
     }
+
+    @Test
+    fun aDeletedTileStaysDeletedUntilItsAppIsInstalledAgain() {
+        val deleted = mapOf("page:SPORTS" to 1_000L, "pkg:com.example.builtin" to 1_000L, "app:Hulu" to 1_000L)
+        val installedAt = mapOf("pkg:com.example.builtin" to 10L, "app:Hulu" to 2_000L)
+        // Sports has no app; the built-in app was there before it was deleted; Hulu was installed again after.
+        assertEquals(setOf("page:SPORTS", "pkg:com.example.builtin"), HomeOrder.stillDeleted(deleted) { installedAt[it] }.keys)
+    }
+
+    @Test
+    fun theDeletedTilesSurviveBeingSaved() {
+        val deleted = mapOf("page:SPORTS" to 1_795_978_000_000L, "app:HBO Max" to 5L)
+        assertEquals(deleted, HomeOrder.parseDeleted(HomeOrder.formatDeleted(deleted)))
+        val deleting = mapOf("app:Hulu" to "com.hulu.livingroomplus")
+        assertEquals(deleting, HomeOrder.parseDeleting(HomeOrder.formatDeleting(deleting)))
+        assertEquals(emptyMap<String, Long>(), HomeOrder.parseDeleted(null))
+    }
 }
