@@ -53,7 +53,8 @@ object GoatPower {
     const val PERFORMANCE = "Performance"
     const val SILENT = "Silent"
 
-    private const val TAG = "GoatPower"
+    /** In the TV's log: what Mango saw of Moonlight, what GOAT said, and each badge (`adb logcat -s GoatPower`). */
+    const val TAG = "GoatPower"
     private const val SERVICE_TYPE = "_nvstream._tcp"
     private const val WEB_PORT = 47990
     private const val PATH = "/assets/goat/power.json"
@@ -69,10 +70,13 @@ object GoatPower {
         val last = prefs.getString("host", null)
         last?.let { host -> ask(host)?.let { return it } }
         if (!look) return null
-        for (host in discover(context)) {
+        val hosts = discover(context)
+        if (hosts.isEmpty()) Log.i(TAG, "no Sunshine computer found on the network")
+        for (host in hosts) {
             if (host == last) continue
             ask(host)?.let {
                 prefs.edit().putString("host", host).apply()
+                Log.i(TAG, "GOAT is at $host")
                 return it
             }
         }
@@ -185,19 +189,31 @@ internal class GoatPowerWatch(private val context: Context) {
         val wanted = if (open) GoatPower.PERFORMANCE else GoatPower.SILENT
         val forMs = if (open) OPEN_WAIT_MS else CLOSE_WAIT_MS
         io.execute {
-            val until = SystemClock.elapsedRealtime() + forMs
+            val began = SystemClock.elapsedRealtime()
             var lookedAt = 0L
-            while (round.get() == mine && SystemClock.elapsedRealtime() < until) {
+            var said: String? = null
+            while (round.get() == mine && SystemClock.elapsedRealtime() - began < forMs) {
                 val now = SystemClock.elapsedRealtime()
                 val look = now - lookedAt >= LOOK_EVERY_MS
                 if (look) lookedAt = now
-                if (GoatPower.mode(context, look) == wanted) {
+                val mode = GoatPower.mode(context, look)
+                if (mode != said) {
+                    said = mode
+                    Log.i(GoatPower.TAG, "GOAT says ${mode ?: "nothing"}, ${SystemClock.elapsedRealtime() - began} ms after Moonlight ${if (open) "came" else "went"}")
+                }
+                if (mode == wanted) {
                     main.post { if (round.get() == mine) badge.show(wanted) }
                     return@execute
                 }
                 SystemClock.sleep(ASK_EVERY_MS)
             }
+            if (round.get() == mine) Log.i(GoatPower.TAG, "no $wanted badge: GOAT didn't say so within ${forMs / 1000} s")
         }
+    }
+
+    /** Finds GOAT now, so the first badge doesn't wait for that. */
+    fun warm() {
+        io.execute { GoatPower.mode(context, true) }
     }
 
     /** Stops asking, and takes the badge down. */
@@ -212,7 +228,7 @@ internal class GoatPowerWatch(private val context: Context) {
         const val CLOSE_WAIT_MS = 45_000L
         const val ASK_EVERY_MS = 1000L
         /** How often GOAT is looked for by its Bonjour name while it can't be reached where it was. */
-        const val LOOK_EVERY_MS = 10_000L
+        const val LOOK_EVERY_MS = 3000L
     }
 }
 
@@ -249,6 +265,7 @@ internal class GoatPowerBadge(private val context: Context) {
             Log.w(TAG, "couldn't show GOAT's badge", e)
             return
         }
+        Log.i(TAG, "$mode badge shown")
         shown = view
         view.alpha = 0f
         view.animate().alpha(1f).setDuration(FADE_IN_MS).withEndAction {
@@ -283,6 +300,11 @@ internal class GoatPowerBadge(private val context: Context) {
             ?.mutate()?.apply { setTint(accent) }
         private val card = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARD }
         private val stripe = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
+        /** A hairline of light round the card, so it stands off a dark screen (Moonlight's is dark grey). */
+        private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x38FFFFFF
+            style = Paint.Style.STROKE
+        }
         private val big = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFFFFFFFF.toInt()
             typeface = ResourcesCompat.getFont(context, R.font.inter_display_semibold)
@@ -306,6 +328,10 @@ internal class GoatPowerBadge(private val context: Context) {
             canvas.clipPath(shape)
             canvas.drawRect(0f, 0f, pad / 2, h, stripe)
             canvas.restore()
+            edge.strokeWidth = (h / 54).coerceAtLeast(1f)
+            val inset = edge.strokeWidth / 2
+            box.set(inset, inset, w - inset, h - inset)
+            canvas.drawRoundRect(box, h / 4 - inset, h / 4 - inset, edge)
             val size = (h * 0.40f).toInt()
             val left = (pad * 2).toInt()
             val top = ((h - size) / 2).toInt()
@@ -323,7 +349,8 @@ internal class GoatPowerBadge(private val context: Context) {
         const val TAG = "GoatPower"
         const val WINDOW = "GOAT power"
         const val FADE_IN_MS = 220L
-        const val SHOW_MS = 3800L
+        /** Long enough to be seen by someone who looks up as Moonlight opens (the first, at 3.8 s, was missed). */
+        const val SHOW_MS = 6500L
         const val FADE_OUT_MS = 450L
         /** GOAT's badge's own colours (power-toast.cs there): green for Performance, blue for Silent; the card at 94%. */
         val GREEN = 0xFF107C10.toInt()

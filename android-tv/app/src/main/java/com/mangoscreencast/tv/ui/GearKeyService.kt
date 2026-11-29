@@ -95,8 +95,7 @@ class GearKeyService : AccessibilityService() {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         front = "${event.packageName}/${event.className}"
         FrontWindow.seen(event.packageName?.toString().orEmpty(), event.className?.toString().orEmpty())
-        main.removeCallbacks(moonlightCheck)
-        main.postDelayed(moonlightCheck, SETTLE_MS)
+        lookForMoonlight()
     }
 
     // ---- GOAT's power plan, following Moonlight (GoatPower) ----
@@ -106,26 +105,46 @@ class GearKeyService : AccessibilityService() {
     /** Whether Moonlight was the active app at the last look; null before the first, which only sets it. */
     private var moonlightActive: Boolean? = null
 
+    /** How many more looks follow the next one. */
+    private var looksLeft = 0
+
+    /**
+     * Looks which app is the active one, a moment from now and twice more after: at the first look the windows
+     * may still be changing (Moonlight starting cold takes two seconds), or there's no active window to ask yet.
+     */
+    private fun lookForMoonlight() {
+        looksLeft = MORE_LOOKS
+        main.removeCallbacks(moonlightCheck)
+        main.postDelayed(moonlightCheck, SETTLE_MS)
+    }
+
     /**
      * Which app is the active one now, once the windows have settled: Moonlight arriving or going starts GOAT's badge.
      * The active window, not the last one to say it came to the front: a volume bar or Mango's own badge over
      * Moonlight comes and goes without Moonlight going.
      */
-    private val moonlightCheck = Runnable {
-        if (!connected) return@Runnable
-        val pkg = try {
-            rootInActiveWindow?.packageName?.toString()
-        } catch (_: RuntimeException) {
-            null
-        } ?: return@Runnable
-        val active = pkg == MOONLIGHT
-        val was = moonlightActive
-        moonlightActive = active
-        if (was == null || was == active) return@Runnable
-        try {
-            powerMade.value.moonlight(active)
-        } catch (e: RuntimeException) {
-            Log.w(TAG, "couldn't follow GOAT's power plan", e)
+    private val moonlightCheck = object : Runnable {
+        override fun run() {
+            if (!connected) return
+            if (looksLeft > 0) {
+                looksLeft--
+                main.postDelayed(this, LOOK_AGAIN_MS)
+            }
+            val pkg = try {
+                rootInActiveWindow?.packageName?.toString()
+            } catch (_: RuntimeException) {
+                null
+            } ?: return
+            val active = pkg == MOONLIGHT
+            val was = moonlightActive
+            moonlightActive = active
+            if (was == null || was == active) return
+            Log.i(GoatPower.TAG, if (active) "Moonlight is in front" else "Moonlight has gone ($pkg is in front)")
+            try {
+                powerMade.value.moonlight(active)
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "couldn't follow GOAT's power plan", e)
+            }
         }
     }
 
@@ -336,8 +355,10 @@ class GearKeyService : AccessibilityService() {
                 }
             }
         }
-        // Whether Moonlight is in front already, so the first change after this one shows the badge.
-        main.post(moonlightCheck)
+        // Whether Moonlight is in front already, so the first change after this one shows the badge; and where
+        // GOAT is, so the first badge doesn't wait for it to be found.
+        lookForMoonlight()
+        powerMade.value.warm()
         sleepTimer()
         Pairing.started = { main.post { watchSettings(true) } }
         if (Pairing.underWay) watchSettings(true)
@@ -394,6 +415,8 @@ class GearKeyService : AccessibilityService() {
 
         /** How long after a window comes to the front the active app is looked at, for the windows to settle. */
         private const val SETTLE_MS = 700L
+        private const val LOOK_AGAIN_MS = 1500L
+        private const val MORE_LOOKS = 2
 
         /** The panel set or turned off the sleep timer. */
         fun sleepTimerChanged() {
