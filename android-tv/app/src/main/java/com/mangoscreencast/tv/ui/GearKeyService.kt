@@ -193,7 +193,12 @@ class GearKeyService : AccessibilityService() {
             val root = rootInActiveWindow ?: return StockMenuSkin.Sight(null, false, null)
             val pkg = root.packageName?.toString()
             if (!StockMenuSkin.skinned(pkg)) return StockMenuSkin.Sight(pkg, false, null)
-            val all = windows
+            // The windows on screen, which the system starts telling a moment after it's asked to.
+            val all = try {
+                windows
+            } catch (_: RuntimeException) {
+                emptyList()
+            }
             if (all.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }) return StockMenuSkin.Sight(pkg, true, null)
             val screen = resources.displayMetrics
             val tree = SkinNodes.read(root, screen.widthPixels, screen.heightPixels) ?: return StockMenuSkin.Sight(pkg, false, null)

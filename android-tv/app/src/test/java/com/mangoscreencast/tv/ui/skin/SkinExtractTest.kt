@@ -430,6 +430,97 @@ class SkinExtractTest {
     }
 
     @Test
+    fun developerOptionsIsReadWithItsSwitchesAndTheRowThatsTurnedOff() {
+        val menu = read(SkinDump.read("tv-developer.xml"))!!
+        assertEquals("Developer options", menu.title)
+        // The row cut off at the foot of the screen, with none of its words showing, is left out.
+        assertEquals(
+            listOf(
+                "Stay awake", "Enable Bluetooth HCI snoop log", "OEM unlocking", "Picture color mode", "[DEBUGGING]", "USB debugging",
+                "Revoke USB debugging authorizations",
+            ),
+            names(menu),
+        )
+        assertEquals(SkinMenu.Layout.PAGE, menu.layout)
+        val focused = menu.focused!!
+        assertEquals("Picture color mode", focused.name)
+        assertEquals(SkinItem.Kind.SWITCH, focused.kind)
+        assertFalse(focused.on)
+        assertEquals("Use sRGB", focused.second)
+        val awake = menu.rows[0]
+        assertEquals(SkinItem.Kind.SWITCH, awake.kind)
+        assertEquals("Screen will never sleep", awake.second)
+        val log = menu.rows[1]
+        assertEquals(SkinItem.Kind.PLAIN, log.kind)
+        assertEquals("Disabled", log.second)
+        assertTrue(log.opens)
+        val oem = menu.rows[2]
+        assertFalse("turned off in the TV's menu", oem.enabled)
+        assertEquals(SkinItem.Kind.SWITCH, oem.kind)
+        assertTrue(menu.rows.filter { it !== oem }.all { it.enabled })
+    }
+
+    @Test
+    fun wirelessDebuggingKeepsEveryRowTheOnesThatOnlySaySomethingToo() {
+        val menu = read(SkinDump.read("tv-wireless-debugging.xml"))!!
+        assertEquals("Wireless debugging", menu.title)
+        assertEquals(
+            listOf(
+                "Pair device with pairing code", "Device name", "IP address & Port", "[PAIRED DEVICES]", "someone@LAPTOP",
+                "someone@MacBook-Air.local",
+            ),
+            names(menu),
+        )
+        assertEquals(SkinMenu.Layout.PAGE, menu.layout)
+        assertTrue(menu.rows[0].opens)
+        // The TV's name and address take no focus: they're rows all the same, that open nothing.
+        assertEquals("Living Room TV", menu.rows[1].second)
+        assertEquals("192.168.1.20:40001", menu.rows[2].second)
+        assertFalse(menu.rows[1].opens || menu.rows[1].focused || menu.rows[2].opens)
+        assertEquals("someone@LAPTOP", menu.focused?.name)
+        assertEquals("Currently connected", menu.focused?.second)
+        assertEquals("Currently connected", menu.rows[4].second)
+    }
+
+    @Test
+    fun aPairingCodeShownBesideTheListIsSaidBesideIt() {
+        val p = TvSettingsViews.MAIN
+        val q = TvSettingsViews.PREVIEW
+        val tree = TvSettingsViews.screen(
+            TvSettingsViews.pane(p, q, "Wireless debugging", TvSettingsViews.row(p, 270, "Pair device with pairing code", focused = true)),
+            TvSettingsViews.pane(
+                q, SCREEN_W, "Pair with device",
+                words("482913", at(q + 144, 300, q + 500, 400), "${TvSettingsViews.PKG}:id/pairing_code"),
+                words("192.168.1.20:37145", at(q + 144, 420, q + 500, 460), "${TvSettingsViews.PKG}:id/ip_address_port"),
+                frame = "frame2",
+            ),
+        )
+        val menu = read(tree)!!
+        assertEquals("Wireless debugging", menu.title)
+        assertEquals(listOf("Pair device with pairing code"), names(menu))
+        assertEquals("Pair with device\n482913\n192.168.1.20:37145", menu.aside)
+    }
+
+    @Test
+    fun aScreenThatOnlyShowsAPairingCodeIsLeftToTheTv() {
+        // Its code and its address, and nothing that takes the focus: never an empty drawing over it.
+        val p = TvSettingsViews.MAIN
+        fun fact(top: Int, title: String, summary: String) = box(
+            at(p + 104, top, p + 784, top + 120),
+            words(title, at(p + 144, top + 22, p + 500, top + 62), "android:id/title"),
+            words(summary, at(p + 144, top + 66, p + 500, top + 98), "android:id/summary"),
+            cls = "android.widget.LinearLayout",
+        )
+        val tree = TvSettingsViews.screen(
+            TvSettingsViews.pane(
+                p, TvSettingsViews.PREVIEW, "Pair with device",
+                fact(270, "Wi-Fi pairing code", "482913"), fact(398, "IP address & Port", "192.168.1.20:37145"),
+            ),
+        )
+        assertNull(read(tree))
+    }
+
+    @Test
     fun aDumpKeepsEachViewsPlaceAndState() {
         val screen = SkinDump.read("tv-remotes.xml")
         assertEquals("com.android.tv.settings", screen.packageName)
