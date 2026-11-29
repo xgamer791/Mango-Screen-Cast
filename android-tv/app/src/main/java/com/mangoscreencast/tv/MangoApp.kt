@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.provider.Settings as SystemSettings
 import android.util.Log
 import com.mangoscreencast.tv.airplay.AirPlayReceiver
+import com.mangoscreencast.tv.display.DisplayCapabilities
 import com.mangoscreencast.tv.media.SoundWake
 import com.mangoscreencast.tv.ui.FocusSounds
 import com.mangoscreencast.tv.ui.FrontWindow
@@ -65,8 +66,11 @@ class MangoApp : Application() {
                 if (activity !is MirrorActivity && --clickingScreens == 0) soundWake.stop()
             }
 
-            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) =
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
                 FocusSounds.install(activity.window)
+                // Every screen runs the TV at its top output; the player picks its own mode for the stream.
+                if (activity !is MirrorActivity) DisplayCapabilities.useTopMode(activity.window)
+            }
             override fun onActivityResumed(activity: Activity) {}
             override fun onActivityPaused(activity: Activity) {}
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
