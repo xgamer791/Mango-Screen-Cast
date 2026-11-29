@@ -120,7 +120,7 @@ object GoatPower {
     private val anyName = HostnameVerifier { _, _ -> true }
 
     /** How long after a change GOAT's saying so still counts as the change just made. */
-    private const val FRESH_MS = 12_000L
+    private const val FRESH_MS = 60_000L
 
     private val anyCertificate by lazy {
         val all = object : X509TrustManager {
@@ -199,7 +199,7 @@ object GoatPower {
  * Performance), the one its closing makes a few seconds later (to Silent), and any made in between, mid-game too.
  * Opening Moonlight while GOAT is already on Performance changes nothing there, and shows nothing here.
  *
- * At the first asking there's nothing to compare with, so a change shows only if GOAT made it moments ago
+ * At the first asking there's nothing to compare with, so a change shows only if GOAT made it within the last minute
  * (GoatPower.State.fresh): the one Moonlight's opening just made does, the plan GOAT has been on all day doesn't.
  * A newer arrival or departure of Moonlight takes over from the one before. GearKeyService says when; on the main thread.
  */
@@ -211,6 +211,9 @@ internal class GoatPowerWatch(private val context: Context) {
 
     /** The change of plan last heard of (its State.since), shown or not; null before GOAT was first heard from. */
     private var heard: Long? = null
+
+    /** Kept over a restart of the service: the change whose badge was last shown (SHOWN), so it isn't shown twice. */
+    private val prefs = context.getSharedPreferences("goat-power", Context.MODE_PRIVATE)
 
     @Volatile
     private var stopped = false
@@ -242,18 +245,29 @@ internal class GoatPowerWatch(private val context: Context) {
             if (state != null && state.since != heard) {
                 val first = heard == null
                 heard = state.since
-                if (!first || state.fresh) main.post { if (!stopped) badge.show(state.mode) }
-                else Log.i(GoatPower.TAG, "no badge: GOAT was on ${state.mode} already")
+                when {
+                    // The service started again (an update of Mango) after this change's badge had been up.
+                    prefs.getLong(SHOWN, 0L) == state.since -> Unit
+                    !first || state.fresh -> {
+                        prefs.edit().putLong(SHOWN, state.since).apply()
+                        main.post { if (!stopped) badge.show(state.mode) }
+                    }
+                    else -> Log.i(GoatPower.TAG, "no badge: GOAT was on ${state.mode} already")
+                }
             }
             SystemClock.sleep(if (early) ASK_EVERY_MS else if (state != null) ASK_LATER_MS else ASK_UNREACHED_MS)
         }
     }
 
-    /** Finds GOAT now, so the first badge doesn't wait for that; what it says now is where changes are counted from. */
+    /**
+     * Finds GOAT now, so the first badge doesn't wait for that; the plan it's on is where changes are counted from,
+     * unless it changed to it only moments ago. That change is left for the badge: at 17:39 on 2026-11-29 Mango was
+     * updated as Moonlight opened, the service started 20 s after GOAT had switched, counted from there, and showed nothing.
+     */
     fun warm() {
         io.execute {
             val state = GoatPower.state(context, true) ?: return@execute
-            if (heard == null) heard = state.since
+            if (heard == null && !state.fresh) heard = state.since
         }
     }
 
@@ -265,6 +279,8 @@ internal class GoatPowerWatch(private val context: Context) {
     }
 
     private companion object {
+        const val SHOWN = "shown"
+
         /** How long after Moonlight comes or goes GOAT is asked every second: its changes come within a few seconds. */
         const val EAGER_MS = 30_000L
         const val ASK_EVERY_MS = 1000L
