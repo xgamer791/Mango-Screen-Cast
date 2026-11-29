@@ -322,8 +322,9 @@ internal object HisensePanel {
     /** The quick menu: a strip 135 dp tall along the foot of the screen, its tiles 110 dp wide side by side. */
     val STRIP = at(0, 810, SCREEN_W, SCREEN_H)
 
-    fun quickMenu(focus: String, vararg tiles: Pair<String, String>): SkinNode = box(
+    fun quickMenu(focus: String, vararg tiles: Pair<String, String>, hint: String? = null): SkinNode = box(
         whole,
+        *listOfNotNull(hint?.let { said(it, at(60, 742, 60 + it.length * 16, 794), "info_bar") }).toTypedArray(),
         box(
             STRIP,
             SkinNode(
@@ -336,7 +337,7 @@ internal object HisensePanel {
                         children = listOf(
                             glyph("icon", at(left + 68, 846, left + 152, 930)),
                             said(name, at(left + 20, 946, left + 200, 986), "title"),
-                            said(value, at(left + 20, 992, left + 200, 1028), "summary"),
+                            *listOfNotNull(value.takeIf { it.isNotEmpty() }?.let { said(it, at(left + 20, 992, left + 200, 1028), "summary") }).toTypedArray(),
                         ),
                     )
                 },
