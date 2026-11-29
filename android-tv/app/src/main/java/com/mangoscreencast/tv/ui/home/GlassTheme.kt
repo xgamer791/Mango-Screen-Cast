@@ -21,4 +21,13 @@ object GlassTheme {
 
     /** The veil over a widget's glass. */
     fun widgetShade(context: Context) = if (dark(context)) DARK_SHADE else LIGHT_WIDGET_SHADE
+
+    /**
+     * A widget's full-screen page is all words on the glass, white and #DADFE7, over the whole wallpaper: on Light
+     * it keeps the mockups' veil (#0E1016 at 38%), so they read over its brightest art.
+     */
+    const val LIGHT_PAGE_SHADE = 0x610E1016
+
+    /** The veil over a widget's full-screen page. */
+    fun pageShade(context: Context) = if (dark(context)) DARK_SHADE else LIGHT_PAGE_SHADE
 }

@@ -33,6 +33,10 @@ import java.util.concurrent.Executors
  * shows. A menu that can't be read for a moment, as one page gives way to the next, keeps the last drawing
  * that moment ([GRACE_MS]) rather than flash theirs. Anything going wrong takes it down.
  *
+ * Their list has views only for the rows on its screen, so a reading is a window onto the page, and its
+ * rows at the edges come and go as the list moves. What's drawn is the page as it's remembered (SkinMemory):
+ * every row read so far, each reading laid over it, so a row that's only out of their view stays in Mango's.
+ *
  * Mango's own screens that open one of these menus say so first ([expect]), and the glass is up before the
  * TV's menu is, so theirs is never seen opening.
  *
@@ -75,6 +79,9 @@ class StockMenuSkin internal constructor(private val context: Context, private v
 
     /** The drawing, while it's on screen. */
     private var view: SkinView? = null
+
+    /** Every row read so far of the page that's up: their list only ever shows a few of them (SkinMemory). */
+    private val memory = SkinMemory()
 
     /** The screen behind a panel, frosted, when one of Mango's screens opened the menu ([expect]). */
     private var behind: Bitmap? = null
@@ -187,6 +194,7 @@ class StockMenuSkin internal constructor(private val context: Context, private v
         expectUntil = 0L
         lastMenu = 0L
         behind = null
+        memory.forget()
         takeDown()
         if (watching) {
             watching = false
@@ -285,9 +293,12 @@ class StockMenuSkin internal constructor(private val context: Context, private v
     private fun seen(sight: Sight?, menu: SkinMenu?) {
         val now = clock()
         val recent = lastMenu != 0L && now - lastMenu < GRACE_MS
+        // What's drawn of a menu is its page as it's remembered, with this reading laid over it.
+        val page = if (sight != null && skinned(sight.front) && !sight.keyboard && menu != null) memory.merge(menu) else null
         say(
             "in front: ${sight?.front}, keyboard: ${sight?.keyboard}, tree: ${sight?.root != null}, menu: " +
                 (menu?.let { "${it.layout} '${it.title}' with ${it.items.size} items" } ?: "none") +
+                (page?.let { " (${it.items.size} remembered)" } ?: "") +
                 ", expecting: ${expecting(now)}, recent: $recent, drawn: ${view != null}",
         )
         when {
@@ -301,10 +312,10 @@ class StockMenuSkin internal constructor(private val context: Context, private v
             }
             // A keyboard has to be seen, and what's typed into with it.
             sight.keyboard -> takeDown()
-            menu != null -> {
+            page != null -> {
                 lastMenu = now
                 expectUntil = 0L
-                put { it.show(menu) }
+                put { it.show(page) }
             }
             // Theirs is in front, but there's no menu to read on it: not yet, or for a moment, or not at all.
             expecting(now) -> Unit
