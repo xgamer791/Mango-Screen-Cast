@@ -29,6 +29,7 @@ import kotlin.math.roundToInt
  * shortcuts and pages are drawn as Apple draws its own icons: a colour deepening down the icon under a white
  * glyph. OK on a tile calls its action; holding OK, its options, every tile's with Edit Home Screen and
  * Delete App. A deleted tile is left off until it's put back (the Streaming Store) or its app is installed again.
+ * The Asus ROG tile's eye breathes red, as an ROG laptop's logo does (AuraEyeView).
  */
 object HomeTiles {
     /** A shortcut: its name, its glyph, and its icon's colours, top to bottom. */
@@ -109,7 +110,8 @@ object HomeTiles {
         val tiles = mutableListOf<AppleTvCard>()
         for (shortcut in Shortcut.entries) {
             val key = key(shortcut)
-            tiles += appleIcon(context, shortcut.top, shortcut.bottom, shortcut.icon, Color.WHITE, context.getString(shortcut.label)).apply {
+            val glyph: (Context) -> ImageView = if (shortcut == Shortcut.MOONLIGHT) ::AuraEyeView else ::ImageView
+            tiles += appleIcon(context, shortcut.top, shortcut.bottom, shortcut.icon, Color.WHITE, context.getString(shortcut.label), glyph).apply {
                 setTag(R.id.home_tile_key, key)
                 setOnClickListener { actions.shortcut(shortcut) }
                 setOnLongClickListener { actions.shortcutHeld(shortcut, key); true }
@@ -160,23 +162,26 @@ object HomeTiles {
     private fun card(context: Context, name: String) = AppleTvCard(context).apply { contentDescription = name }
 
     /** An icon drawn as Apple draws its own: `top` deepening to `bottom` down it, under a glyph in `glyph`. */
-    private fun appleIcon(context: Context, top: Int, bottom: Int, @DrawableRes icon: Int, glyph: Int, name: String) =
+    private fun appleIcon(
+        context: Context, top: Int, bottom: Int, @DrawableRes icon: Int, glyph: Int, name: String,
+        view: (Context) -> ImageView = ::ImageView,
+    ) =
         card(context, name).apply {
             background = ContinuousRectDrawable().apply { gradient = intArrayOf(top, bottom) }
-            addView(image(context, icon, GLYPH_WIDTH, GLYPH_HEIGHT).apply {
+            addView(image(context, icon, GLYPH_WIDTH, GLYPH_HEIGHT, view).apply {
                 imageTintList = ColorStateList.valueOf(glyph)
             })
         }
 
     /** `res` centred on an icon, as large as fits `width` and `height` of it (fractions), keeping its shape. */
-    private fun image(context: Context, @DrawableRes res: Int, width: Float, height: Float): ImageView {
+    private fun image(context: Context, @DrawableRes res: Int, width: Float, height: Float, view: (Context) -> ImageView = ::ImageView): ImageView {
         val density = context.resources.displayMetrics.density
-        return boxed(context, res, AppleTv.ICON_W * density * width, AppleTv.ICON_H * density * height)
+        return boxed(context, res, AppleTv.ICON_W * density * width, AppleTv.ICON_H * density * height, view)
     }
 
     /** `res` centred, as large as fits a `boxW` x `boxH` px box, keeping its shape. */
-    private fun boxed(context: Context, @DrawableRes res: Int, boxW: Float, boxH: Float): ImageView {
-        val view = ImageView(context).apply {
+    private fun boxed(context: Context, @DrawableRes res: Int, boxW: Float, boxH: Float, make: (Context) -> ImageView = ::ImageView): ImageView {
+        val view = make(context).apply {
             setImageResource(res)
             scaleType = ImageView.ScaleType.FIT_CENTER
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
