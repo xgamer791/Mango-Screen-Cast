@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A widget's full-screen page (ui/home/WidgetPage.kt): a whole page of Mango's glass, which the activity draws, and
+     what the page shows on it, which the activity fills: the Weather's or the Spurs', or its name and "Updating…". -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_page"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/background" />

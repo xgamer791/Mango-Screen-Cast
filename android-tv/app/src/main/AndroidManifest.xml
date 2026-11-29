@@ -184,6 +184,14 @@
             </intent-filter>
         </activity>
 
+        <!-- The widgets' full-screen pages (ui/home/WeatherPageActivity.kt, SpursPageActivity.kt): OK on a widget
+             on Home. On Mango's glass page as Settings is, but only ever opened from Home, so in Home's task (no
+             task affinity of their own) and not exported: Back is Home again. -->
+        <activity
+            android:name=".ui.home.WeatherPageActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
+
         <!-- The gear's panel (ui/SettingsMenuActivity.kt), a copy of the Hisense's: its own
              task, over the app the gear was pressed in, which it goes back to as it closes. -->
         <activity
