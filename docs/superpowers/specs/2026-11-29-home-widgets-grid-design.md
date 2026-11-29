@@ -25,17 +25,24 @@ one included), sizes **Small, Medium, Large**, pressing one opens a **full-scree
   - **Small** 1×1: **125 × 125 dp**; **Medium** 2×1: **274 × 125 dp**; **Large** 2×2: **274 × 255 dp**
     (Apple's sizes scaled to the TV's grid; Large is a little short of square as TV rows are shorter).
   - Corners 21 dp continuous, content inset 14 dp (Apple's proportions).
-- **Packing** (`HomeGrid`): items in Home's order, each at the first free place in reading order where it fits;
-  Medium and Large only on 2-column blocks (columns 1–2, 3–4, 5–6); a Large never in the top row (the dock is one
-  row). Apps fill the holes.
-- **The top row** is the dock: a Small or Medium widget there makes the dock as tall as the widget (it grows
-  upward, the rows below stay where they are).
+- **Anywhere, any size** (Chris, after the REA findings: "make sure they can be resized and placed anywhere on the
+  grid"): a widget keeps the cell its top-left corner is on (column, row), at any column where it fits (column +
+  width ≤ 6) and any row, the top row included; Apple's 2-column blocks don't apply here. Apps fill the free cells
+  around the widgets in Home's order (reading order, first free cell). Each widget's cell and size are saved.
+- **Moving** (Edit Home Screen on a widget): the arrows move it one cell at a time in any direction; a widget in the
+  way is jumped over to the next place it fits; it can't leave the 6 columns; OK sets it down. Apps move as today
+  (through Home's order).
+- **Resizing** (hold OK: Small, Medium, Large): the widget keeps its corner if the new size fits there, else moves
+  to the nearest place it does.
+- **The top row** is the dock: a widget there makes the dock as tall as the widget (it grows upward over the top
+  shelf, the rows below stay where they are).
+- **A new widget** (turned on from the Home Screen page) goes to the first place in reading order where it fits:
+  Weather Medium and Spurs Small at first, in the top row as the mockup.
 - Widgets are focusable like tiles (Apple TV's focus: they lift and grow a little). Moving through the grid goes
   to the nearest item in that direction.
 - **OK** on a widget opens its full-screen page. **Holding OK** opens its options sheet: Small, Medium, Large (the
-  current one ticked), Edit Home Screen, Remove Widget (red). Edit Home Screen lifts it and the arrows move it
-  through Home's order as an app moves; OK sets it down. Remove Widget turns it off (the Home Screen page's switch
-  shows Off; turning it on again puts it first, Medium).
+  current one ticked), Edit Home Screen, Remove Widget (red). Remove Widget turns it off (the Home Screen page's
+  switch shows Off; turning it on again places it as a new widget).
 - The widgets row above the dock (HomeWidgets as a row) goes; its fetching and keeping stay, shared by the grid's
   widgets and the full-screen pages.
 
