@@ -313,7 +313,8 @@ class AppOptionsActivity : Activity() {
         val settings = HomeScreenSettings(this)
         val placed = settings.placed(widget)
         if (placed.size != size) {
-            settings.save(HomeGrid.resized(placed, size, settings.shown()))
+            val others = settings.shown().filter { it.key != placed.key }
+            settings.save(HomeGrid.resized(placed, size, others, top = HomeGrid.topRow(others)))
             widgetsHome?.invoke()
         }
         close()

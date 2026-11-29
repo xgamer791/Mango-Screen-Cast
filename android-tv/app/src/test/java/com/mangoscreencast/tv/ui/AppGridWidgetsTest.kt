@@ -6,6 +6,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import com.mangoscreencast.tv.R
+import com.mangoscreencast.tv.ui.home.HomeGrid
 import com.mangoscreencast.tv.ui.home.HomeGrid.Placed
 import com.mangoscreencast.tv.ui.home.WidgetSize
 import com.mangoscreencast.tv.ui.home.WidgetSize.LARGE
@@ -215,6 +216,22 @@ class AppGridWidgetsTest {
     }
 
     @Test
+    fun widgetsAboveTheDockSitOnTheWallpaperUnderTheTime() {
+        // The dock grown 50 dp for the Medium in it (its top at 342): row -1's bottom 24 dp over it, row -2's a row up.
+        val grid = grid(8, widget("widget:WEATHER", MEDIUM, 0, 0), widget("widget:SPURS", SMALL, 3, -1), widget("widget:NEWS", SMALL, 5, -2))
+        assertEquals(listOf(342f, 165f), dock(grid))
+        assertEquals(listOf(x(3), 193f, 125f, 125f), box(item(grid, "widget:SPURS")))
+        assertEquals(listOf(x(5), 63f, 125f, 125f), box(item(grid, "widget:NEWS")))
+        assertTrue("under the time", item(grid, "widget:NEWS").top / dp >= HomeGrid.UNDER_THE_TIME)
+        assertEquals("the apps start in the dock", listOf(x(2), 387f), box(item(grid, "t0")).take(2))
+        // A Large above a dock of icons: its bottom 24 dp over the dock's top (392).
+        val large = grid(8, widget("widget:WEATHER", LARGE, 0, -2))
+        assertEquals(listOf(45f, 113f, 274f, 255f), box(item(large, "widget:WEATHER")))
+        assertEquals(listOf(392f, 115f), dock(large))
+        assertEquals("nothing above the dock scrolls the grid", 0, large.scrollFor(item(large, "widget:WEATHER")))
+    }
+
+    @Test
     fun aWidgetAtTheDocksEndGrowsTheDockThatWay() {
         val grid = grid(8, widget("widget:WEATHER", MEDIUM, 4, 0))
         val right = grid.dock.right
@@ -242,8 +259,11 @@ class AppGridWidgetsTest {
         assertNotEquals(0f, item(grid, "t0").translationX)
         frames(AppGrid.MOVE_MS + 100)
         assertEquals(0f, item(grid, "t0").translationX, 0f)
-        // Up out of the top row: nowhere to go. Left past the Medium: the cell before it is the edge's.
+        // Up out of the dock onto the wallpaper above it, and back down. Left past the Medium: the cell before
+        // it is the edge's.
         press(grid, KeyEvent.KEYCODE_DPAD_UP)
+        assertEquals(Placed("widget:SPURS", SMALL, 3, -1), grid.widgets[1].placed)
+        press(grid, KeyEvent.KEYCODE_DPAD_DOWN)
         assertEquals(Placed("widget:SPURS", SMALL, 3, 0), grid.widgets[1].placed)
         press(grid, KeyEvent.KEYCODE_DPAD_LEFT)
         press(grid, KeyEvent.KEYCODE_DPAD_LEFT)

@@ -224,4 +224,53 @@ class HomeGridTest {
         assertEquals(Cell(0, 1), HomeGrid.firstFree(LARGE, top + Placed("w", MEDIUM, 4, 0)))
         assertEquals(Cell(0, 1), HomeGrid.firstFree(SMALL, (0..5).map { Placed("w$it", SMALL, it, 0) }))
     }
+
+    @Test
+    fun aboveTheDockThereIsRoomForTwoRowsOrOneWithALargeInTheDock() {
+        assertEquals(-2, HomeGrid.topRow(emptyList()))
+        assertEquals(-2, HomeGrid.topRow(listOf(weather(MEDIUM, 0, 0), spurs(SMALL, 2, 0))))
+        assertEquals("a Large in the dock grows it up into the second", -1, HomeGrid.topRow(listOf(weather(LARGE, 0, 0))))
+        assertEquals("a Large under the dock takes no room above it", -2, HomeGrid.topRow(listOf(weather(LARGE, 0, 1))))
+    }
+
+    @Test
+    fun widgetsAboveTheDockKeepTheirCellsAndTheAppsStartInTheDock() {
+        val layout = HomeGrid.place(listOf(weather(LARGE, 0, -2), spurs(SMALL, 5, -1)), apps.take(7), top = -2)
+        assertEquals(listOf(weather(LARGE, 0, -2), spurs(SMALL, 5, -1)), layout.widgets)
+        assertEquals((0..5).map { Cell(it, 0) } + Cell(0, 1), apps.take(7).map { layout.cell(it) })
+        assertEquals(listOf("widget:WEATHER", "widget:SPURS") + apps.take(7), layout.items.map { it.key })
+    }
+
+    @Test
+    fun noWidgetAboveTheDockReachesDownIntoItOrAboveTheTopRow() {
+        val reaching = HomeGrid.place(listOf(weather(LARGE, 2, -1)), apps.take(3), top = -2)
+        assertEquals("to the first place it fits, from the top row", weather(LARGE, 0, -2), reaching.widgets[0])
+        val tooHigh = HomeGrid.place(listOf(spurs(SMALL, 3, -3)), apps.take(3), top = -2)
+        assertEquals(spurs(SMALL, 0, -2), tooHigh.widgets[0])
+        val noRoom = HomeGrid.place(listOf(spurs(SMALL, 3, -1)), apps.take(3))
+        assertEquals("with no room above, in the dock", spurs(SMALL, 0, 0), noRoom.widgets[0])
+    }
+
+    @Test
+    fun movedUpOutOfTheDockOverItsEdgeAndBackDown() {
+        assertEquals(spurs(SMALL, 2, -1), HomeGrid.moved(spurs(SMALL, 2, 0), Direction.UP, emptyList(), top = -2))
+        assertEquals(spurs(SMALL, 2, -2), HomeGrid.moved(spurs(SMALL, 2, -1), Direction.UP, emptyList(), top = -2))
+        assertNull("not above the top row", HomeGrid.moved(spurs(SMALL, 2, -2), Direction.UP, emptyList(), top = -2))
+        assertNull("nor above the dock with no room there", HomeGrid.moved(spurs(SMALL, 2, 0), Direction.UP, emptyList()))
+        // A Large can't sit in row -1 (it would reach into the dock): up from the dock it goes to row -2, and back.
+        assertEquals(weather(LARGE, 0, -2), HomeGrid.moved(weather(LARGE, 0, 0), Direction.UP, emptyList(), top = -2))
+        assertEquals(weather(LARGE, 0, 0), HomeGrid.moved(weather(LARGE, 0, -2), Direction.DOWN, emptyList(), top = -2))
+        // Across above the dock, jumping a widget in the way.
+        assertEquals(spurs(SMALL, 2, -1), HomeGrid.moved(spurs(SMALL, 5, -1), Direction.LEFT, listOf(weather(MEDIUM, 3, -1)), top = -2))
+    }
+
+    @Test
+    fun resizedAboveTheDockStaysAboveIt() {
+        assertEquals(
+            "a Large from row -1 would reach into the dock: the nearest place is a row up",
+            weather(LARGE, 0, -2),
+            HomeGrid.resized(weather(SMALL, 0, -1), LARGE, emptyList(), top = -2),
+        )
+        assertEquals(weather(MEDIUM, 0, -1), HomeGrid.resized(weather(SMALL, 0, -1), MEDIUM, emptyList(), top = -2))
+    }
 }

@@ -188,7 +188,8 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
 
     /** Where everything goes now (HomeGrid): each item's cells, and the widgets where they ended up. */
     private fun place() {
-        val layout = HomeGrid.place(placedWidgets.map { it.placed }, apps.indices.map { "$APP$it" })
+        val widgets = placedWidgets.map { it.placed }
+        val layout = HomeGrid.place(widgets, apps.indices.map { "$APP$it" }, top = HomeGrid.topRow(widgets))
         layout.widgets.forEachIndexed { i, placed -> placedWidgets[i].placed = placed }
         val byKey = placedWidgets.associateBy({ it.placed.key }, { it.card })
         cells.clear()
@@ -211,14 +212,17 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     /** The dock's top in dp: it grows up from where its bottom always is, 20 dp round its tallest item. */
     private fun dockTop(tallest: Float = dockTallest()) = AppleTv.DOCK_ROW_TOP - AppleTv.DOCK_PADDING - (tallest - AppleTv.ICON_H)
 
-    /** Where `item` goes, in px: in the dock centred in its height, in a row on the row's top. */
+    /**
+     * Where `item` goes, in px: in the dock centred in its height, in a row under it on the row's top, and above
+     * it on the wallpaper with its bottom on its lowest row's, row -1's a gap over the dock (as tall as it is).
+     */
     private fun spot(item: AppleTvCard, tallest: Float): PointF {
         val cell = cells.getValue(item)
         val x = AppleTv.SIDE + cell.column * (AppleTv.ICON_W + AppleTv.ICON_GAP)
-        val y = if (cell.row == 0) {
-            dockTop(tallest) + AppleTv.DOCK_PADDING + (tallest - heightOf(item)) / 2f
-        } else {
-            AppleTv.DOCK_ROW_TOP + cell.row * AppleTv.ROW_PITCH
+        val y = when {
+            cell.row == 0 -> dockTop(tallest) + AppleTv.DOCK_PADDING + (tallest - heightOf(item)) / 2f
+            cell.row < 0 -> dockTop(tallest) - HomeGrid.ABOVE_DOCK_GAP + (cell.row + cell.rows) * AppleTv.ROW_PITCH - heightOf(item)
+            else -> AppleTv.DOCK_ROW_TOP + cell.row * AppleTv.ROW_PITCH
         }
         return PointF((x * dp).roundToInt().toFloat(), (y * dp).roundToInt().toFloat())
     }
@@ -351,7 +355,10 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
             val others = placedWidgets.filter { it !== widget }.map { it.placed }
             // As far as a row past everything else, no further: below that would be empty rows.
             val rows = HomeGrid.place(others, apps.indices.map { "$APP$it" }).rows + widget.placed.size.rows
-            widget.placed = HomeGrid.moved(widget.placed, HomeGrid.Direction.valueOf(direction.name), others, rows = rows) ?: return true
+            // Up above the dock as far as there's room with the others where they are.
+            widget.placed = HomeGrid.moved(
+                widget.placed, HomeGrid.Direction.valueOf(direction.name), others, rows = rows, top = HomeGrid.topRow(others),
+            ) ?: return true
         }
         place()
         val now = AnimationUtils.currentAnimationTimeMillis()
