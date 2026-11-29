@@ -50,14 +50,47 @@ class HomeGridTest {
     }
 
     @Test
-    fun aLargeInTheTopRowAndAppsFlowingAroundIt() {
+    fun aLargeInTheTopRowTakesTheDockOnlyAndAppsFlowUnderIt() {
+        // The top row is the dock: a widget there takes that row alone, whatever its size.
         val layout = HomeGrid.place(listOf(weather(LARGE, 4, 0)), apps.take(10))
         assertEquals(Cell(4, 0), layout.cell("widget:WEATHER"))
         assertEquals(
-            listOf(Cell(0, 0), Cell(1, 0), Cell(2, 0), Cell(3, 0), Cell(0, 1), Cell(1, 1), Cell(2, 1), Cell(3, 1), Cell(0, 2), Cell(1, 2)),
+            listOf(Cell(0, 0), Cell(1, 0), Cell(2, 0), Cell(3, 0), Cell(0, 1), Cell(1, 1), Cell(2, 1), Cell(3, 1), Cell(4, 1), Cell(5, 1)),
             apps.take(10).map { layout.cell(it) },
         )
-        assertEquals(3, layout.rows)
+        assertEquals(2, layout.rows)
+        val large = layout.items.first { it.key == "widget:WEATHER" }
+        assertEquals(2 to 1, large.columns to large.rows)
+        // A Large at the dock's corner leaves row 1 free for apps.
+        val corner = HomeGrid.place(listOf(weather(LARGE, 0, 0)), apps.take(5))
+        assertEquals(listOf(Cell(2, 0), Cell(3, 0), Cell(4, 0), Cell(5, 0), Cell(0, 1)), apps.take(5).map { corner.cell(it) })
+        // Nothing in row 1 overlaps it, so a widget there keeps its cell.
+        val under = HomeGrid.place(listOf(weather(LARGE, 0, 0), spurs(SMALL, 0, 1)), emptyList())
+        assertEquals(Cell(0, 1), under.cell("widget:SPURS"))
+    }
+
+    @Test
+    fun aLargeMovedIntoTheDockTakesOneRowAndTwoAgainOutOfIt() {
+        // Up from row 1 into the dock: one row there.
+        val up = HomeGrid.moved(weather(LARGE, 0, 1), Direction.UP, listOf(spurs(SMALL, 2, 0)))!!
+        assertEquals(weather(LARGE, 0, 0), up)
+        assertEquals(1, HomeGrid.place(listOf(up), emptyList()).rows)
+        // Down out of the dock: two rows again, so a widget under its second row is in the way and is jumped.
+        assertEquals(weather(LARGE, 0, 1), HomeGrid.moved(weather(LARGE, 0, 0), Direction.DOWN, emptyList()))
+        assertEquals(weather(LARGE, 0, 3), HomeGrid.moved(weather(LARGE, 0, 0), Direction.DOWN, listOf(spurs(SMALL, 1, 2))))
+        // A Small under a Large in the dock goes up only as far as row 1.
+        assertEquals(spurs(SMALL, 0, 1), HomeGrid.moved(spurs(SMALL, 0, 2), Direction.UP, listOf(weather(LARGE, 0, 0))))
+        assertNull(HomeGrid.moved(spurs(SMALL, 0, 1), Direction.UP, listOf(weather(LARGE, 0, 0))))
+        // The rows a caller allows count a Large in the dock as one.
+        assertEquals(weather(LARGE, 0, 0), HomeGrid.moved(weather(LARGE, 1, 0), Direction.LEFT, emptyList(), rows = 1))
+    }
+
+    @Test
+    fun resizingAndNewWidgetsInTheDockTakeItsRowAlone() {
+        // A Small in the dock made Large keeps its corner with a widget under it in row 1.
+        assertEquals(spurs(LARGE, 2, 0), HomeGrid.resized(spurs(SMALL, 2, 0), LARGE, listOf(weather(MEDIUM, 2, 1))))
+        // A new Large fits the dock with row 1 under it taken.
+        assertEquals(Cell(0, 0), HomeGrid.firstFree(LARGE, listOf(spurs(MEDIUM, 0, 1))))
     }
 
     @Test
@@ -92,10 +125,11 @@ class HomeGridTest {
         assertEquals(Cell(2, 0), layout.cell("widget:SPURS"))
         assertEquals(listOf(Cell(3, 0), Cell(4, 0)), apps.take(2).map { layout.cell(it) })
 
-        // A Large over the corner of a Large: the first place both rows are free.
-        val large = HomeGrid.place(listOf(weather(LARGE, 0, 0), spurs(LARGE, 1, 1)), emptyList())
-        assertEquals(Cell(2, 0), large.cell("widget:SPURS"))
-        assertEquals(listOf(weather(LARGE, 0, 0), spurs(LARGE, 2, 0)), large.widgets)
+        // A Large over the corner of a Large, the dock full: the first place both rows are free.
+        val dock = (0..2).map { Placed("w$it", MEDIUM, 2 * it, 0) }
+        val large = HomeGrid.place(dock + listOf(weather(LARGE, 0, 1), spurs(LARGE, 1, 2)), emptyList())
+        assertEquals(Cell(2, 1), large.cell("widget:SPURS"))
+        assertEquals(dock + listOf(weather(LARGE, 0, 1), spurs(LARGE, 2, 1)), large.widgets)
     }
 
     @Test
@@ -151,7 +185,7 @@ class HomeGridTest {
     fun movingCantJumpPastTheEdge() {
         // The only places that way are taken, then the edge.
         assertNull(HomeGrid.moved(spurs(SMALL, 3, 0), Direction.RIGHT, listOf(weather(MEDIUM, 4, 0))))
-        assertNull(HomeGrid.moved(spurs(SMALL, 0, 2), Direction.UP, listOf(weather(LARGE, 0, 0))))
+        assertNull(HomeGrid.moved(spurs(SMALL, 0, 2), Direction.UP, listOf(weather(LARGE, 0, 0), Placed("w", MEDIUM, 0, 1))))
         assertNull(HomeGrid.moved(spurs(SMALL, 0, 0), Direction.DOWN, listOf(weather(LARGE, 0, 1)), rows = 3))
     }
 
@@ -175,7 +209,7 @@ class HomeGridTest {
         // A neighbour to the right: the cell below is nearer than the one past the neighbour.
         assertEquals(spurs(MEDIUM, 0, 1), HomeGrid.resized(spurs(SMALL, 0, 0), MEDIUM, listOf(weather(SMALL, 1, 0))))
         // A widget below: the Large goes a column over, where both rows are free.
-        assertEquals(weather(LARGE, 1, 0), HomeGrid.resized(weather(MEDIUM, 0, 0), LARGE, listOf(spurs(SMALL, 0, 1))))
+        assertEquals(weather(LARGE, 1, 2), HomeGrid.resized(weather(MEDIUM, 0, 2), LARGE, listOf(spurs(SMALL, 0, 3), Placed("w", SMALL, 0, 1))))
         // Hemmed in on the top row: below the others.
         val row = (1..5).map { Placed("w$it", SMALL, it, 0) }
         assertEquals(spurs(MEDIUM, 0, 1), HomeGrid.resized(spurs(SMALL, 0, 0), MEDIUM, row))

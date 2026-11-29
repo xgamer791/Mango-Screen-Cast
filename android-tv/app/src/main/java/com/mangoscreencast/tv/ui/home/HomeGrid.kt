@@ -6,6 +6,9 @@ package com.mangoscreencast.tv.ui.home
  * a widget placed before it, or not fitting the columns, goes to the first place in reading order where it
  * fits. Apps take the free cells around the widgets in Home's order, reading order. Moving a widget is a cell
  * at a time, jumping over a widget in the way; resizing keeps its corner when the new size fits there.
+ *
+ * The top row is the dock: a widget there takes that row alone, whatever its size (a Large too), as the dock
+ * grows up to hold it, so nothing under it in row 1 is kept free ([rowsAt]).
  */
 object HomeGrid {
     const val COLUMNS = 6
@@ -17,11 +20,14 @@ object HomeGrid {
     data class Placed(val key: String, val size: WidgetSize, val column: Int, val row: Int) {
         val cell: Cell get() = Cell(column, row)
 
+        /** The rows it takes where it is: one in the dock, its size's anywhere else. */
+        val rows: Int get() = rowsAt(size, row)
+
         internal fun at(cell: Cell) = copy(column = cell.column, row = cell.row)
 
         internal fun overlaps(other: Placed) =
             column < other.column + other.size.columns && other.column < column + size.columns &&
-                row < other.row + other.size.rows && other.row < row + size.rows
+                row < other.row + other.rows && other.row < row + rows
     }
 
     /** An item where it ended up: its corner, and the columns and rows it takes (an app takes one cell). */
@@ -40,8 +46,8 @@ object HomeGrid {
             placed += if (fits(widget, placed, columns)) widget else widget.at(firstFree(widget.size, placed, columns))
         }
         val taken = HashSet<Cell>()
-        for (w in placed) for (c in 0 until w.size.columns) for (r in 0 until w.size.rows) taken += Cell(w.column + c, w.row + r)
-        val items = placed.mapTo(mutableListOf()) { Item(it.key, it.column, it.row, it.size.columns, it.size.rows) }
+        for (w in placed) for (c in 0 until w.size.columns) for (r in 0 until w.rows) taken += Cell(w.column + c, w.row + r)
+        val items = placed.mapTo(mutableListOf()) { Item(it.key, it.column, it.row, it.size.columns, it.rows) }
         var next = 0
         for (app in apps) {
             while (Cell(next % columns, next / columns) in taken) next++
@@ -61,7 +67,7 @@ object HomeGrid {
         var at = widget
         while (true) {
             at = at.copy(column = at.column + direction.columns, row = at.row + direction.rows)
-            if (!inside(at, columns) || at.row + at.size.rows > rows) return null
+            if (!inside(at, columns) || at.row + at.rows > rows) return null
             if (rest.none { it.overlaps(at) }) return at
         }
     }
@@ -71,7 +77,7 @@ object HomeGrid {
         val rest = others.filter { it.key != widget.key }
         val sized = widget.copy(size = size)
         if (fits(sized, rest, columns)) return sized
-        val lowest = (rest.maxOfOrNull { it.row + it.size.rows } ?: 0) + size.rows
+        val lowest = (rest.maxOfOrNull { it.row + it.rows } ?: 0) + size.rows
         val places = (0..lowest).flatMap { row -> (0..columns - size.columns).map { Cell(it, row) } }
             .filter { fits(sized.at(it), rest, columns) }
         val nearest = places.minWith(
@@ -92,6 +98,9 @@ object HomeGrid {
             row++
         }
     }
+
+    /** The rows a widget of [size] takes with its corner in [row]: the dock's one, else its size's. */
+    fun rowsAt(size: WidgetSize, row: Int) = if (row == 0) 1 else size.rows
 
     private fun inside(widget: Placed, columns: Int) =
         widget.column >= 0 && widget.row >= 0 && widget.column + widget.size.columns <= columns
