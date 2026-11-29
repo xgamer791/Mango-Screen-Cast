@@ -35,6 +35,14 @@ class DisplayModeTest {
     }
 
     @Test
+    fun theTopOutputIsTheLargestSizeAtItsFastestRate() {
+        val uhd120 = mode(3840, 2160, 120f)
+        assertEquals(uhd120, DisplayCapabilities.topMode(modes + uhd120))
+        // A panel whose 4K tops out at 60: 4K60, never 1080p120.
+        assertEquals(uhd60, DisplayCapabilities.topMode(modes))
+    }
+
+    @Test
     fun theScreenIsItsLargest16By9Mode() {
         assertEquals(listOf(fhd60, fhd120, uhd50, uhd60), DisplayCapabilities.tvShaped(modes))
     }

@@ -6,6 +6,7 @@ import android.media.MediaFormat
 import android.os.Build
 import android.util.DisplayMetrics
 import android.view.Display
+import android.view.Window
 import androidx.annotation.RequiresApi
 import com.mangoscreencast.tv.media.DecoderSelection
 import kotlin.math.abs
@@ -229,6 +230,32 @@ object DisplayCapabilities {
                     else -> 10f + abs(rate - 60f)
                 }
             }
+    }
+
+    /**
+     * The TV's top output, for every screen of the app but the mirrored picture: its largest 16:9
+     * size at the fastest refresh rate that size has (4K 120 Hz on a 4K 120 Hz panel). AirPlay's
+     * Resolution and Frame rate settings don't touch it: they're only for what's mirrored.
+     */
+    fun topMode(display: Display): Display.Mode? {
+        if (Build.VERSION.SDK_INT < 23) return null
+        val id = topMode(screenModes(display))?.id ?: return null
+        return display.supportedModes.firstOrNull { it.modeId == id }
+    }
+
+    internal fun topMode(all: List<ScreenMode>): ScreenMode? {
+        val modes = tvShaped(all)
+        val maxPixels = modes.maxOfOrNull { it.pixels } ?: return null
+        return modes.filter { it.pixels == maxPixels }.maxByOrNull { it.refreshRate }
+    }
+
+    /** Asks the TV for its [topMode] while `window` is on screen. */
+    fun useTopMode(window: Window) {
+        if (Build.VERSION.SDK_INT < 23) return
+        val display = window.context.getSystemService(DisplayManager::class.java)
+            ?.getDisplay(Display.DEFAULT_DISPLAY) ?: return
+        val mode = topMode(display) ?: return
+        window.attributes = window.attributes.apply { preferredDisplayModeId = mode.modeId }
     }
 
     /**
