@@ -136,6 +136,30 @@ class SkinMemoryTest {
         assertEquals(listOf("One", ">Two", "Three", "Four"), names(page))
     }
 
+    private fun strip(vararg names: String, focus: String) = SkinMenu(
+        "Long press [OK] to adjust the order", names.map { row(it, focused = it == focus) }, "", SkinMenu.Layout.STRIP, SkinBounds(0, 810, 1920, 1080),
+    )
+
+    @Test
+    fun aTileMovedToAnotherPlaceIsThereAndNotWhereItWas() {
+        // Their quick menu's tiles can be put in another order: all of them are on screen, and one changes places.
+        memory.merge(strip("Settings", "Quick Tools", "Sound Mode", "Sleep Timer", focus = "Settings"))
+        val moved = memory.merge(strip("Quick Tools", "Settings", "Sound Mode", "Sleep Timer", focus = "Settings"))
+        assertEquals(listOf("Quick Tools", ">Settings", "Sound Mode", "Sleep Timer"), names(moved))
+        val again = memory.merge(strip("Quick Tools", "Sound Mode", "Sleep Timer", "Settings", focus = "Settings"))
+        assertEquals(listOf("Quick Tools", "Sound Mode", "Sleep Timer", ">Settings"), names(again))
+    }
+
+    @Test
+    fun aStripsTilesAreRememberedFromLeftToRight() {
+        val all = (1..12).map { "Tile $it" }
+        fun shown(from: Int, focus: Int) = strip(*all.subList(from, from + 8).toTypedArray(), focus = all[focus])
+        memory.merge(shown(0, 7))
+        val page = memory.merge(shown(4, 11))
+        assertEquals(all.map { if (it == "Tile 12") ">$it" else it }, names(page))
+        assertEquals(SkinBounds(0, 810, 1920, 1080), page.bounds)
+    }
+
     @Test
     fun headersKeepTheirPlacesAmongTheRows() {
         memory.merge(reading(row("Stay awake", focused = true), row("OEM unlocking"), SkinItem.Header("DEBUGGING"), row("USB debugging")))

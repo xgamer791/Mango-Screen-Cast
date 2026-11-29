@@ -24,6 +24,12 @@ data class SkinMenu(
         /** It's a panel over what was on screen (Hisense's Picture and Sound, a dialog). */
         PANEL,
 
+        /**
+         * Its things sit side by side, and Left and Right move between them (Hisense's quick menu along the
+         * foot of the screen, a dialog's buttons): [items] are in their order from left to right.
+         */
+        STRIP,
+
         /** It's only a small bar with one row in it, a slider mostly, as Hisense's is while a value is being set. */
         BAR,
     }

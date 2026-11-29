@@ -20,7 +20,8 @@ package com.mangoscreencast.tv.ui.skin
  *   settings preview beside the list, Hisense's box of what a row is for.
  * - It **fills the screen** if tall pieces of it reach right across, or what it says is spread across the
  *   screen from its left side; else it's a panel, or a bar when it's a single row in a strip of the screen
- *   with nothing else said (Hisense's, while one value is being set).
+ *   with nothing else said (Hisense's, while one value is being set), or a strip when its rows sit side by
+ *   side (Hisense's quick menu, a dialog's buttons).
  *
  * A screen it can't make sense of (no row, or no telling which row has the focus) gives null, and the TV's
  * own menu is left showing: a wrong menu is worse than theirs.
@@ -393,6 +394,8 @@ object SkinExtract {
             val layout = when {
                 paged -> SkinMenu.Layout.PAGE
                 single -> SkinMenu.Layout.BAR
+                // Rows side by side are drawn side by side: what the remote's Left and Right do is what's seen.
+                across -> SkinMenu.Layout.STRIP
                 else -> SkinMenu.Layout.PANEL
             }
             val whole = boxOf(commonTo(content)) { true }

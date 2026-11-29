@@ -10,7 +10,7 @@ import kotlin.math.abs
  * remembered where their rows agree ([merge]): the rows read are brought up to date, rows read for the
  * first time go in beside their neighbours, and a row that has only gone out of the TV's view stays.
  *
- * A row does go when the TV has really taken it away: when a reading shows the rows either side of it next
+ * A row that's read in another place than it was has moved there, and isn't kept where it was. A row does go when the TV has really taken it away: when a reading shows the rows either side of it next
  * to each other without it, or shows something else in its place beside a row that's known. A row cut off
  * at the edge of the TV's list ([SkinItem.Row.partial]) keeps what was read of it when it was whole. The
  * page is forgotten when another page is read (another name, or none of the same rows), and when the TV's
@@ -57,8 +57,12 @@ class SkinMemory {
         val merged = ArrayList<SkinItem>()
         val first = pairs.first()
         val last = pairs.last()
+        // What's read and wasn't where it's read: new, or moved there (their quick menu's tiles can be put in another order).
+        val paired = pairs.map { it.second }.toHashSet()
+        val moved = read.indices.filter { it !in paired }.map { key(read[it]) }.toMutableList()
+        fun stays(item: SkinItem): Boolean = !moved.remove(key(item))
         // Above the reading: what's remembered, but for what the reading now shows something else in place of.
-        for (i in 0 until (first.first - first.second).coerceAtLeast(0)) merged += rested(items[i])
+        for (i in 0 until (first.first - first.second).coerceAtLeast(0)) if (stays(items[i])) merged += rested(items[i])
         val start = merged.size
         for (j in 0 until first.second) merged += whole(read[j])
         pairs.forEachIndexed { n, (i, j) ->
@@ -69,7 +73,7 @@ class SkinMemory {
         // Below the reading, the same.
         val after = read.size - 1 - last.second
         for (j in last.second + 1 until read.size) merged += whole(read[j])
-        for (i in last.first + 1 + after until items.size) merged += rested(items[i])
+        for (i in last.first + 1 + after until items.size) if (stays(items[i])) merged += rested(items[i])
         items = merged
         window = start
         return drawn(reading, merged)

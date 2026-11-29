@@ -24,6 +24,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
+import kotlin.math.roundToInt
 
 /**
  * Mango's drawing of one of the TV's own menus (SkinView). A menu that fills the screen is laid out as
@@ -435,6 +436,94 @@ class SkinViewTest {
         HomeScreenSettings(context).dark = true
         view.behind = Bitmap.createBitmap(32, 18, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
         assertSame(GlassInk.WHITE, scene.ink)
+    }
+
+    // ---- A strip ----
+
+    private fun tiles(count: Int, focus: Int, hint: String = "Long press [OK] to adjust the order") = SkinMenu(
+        hint, (1..count).map { SkinItem.Row("Tile $it", second = if (it == 3) "Theater" else "", opens = true, focused = it == focus) }, "",
+        SkinMenu.Layout.STRIP, at(0, 810, SCREEN_W, SCREEN_H),
+    )
+
+    private val strip get() = scene.strip!!
+
+    /** Where a tile is drawn on the screen: its place, scrolled. */
+    private fun drawn(tile: View) = place(tile).also { it.offset(tile.translationX.roundToInt(), 0) }
+
+    @Test
+    fun thingsSideBySideAreTilesSideBySideWhereTheirsAre() {
+        show(tiles(8, 1))
+        assertEquals(SkinMenu.Layout.STRIP, scene.layout)
+        val glass = place(scene.glassView)
+        assertEquals("6 dp over theirs, along the foot of the screen", 798, glass.top)
+        assertTrue("off the screen's sides and foot, as theirs reaches them: $glass", glass.left < 0 && glass.right > SCREEN_W && glass.bottom > SCREEN_H)
+        val places = strip.tiles.map(::drawn)
+        assertEquals(8, places.size)
+        assertTrue("all eight fit across the screen: $places", places.first().left >= 0 && places.last().right <= SCREEN_W)
+        assertTrue("from left to right, in their order", places.zipWithNext().all { (a, b) -> b.left > a.right && b.top == a.top })
+        assertEquals("6 dp apart", 12, places[1].left - places[0].right)
+        assertEquals(1, places.map { it.width() }.distinct().size)
+        assertEquals((1..8).map { "Tile $it" }, strip.tiles.map { it.shownName.toString() })
+        assertEquals("what a tile is set to is under its name", "Theater", strip.tiles[2].shownValue.toString())
+        assertTrue("the tiles are on the screen", places.all { it.top >= 798 && it.bottom <= SCREEN_H })
+    }
+
+    @Test
+    fun aStripsHintIsASmallCaptionOverItsTiles() {
+        show(tiles(8, 1))
+        val caption = scene.heading!!
+        assertEquals("Long press [OK] to adjust the order", caption.text.toString())
+        assertTrue("small: ${caption.textSize}", caption.textSize <= 26f)
+        assertTrue("over the tiles", place(caption).bottom <= place(strip.tiles[0]).top)
+        assertTrue(place(caption).top >= 798)
+    }
+
+    @Test
+    fun leftAndRightMoveTheFocusAlongTheTiles() {
+        show(tiles(8, 1))
+        assertEquals(1f, strip.tiles[0].lit)
+        assertTrue(strip.tiles.drop(1).all { it.lit == 0f })
+        val first = scene
+        val views = strip.tiles.toList()
+        show(tiles(8, 2))
+        assertSame(first, scene)
+        assertEquals("the same tiles", views, strip.tiles)
+        frames(100)
+        assertTrue("going: ${strip.tiles[0].lit}", strip.tiles[0].lit > 0f && strip.tiles[0].lit < 1f)
+        assertTrue("coming: ${strip.tiles[1].lit}", strip.tiles[1].lit > 0f && strip.tiles[1].lit < 1f)
+        frames(300)
+        assertEquals(0f, strip.tiles[0].lit)
+        assertEquals(1f, strip.tiles[1].lit)
+        assertTrue(strip.tiles[1].focusedTile)
+    }
+
+    @Test
+    fun moreTilesThanFitScrollToKeepTheOneWithTheFocusInView() {
+        show(tiles(12, 1))
+        assertEquals(0f, strip.scrolled)
+        assertTrue("the twelfth is off the screen's right", drawn(strip.tiles[11]).left >= SCREEN_W)
+        show(tiles(12, 12))
+        frames(400)
+        lay()
+        assertTrue("scrolled along: ${strip.scrolled}", strip.scrolled > 0f)
+        val last = drawn(strip.tiles[11])
+        assertTrue("all of it is on screen: $last", last.left >= 0 && last.right <= SCREEN_W)
+        assertEquals(1f, strip.tiles[11].lit)
+        show(tiles(12, 1))
+        frames(400)
+        lay()
+        assertEquals("and back to the start", 0f, strip.scrolled)
+    }
+
+    @Test
+    fun aStripWhoseHintChangesIsStillTheSameStrip() {
+        // Their quick menu's hint changes as its tiles are put in order: the tiles are followed in place.
+        show(tiles(8, 1))
+        val first = scene
+        show(tiles(8, 1, hint = "Press [OK] to finish"))
+        assertSame(first, scene)
+        assertEquals(1, view.sceneCount)
+        assertEquals("Press [OK] to finish", scene.heading!!.text.toString())
     }
 
     // ---- A bar ----

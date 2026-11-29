@@ -282,9 +282,26 @@ class SkinExtractTest {
         assertEquals(listOf("Picture Mode", "Sound Mode", "Sleep Timer"), names(menu))
         assertEquals("Sound Mode", menu.focused?.name)
         assertEquals("Theater", menu.focused?.second)
-        assertEquals(SkinMenu.Layout.PANEL, menu.layout)
+        assertEquals(SkinMenu.Layout.STRIP, menu.layout)
         assertEquals(HisensePanel.STRIP, menu.bounds)
         assertNull(menu.asideBounds)
+    }
+
+    private val eight = listOf("Settings", "Quick Tools", "Sound Mode", "Picture Mode", "Sleep Timer", "Audio Output", "Inputs", "Screen Off")
+
+    @Test
+    fun eightTilesSideBySideAreAStripInTheirOrderFromLeftToRight() {
+        val tiles = eight.map { it to "" }.toTypedArray()
+        val menu = read(HisensePanel.quickMenu("Settings", *tiles, hint = "Long press [OK] to adjust the order"))!!
+        assertEquals(SkinMenu.Layout.STRIP, menu.layout)
+        assertEquals(eight, menu.rows.map { it.name })
+        assertEquals("Settings", menu.focused?.name)
+        assertTrue("what it says of itself is its name or beside it, never a tile", (menu.title + menu.aside).contains("Long press [OK] to adjust the order"))
+        assertEquals(8, menu.items.size)
+        // Right on the remote: the focus is on the next tile along.
+        val moved = read(HisensePanel.quickMenu("Quick Tools", *tiles, hint = "Long press [OK] to adjust the order"))!!
+        assertEquals("Quick Tools", moved.focused?.name)
+        assertEquals(eight, moved.rows.map { it.name })
     }
 
     @Test
@@ -362,7 +379,7 @@ class SkinExtractTest {
         assertEquals("This TV will no longer join MangoNet by itself.", menu.aside)
         assertEquals("one box of theirs to cover", at(560, 340, 1360, 740), menu.bounds)
         assertNull(menu.asideBounds)
-        assertEquals(SkinMenu.Layout.PANEL, menu.layout)
+        assertEquals("side by side, as Left and Right move between them", SkinMenu.Layout.STRIP, menu.layout)
     }
 
     @Test
