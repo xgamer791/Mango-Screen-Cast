@@ -106,6 +106,22 @@ class HomeWidgets @JvmOverloads constructor(context: Context, attrs: AttributeSe
         requestLayout()
     }
 
+    /**
+     * How often the Spurs are asked: every [LIVE_EVERY_MS] while today's game is in play, or once its time has
+     * come until it's over (ESPN's team feed moves on at tip-off, so that's when the game's own feed is needed);
+     * at once on the day's first look (a game may be on already); else every [SPURS_EVERY_MS].
+     */
+    private fun spursEvery(t: Long): Long {
+        val today = day(t)
+        val watching = store.watchDay == today && store.watchId != null
+        return when {
+            store.spursLive -> LIVE_EVERY_MS
+            watching && t >= store.watchStart && store.watchDone != store.watchId -> LIVE_EVERY_MS
+            !watching && store.scoreboardDay != today -> 0L
+            else -> SPURS_EVERY_MS
+        }
+    }
+
     /** Asks whatever's due now (tests). */
     internal fun tickNow() = askIfDue()
 
@@ -114,7 +130,7 @@ class HomeWidgets @JvmOverloads constructor(context: Context, attrs: AttributeSe
         val t = now()
         val settings = HomeScreenSettings(context)
         val weatherDue = settings.weather && t - store.weatherAt >= WEATHER_EVERY_MS
-        val spursDue = settings.spurs && t - store.spursAt >= if (store.spursLive) LIVE_EVERY_MS else SPURS_EVERY_MS
+        val spursDue = settings.spurs && t - store.spursAt >= spursEvery(t)
         if (!weatherDue && !spursDue) return
         asking = true
         worker.execute {
@@ -153,12 +169,12 @@ class HomeWidgets @JvmOverloads constructor(context: Context, attrs: AttributeSe
         store.spurs = json
         store.spursAt = t
         store.spursLive = false
-        if (next != null && day(next.start) == today) store.watch(next.id, today)
+        if (next != null && day(next.start) == today) store.watch(next.id, today, next.start)
         var id = store.watchId?.takeIf { store.watchDay == today }
         if (id == null && store.scoreboardDay != today) {
             store.scoreboardDay = today
             id = runCatching { Spurs.findInScoreboard(get(Spurs.scoreboardUrl(compact(t))).decodeToString()) }.getOrNull()
-            if (id != null) store.watch(id, today)
+            if (id != null) store.watch(id, today, t)
         }
         if (id != null && id != next?.id) askGame(id, t)
         next?.let { extras(it, today) }
@@ -171,6 +187,7 @@ class HomeWidgets @JvmOverloads constructor(context: Context, attrs: AttributeSe
         store.spursAt = t
         store.spursLive = game.state == Spurs.State.LIVE
         if (game.state != Spurs.State.PRE) store.lastPlayed = json
+        if (game.state == Spurs.State.FINAL) store.watchDone = id
         extras(game, day(t))
     }
 
@@ -259,7 +276,14 @@ internal class WidgetStore(context: Context) {
     /** Today's game, to follow in its own feed once it begins; and the day today's scoreboard was looked at. */
     val watchId: String? get() = prefs.getString("watch_id", null)
     val watchDay: String? get() = prefs.getString("watch_day", null)
-    fun watch(id: String, day: String) = prefs.edit().putString("watch_id", id).putString("watch_day", day).apply()
+    val watchStart: Long get() = prefs.getLong("watch_start", Long.MAX_VALUE)
+    fun watch(id: String, day: String, start: Long) =
+        prefs.edit().putString("watch_id", id).putString("watch_day", day).putLong("watch_start", start).apply()
+
+    /** Today's game once it's over: no need to follow it any more. */
+    var watchDone: String?
+        get() = prefs.getString("watch_done", null)
+        set(value) = prefs.edit().putString("watch_done", value).apply()
     var scoreboardDay: String?
         get() = prefs.getString("scoreboard_day", null)
         set(value) = prefs.edit().putString("scoreboard_day", value).apply()

@@ -131,4 +131,32 @@ class HomeWidgetsTest {
         assertEquals("7–10", w.spurs.bigText)
         w.stop()
     }
+
+    @Test
+    fun atTipOffItLooksAtOnceNotHalfAnHourLater() {
+        // Asked five minutes before tip-off: fresh, but the game's begun, so it's asked again at once.
+        clock = tipOff - 5 * 60_000L
+        val w = widgets()
+        w.start()
+        assertEquals("3:00", w.spurs.bigText)
+        clock = tipOff + 2 * 60_000L
+        w.tickNow()
+        assertEquals("7–10", w.spurs.bigText)
+        w.stop()
+    }
+
+    @Test
+    fun theFirstLookOfTheDayFindsAGameInPlayEvenIfWhatsKeptIsFresh() {
+        // What an older Mango kept a few minutes ago: the team feed already on the next game, no game for today known.
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        app.getSharedPreferences("home_widgets", android.content.Context.MODE_PRIVATE).edit()
+            .putString("spurs", String(fixture("espn_sa_after_tipoff.json")))
+            .putLong("spurs_at", tipOff + 10 * 60_000L)
+            .apply()
+        clock = tipOff + 15 * 60_000L
+        val w = widgets()
+        w.start()
+        assertEquals("7–10", w.spurs.bigText)
+        w.stop()
+    }
 }
