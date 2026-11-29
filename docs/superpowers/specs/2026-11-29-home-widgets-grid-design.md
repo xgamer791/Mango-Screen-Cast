@@ -34,21 +34,20 @@ one included), sizes **Small, Medium, Large**, pressing one opens a **full-scree
   (through Home's order).
 - **Resizing** (hold OK: Small, Medium, Large): the widget keeps its corner if the new size fits there, else moves
   to the nearest place it does.
-- **The top row** is the dock: a widget there makes the dock as tall as the widget (it grows upward over the top
-  shelf, the rows below stay where they are). In the dock a widget takes the top row only, whatever its size (a
-  Large too): nothing under it in row 1 is kept free, and the dock's items are centred in its height, as the mockup.
-- **Above the dock** (Chris, on the TV: "allow the placement of widgets above the main bar, anywhere on the grid,
-  anywhere below the time"): rows -1 and -2 on the wallpaper, the same 6 columns, widgets only (apps stay in the
-  dock and the rows under it). Row -1's bottom is 24 dp over the dock's top, row -2 a row (130 dp) up; a widget
-  sits with its bottom on its lowest row's, never reaching down into the dock, and no higher than 56 dp from the
-  top (under the time), so with a Large in the dock (grown up 180 dp) there's room for row -1 only. Moving up out
-  of the dock jumps over its edge (a Large goes to row -2); nothing above the dock scrolls the grid.
+- **The dock is apps alone** (Chris, on the TV: "I don't want widgets to be placed in the main bar, either above
+  or below it"): no widget is ever in row 0 or reaches into it. Widgets go **above the dock** on the wallpaper,
+  under the time (rows -1 and -2, the same 6 columns; row -1's bottom 24 dp over the dock's top, row -2 a row
+  (130 dp) up, a Large taking both, nothing higher than 56 dp from the top), or **under it** (rows 1 and on, with
+  the apps round them). The dock stays an icon tall. A widget saved in the dock by an earlier Mango goes to the
+  nearest place out of it, just above it first. Moving up or down jumps over the dock; nothing above it scrolls
+  the grid. A new widget goes just above the dock first (row -1, then -2), then under it. At first: Weather
+  Medium at (0, -1), the Spurs Small at (2, -1).
 - **In the rows** a widget's top is its row's top (tiles' tops, as the mockup), a Small or Medium ending 5 dp above
   the next row and a Large 5 dp above the row after.
 - **A widget without fresh data** (just started, or the network down over 3 hours) keeps its cell and shows its
   name ("San Antonio", "Spurs") and "Updating…", so nothing on Home jumps.
-- **A new widget** (turned on from the Home Screen page) goes to the first place in reading order where it fits:
-  Weather Medium and Spurs Small at first, in the top row as the mockup.
+- **A new widget** (turned on from the Home Screen page) goes to the first place it fits just above the dock, then
+  the row over that, then under the dock in reading order.
 - Widgets are focusable like tiles (Apple TV's focus: they lift and grow a little). Moving through the grid goes
   to the nearest item in that direction.
 - **OK** on a widget opens its full-screen page. **Holding OK** opens its options sheet: Small, Medium, Large (the

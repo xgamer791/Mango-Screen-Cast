@@ -59,7 +59,7 @@ class HomeTilesWidgetsTest {
     fun theWidgetsThatAreOnAreItemsKeyedByWhatTheyAre() {
         val grid = grid()
         assertEquals(listOf("widget:WEATHER", "widget:SPURS"), grid.widgets.map { HomeTiles.keyOf(it.card) })
-        assertEquals(listOf(Placed("widget:WEATHER", WidgetSize.MEDIUM, 0, 0), Placed("widget:SPURS", WidgetSize.SMALL, 2, 0)), grid.widgets.map { it.placed })
+        assertEquals(listOf(Placed("widget:WEATHER", WidgetSize.MEDIUM, 0, -1), Placed("widget:SPURS", WidgetSize.SMALL, 2, -1)), grid.widgets.map { it.placed })
         assertEquals(listOf("widget:WEATHER", "widget:SPURS"), grid.items.take(2).map(HomeTiles::keyOf))
         assertTrue(grid.tiles.none { HomeTiles.keyOf(it)!!.startsWith("widget:") })
         HomeScreenSettings(activity).weather = false
@@ -125,6 +125,6 @@ class HomeTilesWidgetsTest {
         grid.drop()
         HomeTiles.keep(grid)
         assertEquals(Placed("widget:SPURS", WidgetSize.SMALL, 2, 1), HomeScreenSettings(activity).placed(Widget.SPURS))
-        assertEquals(Placed("widget:WEATHER", WidgetSize.MEDIUM, 0, 0), HomeScreenSettings(activity).placed(Widget.WEATHER))
+        assertEquals(Placed("widget:WEATHER", WidgetSize.MEDIUM, 0, -1), HomeScreenSettings(activity).placed(Widget.WEATHER))
     }
 }

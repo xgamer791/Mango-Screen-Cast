@@ -37,9 +37,10 @@ import kotlin.math.sqrt
  * are AppleTv's, in dp of the 960 x 540 dp page; the grid fills the page.
  *
  * Widgets (Weather, the Spurs) are items of the same grid at Apple's sizes, on the cells HomeGrid gives
- * them, the apps on the cells around them. In the top row the dock grows up to hold one, its bottom where
- * it always is and everything in it centred in its height; in the rows below a widget's top is its row's,
- * and the rows never move. A widget takes the focus as an icon does, with no name under it.
+ * them, the apps on the cells around them. The dock is apps alone (HomeGrid keeps widgets out of it, so it's
+ * always an icon tall): above it a widget sits on the wallpaper, its bottom on its lowest row's (row -1's
+ * 24 dp over the dock); in the rows below, its top is its row's, and the rows never move. A widget takes the
+ * focus as an icon does, with no name under it.
  *
  * An item can be lifted and moved, as on tvOS 26.5's Home (Edit Home Screen, or holding OK; read from its
  * Simulator with the REA skill): lifted, it jiggles as tvOS's does, the arrows move it while the items it
@@ -189,7 +190,7 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     /** Where everything goes now (HomeGrid): each item's cells, and the widgets where they ended up. */
     private fun place() {
         val widgets = placedWidgets.map { it.placed }
-        val layout = HomeGrid.place(widgets, apps.indices.map { "$APP$it" }, top = HomeGrid.topRow(widgets))
+        val layout = HomeGrid.place(widgets, apps.indices.map { "$APP$it" })
         layout.widgets.forEachIndexed { i, placed -> placedWidgets[i].placed = placed }
         val byKey = placedWidgets.associateBy({ it.placed.key }, { it.card })
         cells.clear()
@@ -355,10 +356,7 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
             val others = placedWidgets.filter { it !== widget }.map { it.placed }
             // As far as a row past everything else, no further: below that would be empty rows.
             val rows = HomeGrid.place(others, apps.indices.map { "$APP$it" }).rows + widget.placed.size.rows
-            // Up above the dock as far as there's room with the others where they are.
-            widget.placed = HomeGrid.moved(
-                widget.placed, HomeGrid.Direction.valueOf(direction.name), others, rows = rows, top = HomeGrid.topRow(others),
-            ) ?: return true
+            widget.placed = HomeGrid.moved(widget.placed, HomeGrid.Direction.valueOf(direction.name), others, rows = rows) ?: return true
         }
         place()
         val now = AnimationUtils.currentAnimationTimeMillis()

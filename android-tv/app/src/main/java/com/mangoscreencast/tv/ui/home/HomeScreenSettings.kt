@@ -13,12 +13,12 @@ class HomeScreenSettings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /**
-     * Home's widgets: their names, and where a Home that's never moved them has them (Weather Medium at the
-     * dock's start, the Spurs Small beside it, as the mockup).
+     * Home's widgets: their names, and where a Home that's never moved them has them: just above the dock (never
+     * in it), Weather Medium at the left, the Spurs Small beside it.
      */
     enum class Widget(@StringRes val label: Int, val size: WidgetSize, val column: Int, val row: Int) {
-        WEATHER(R.string.panel_home_weather, WidgetSize.MEDIUM, 0, 0),
-        SPURS(R.string.panel_home_spurs, WidgetSize.SMALL, 2, 0);
+        WEATHER(R.string.panel_home_weather, WidgetSize.MEDIUM, 0, -1),
+        SPURS(R.string.panel_home_spurs, WidgetSize.SMALL, 2, -1);
 
         /** Its key among Home's items: what it is, never where it is. */
         val key: String get() = "$KEY_PREFIX$name"
@@ -47,8 +47,8 @@ class HomeScreenSettings(context: Context) {
     fun on(widget: Widget): Boolean = prefs.getBoolean(widget.pref, true)
 
     /**
-     * Turns [widget] on or off. Turned on, it's a new widget on Home: at its last size, in the first place in
-     * reading order it fits among the others that are on (HomeGrid.firstFree).
+     * Turns [widget] on or off. Turned on, it's a new widget on Home: at its last size, in the first place it
+     * fits among the others that are on, just above the dock first (HomeGrid.firstFree).
      */
     fun turn(widget: Widget, on: Boolean) {
         if (on && !on(widget)) {
