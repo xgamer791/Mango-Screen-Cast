@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.graphics.Outline
 import android.graphics.Point
 import android.graphics.Rect
 import android.net.Uri
@@ -21,6 +22,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.animation.Interpolator
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
@@ -210,6 +212,13 @@ class AppOptionsActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding((13 * dp).roundToInt(), 0, (12 * dp).roundToInt(), 0)
             this.background = background
+            // Its platter's shape, for the shadow it lifts on with the focus: all of it (PanelGlassDrawable.SHADOW_UNDER).
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    background.getOutline(outline)
+                    outline.alpha = PanelGlassDrawable.SHADOW_UNDER
+                }
+            }
             isFocusable = true
             contentDescription = listOfNotNull(name, line).joinToString(". ")
             addView(image, LinearLayout.LayoutParams((20 * dp).roundToInt(), (20 * dp).roundToInt()))
@@ -226,9 +235,12 @@ class AppOptionsActivity : Activity() {
         val lift = resources.getDimension(R.dimen.options_row_lift)
         SettingsMenuActivity.focusMotion(row) { f ->
             background.color = evaluator.evaluate(f, ROW_REST, ROW_FOCUSED) as Int
-            val c = evaluator.evaluate(f, content, contentLit) as Int
+            // The words turn over quickly, about the platter's half way: light on the glass, dark on the white,
+            // and never long the grey of a platter half lit.
+            val turned = ((f - TURN_FROM) / TURN_OVER).coerceIn(0f, 1f)
+            val c = evaluator.evaluate(turned, content, contentLit) as Int
             label.setTextColor(c)
-            under?.setTextColor(evaluator.evaluate(f, second, secondLit) as Int)
+            under?.setTextColor(evaluator.evaluate(turned, second, secondLit) as Int)
             image.imageTintList = ColorStateList.valueOf(c)
             row.translationZ = lift * f
         }
@@ -329,6 +341,10 @@ class AppOptionsActivity : Activity() {
         /** A row at rest has no platter; with the focus, tvOS's focus material (white at 97%). */
         private const val ROW_REST = 0x00FFFFFF
         private const val ROW_FOCUSED = 0xF7FFFFFF.toInt()
+
+        /** A row's words turn from light to dark between 35% and 65% of its platter's way to white. */
+        private const val TURN_FROM = 0.35f
+        private const val TURN_OVER = 0.3f
 
         /** Home behind is dimmed by a fifth, and the glass with it. */
         const val DIM = 0.2f

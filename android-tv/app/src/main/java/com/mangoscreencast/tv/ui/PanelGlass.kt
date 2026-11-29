@@ -242,7 +242,7 @@ class PanelGlassDrawable(private val host: View, private val radius: Float, dim:
 
     override fun getOutline(outline: Outline) {
         if (Build.VERSION.SDK_INT >= 30) outline.setPath(shape) else outline.setRoundRect(bounds, radius)
-        outline.alpha = 1f
+        outline.alpha = SHADOW_UNDER
     }
 
     override fun setAlpha(alpha: Int) {
@@ -274,5 +274,13 @@ class PanelGlassDrawable(private val host: View, private val radius: Float, dim:
         const val RIM_SIDE = 0x21FFFFFF
         const val RIM_FAINT = 0x1AFFFFFF
         const val RIM_CATCH = 0x6BFFFFFF
+
+        /**
+         * An outline's opacity just short of 1, for what lifts off the screen on a shadow: Android then
+         * draws the whole shadow, under the thing too. For something it takes as opaque it leaves the
+         * shadow out under it, and cuts that hole too big: on the TV a strip of the screen 6 dp deep,
+         * all along under the gear panel's bottom edge, had no shadow on it.
+         */
+        const val SHADOW_UNDER = 0.99f
     }
 }
