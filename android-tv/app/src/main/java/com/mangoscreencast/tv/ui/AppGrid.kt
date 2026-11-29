@@ -38,8 +38,8 @@ import kotlin.math.sqrt
  *
  * Widgets (Weather, the Spurs) are items of the same grid at Apple's sizes, on the cells HomeGrid gives
  * them, the apps on the cells around them. The dock is apps alone (HomeGrid keeps widgets out of it, so it's
- * always an icon tall): above it a widget sits on the wallpaper, its bottom on its lowest row's (row -1's
- * 24 dp over the dock); in the rows below, its top is its row's, and the rows never move. A widget takes the
+ * always an icon tall): above it a widget sits on the wallpaper, its top on its row's, the rows hung from the
+ * time (HomeGrid.aboveDockTop); in the rows below, its top is its row's, and the rows never move. A widget takes the
  * focus as an icon does, with no name under it.
  *
  * An item can be lifted and moved, as on tvOS 26.5's Home (Edit Home Screen, or holding OK; read from its
@@ -222,7 +222,7 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         val x = AppleTv.SIDE + cell.column * (AppleTv.ICON_W + AppleTv.ICON_GAP)
         val y = when {
             cell.row == 0 -> dockTop(tallest) + AppleTv.DOCK_PADDING + (tallest - heightOf(item)) / 2f
-            cell.row < 0 -> dockTop(tallest) - HomeGrid.ABOVE_DOCK_GAP + (cell.row + cell.rows) * AppleTv.ROW_PITCH - heightOf(item)
+            cell.row < 0 -> HomeGrid.aboveDockTop(cell.row)
             else -> AppleTv.DOCK_ROW_TOP + cell.row * AppleTv.ROW_PITCH
         }
         return PointF((x * dp).roundToInt().toFloat(), (y * dp).roundToInt().toFloat())

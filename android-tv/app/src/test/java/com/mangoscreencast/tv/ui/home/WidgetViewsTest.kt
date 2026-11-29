@@ -101,6 +101,17 @@ class WidgetViewsTest {
     }
 
     @Test
+    fun theWeathersGlassWearsTheSkysTone() {
+        // The saved answer is overcast by day: slate, deeper at the top, thinning to the frost.
+        assertArrayEquals(WeatherWidget.skyWash(3, isDay = true), weather(WidgetSize.MEDIUM).view.wash)
+        assertArrayEquals(intArrayOf(0x992F6FC4.toInt(), 0x2E2F6FC4), WeatherWidget.skyWash(0, isDay = true))
+        assertEquals(0x56647A, WeatherWidget.skyWash(45, isDay = true)[0] and 0xFFFFFF)
+        assertEquals(0x3E4B5E, WeatherWidget.skyWash(61, isDay = true)[0] and 0xFFFFFF)
+        assertEquals("any sky by night is navy", 0x172038, WeatherWidget.skyWash(0, isDay = false)[0] and 0xFFFFFF)
+        assertNull("the Spurs' glass is plain", SpursWidget(activity, WidgetSize.MEDIUM).view.wash)
+    }
+
+    @Test
     fun spursBeforeAGame() {
         assertEquals(listOf("Today", "3:00", "PM", "vs Celtics · NBA TV"), texts(spurs(SMALL, pregame, at(Calendar.NOVEMBER, 29, 14, 30)).view))
         val medium = listOf("Spurs", "16–4", "Today", "3:00", "PM", "Celtics", "12–7", "NBA TV · DAZN", "Frost Bank Center")

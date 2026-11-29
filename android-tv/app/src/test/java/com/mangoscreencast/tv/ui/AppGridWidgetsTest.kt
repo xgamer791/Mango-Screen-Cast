@@ -51,11 +51,11 @@ class AppGridWidgetsTest {
         contentDescription = key
     }
 
-    /** A widget's card as Home makes one: it grows a little with the focus. */
+    /** A widget's card as Home makes one: it keeps its size with the focus. */
     private fun widget(key: String, size: WidgetSize, column: Int, row: Int) = AppGrid.Widget(
         card(key).apply {
-            focusScaleX = 1.04f
-            focusScaleY = 1.04f
+            focusScaleX = 1f
+            focusScaleY = 1f
         },
         Placed(key, size, column, row),
     )
@@ -119,22 +119,21 @@ class AppGridWidgetsTest {
     }
 
     @Test
-    fun aFocusedWidgetGrowsALittleAndLiftsOnItsShadow() {
+    fun aFocusedWidgetLiftsOnItsShadow() {
         val grid = grid(8, widget("widget:WEATHER", MEDIUM, 0, -1))
         val weather = item(grid, "widget:WEATHER") as AppleTvCard
         weather.requestFocus()
         frames(AppleTv.FOCUS_IN_MS + 100)
-        assertEquals(1.04f, weather.scaleX, 0.001f)
         assertEquals(1f, weather.light, 0.001f)
     }
 
     @Test
-    fun theFirstTimeTheWidgetsSitJustAboveTheDockAndItsAllApps() {
-        val grid = grid(14, widget("widget:WEATHER", MEDIUM, 0, -1), widget("widget:SPURS", SMALL, 2, -1))
-        // On the wallpaper, their bottoms 24 dp over the dock's top (392); the dock as it always was.
+    fun theFirstTimeTheWidgetsSitUnderTheTimeAndTheDocksAllApps() {
+        val grid = grid(14, widget("widget:WEATHER", MEDIUM, 0, -2), widget("widget:SPURS", SMALL, 2, -2))
+        // On the wallpaper, 16 dp under the time; the dock as it always was.
         assertEquals(listOf(392f, 115f), dock(grid))
-        assertEquals(listOf(x(0), 243f, 274f, 125f), box(item(grid, "widget:WEATHER")))
-        assertEquals(listOf(x(2), 243f, 125f, 125f), box(item(grid, "widget:SPURS")))
+        assertEquals(listOf(x(0), 64f, 274f, 125f), box(item(grid, "widget:WEATHER")))
+        assertEquals(listOf(x(2), 64f, 125f, 125f), box(item(grid, "widget:SPURS")))
         assertEquals((0..5).map { listOf(x(it), 412f) }, (0..5).map { box(item(grid, "t$it")).take(2) })
         assertEquals(listOf(x(0), 542f), box(item(grid, "t6")).take(2))
         // Reading order: the widgets first, as they're highest.
@@ -159,12 +158,13 @@ class AppGridWidgetsTest {
     @Test
     fun widgetsAboveTheDockSitOnTheWallpaperUnderTheTime() {
         val grid = grid(8, widget("widget:SPURS", SMALL, 3, -1), widget("widget:NEWS", SMALL, 5, -2))
-        assertEquals(listOf(x(3), 243f, 125f, 125f), box(item(grid, "widget:SPURS")))
-        assertEquals("a row up", listOf(x(5), 113f, 125f, 125f), box(item(grid, "widget:NEWS")))
-        assertTrue("under the time", item(grid, "widget:NEWS").top / dp >= HomeGrid.UNDER_THE_TIME)
-        // A Large above the dock takes both rows, its bottom 24 dp over the dock.
+        // The rows hang from the time: row -2 16 dp under it, row -1 a row (130 dp) lower, 73 dp over the dock.
+        assertEquals(listOf(x(3), 194f, 125f, 125f), box(item(grid, "widget:SPURS")))
+        assertEquals("a row up", listOf(x(5), 64f, 125f, 125f), box(item(grid, "widget:NEWS")))
+        assertEquals("under the time", HomeGrid.UNDER_THE_TIME, item(grid, "widget:NEWS").top / dp, 0.5f)
+        // A Large above the dock takes both rows.
         val large = grid(8, widget("widget:WEATHER", LARGE, 0, -2))
-        assertEquals(listOf(45f, 113f, 274f, 255f), box(item(large, "widget:WEATHER")))
+        assertEquals(listOf(45f, 64f, 274f, 255f), box(item(large, "widget:WEATHER")))
         assertEquals("nothing above the dock scrolls the grid", 0, large.scrollFor(item(large, "widget:WEATHER")))
     }
 

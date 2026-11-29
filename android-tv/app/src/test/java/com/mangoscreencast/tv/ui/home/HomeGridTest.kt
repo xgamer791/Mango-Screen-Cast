@@ -38,9 +38,9 @@ class HomeGridTest {
     }
 
     @Test
-    fun theFirstTimeTheWidgetsAreJustAboveTheDockAndTheAppsFillIt() {
+    fun theFirstTimeTheWidgetsAreUnderTheTimeAndTheAppsFillTheDock() {
         val widgets = HomeScreenSettings.Widget.entries.map { Placed(it.key, it.size, it.column, it.row) }
-        assertEquals(listOf(weather(MEDIUM, 0, -1), spurs(SMALL, 2, -1)), widgets)
+        assertEquals(listOf(weather(MEDIUM, 0, -2), spurs(SMALL, 2, -2)), widgets)
         val layout = HomeGrid.place(widgets, apps.take(8))
         assertEquals(widgets, layout.widgets)
         assertEquals((0..5).map { Cell(it, 0) } + listOf(Cell(0, 1), Cell(1, 1)), apps.take(8).map { layout.cell(it) })
@@ -118,9 +118,10 @@ class HomeGridTest {
     }
 
     @Test
-    fun aNewWidgetGoesJustAboveTheDockFirst() {
-        assertEquals(Cell(0, -1), HomeGrid.firstFree(MEDIUM, emptyList()))
-        assertEquals(Cell(2, -1), HomeGrid.firstFree(SMALL, listOf(weather(MEDIUM, 0, -1))))
+    fun aNewWidgetGoesUnderTheTimeFirst() {
+        assertEquals(Cell(0, -2), HomeGrid.firstFree(MEDIUM, emptyList()))
+        assertEquals(Cell(2, -2), HomeGrid.firstFree(SMALL, listOf(weather(MEDIUM, 0, -2))))
+        assertEquals("then the row under it", Cell(0, -1), HomeGrid.firstFree(MEDIUM, listOf(0, 2, 4).map { weather(MEDIUM, it, -2).copy(key = "w$it") }))
         assertEquals("a Large takes both rows above", Cell(0, -2), HomeGrid.firstFree(LARGE, emptyList()))
         val above = listOf(0, 2, 4).flatMap { c -> listOf(weather(MEDIUM, c, -1).copy(key = "a$c"), weather(MEDIUM, c, -2).copy(key = "b$c")) }
         assertEquals("with no room above, under the dock", Cell(0, 1), HomeGrid.firstFree(SMALL, above))
