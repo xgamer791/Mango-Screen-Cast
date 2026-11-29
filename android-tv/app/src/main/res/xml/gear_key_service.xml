@@ -8,7 +8,9 @@
      the TV's own menus is in front (the TV's settings, Hisense's panels), and only that
      menu, to draw it Mango's way over it (ui/skin/StockMenuSkin.kt). While it does, the
      service hears more of what that menu does; it asks for that then, in code, and goes
-     back to this when the menu's gone. -->
+     back to this when the menu's gone. And a moment after a window comes to the front, it
+     looks which app is the active one (only its name), to show GOAT's power plan as
+     Moonlight opens and closes (ui/GoatPower.kt). -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
