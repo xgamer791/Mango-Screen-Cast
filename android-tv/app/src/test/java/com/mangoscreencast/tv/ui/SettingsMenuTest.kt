@@ -158,7 +158,7 @@ class SettingsMenuTest {
         assertEquals(
             listOf(
                 "Screensaver", "Display & Picture", "Wi-Fi", "Bluetooth",
-                "Inputs", "Sound", "Google Home", "Sleep timer",
+                "Inputs", "Sound", "Home Screen", "Sleep timer",
                 "Accessibility",
             ),
             names,

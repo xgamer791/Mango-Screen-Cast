@@ -9,8 +9,8 @@ import com.mangoscreencast.tv.R
  * The gear panel's tiles, in the Hisense panel's order, and the TV's own screen each
  * one opens: Hisense's Inputs, Picture and Sound (com.vt.*), the TV's settings
  * (com.android.tv.settings, which has to be on) for the screensaver, Wi-Fi,
- * Bluetooth and Accessibility, and Google Home's smart-home screen in the
- * screensaver app. The sleep timer is the panel's own (SleepTimer).
+ * Bluetooth and Accessibility. The sleep timer and Home Screen are the panel's own
+ * (SleepTimer, HomeScreenPage).
  *
  * The tiles run down the columns, four to a column, two columns in view: as on
  * the Hisense panel, Right from the second column brings the next one in.
@@ -37,6 +37,9 @@ internal object PanelTiles {
     /** The panel's own page of times (SleepTimer). */
     val SLEEP_TIMER = Tile(R.string.panel_sleep_timer, R.drawable.ic_panel_sleep_timer, null)
 
+    /** The panel's own Home Screen page (HomeScreenPage), in Google Home's place: widgets, theme, removing apps. */
+    val HOME_SCREEN = Tile(R.string.panel_home_screen, R.drawable.ic_lucide_house, null)
+
     /** In the panel's order: down the first column, then the second, then the third. */
     val all: List<Tile> = listOf(
         SCREENSAVER,
@@ -59,9 +62,7 @@ internal object PanelTiles {
         Tile(R.string.panel_sound, R.drawable.ic_panel_sound) {
             Intent(Settings.ACTION_SOUND_SETTINGS).setPackage(HISENSE_SETTINGS)
         },
-        Tile(R.string.panel_google_home, R.drawable.ic_panel_google_home) {
-            Intent("com.google.android.libraries.tv.smarthome.intent.action.OPEN_SMART_HOME").setPackage(GOOGLE_SCREENSAVER)
-        },
+        HOME_SCREEN,
         SLEEP_TIMER,
         Tile(R.string.panel_accessibility, R.drawable.ic_panel_accessibility) {
             Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).setPackage(TV_SETTINGS)

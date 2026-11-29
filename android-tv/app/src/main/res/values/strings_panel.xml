@@ -10,6 +10,7 @@
     <string name="panel_sound">Sound</string>
     <string name="panel_wifi">Wi-Fi</string>
     <string name="panel_google_home">Google Home</string>
+    <string name="panel_home_screen">Home Screen</string>
     <string name="panel_bluetooth">Bluetooth</string>
     <string name="panel_sleep_timer">Sleep timer</string>
     <string name="panel_accessibility">Accessibility</string>

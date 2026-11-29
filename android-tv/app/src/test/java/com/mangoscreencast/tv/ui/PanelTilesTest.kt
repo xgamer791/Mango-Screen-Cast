@@ -32,7 +32,6 @@ class PanelTilesTest {
         check("Display & Picture", Settings.ACTION_DISPLAY_SETTINGS, "com.vt.customsettings")
         check("Sound", Settings.ACTION_SOUND_SETTINGS, "com.vt.customsettings")
         check("Wi-Fi", Settings.ACTION_WIFI_SETTINGS, "com.android.tv.settings")
-        check("Google Home", "com.google.android.libraries.tv.smarthome.intent.action.OPEN_SMART_HOME", "com.google.android.apps.tv.dreamx")
         check("Accessibility", Settings.ACTION_ACCESSIBILITY_SETTINGS, "com.android.tv.settings")
         val bluetooth = target("Bluetooth")
         assertEquals("android.settings.SLICE_SETTINGS", bluetooth.action)
@@ -49,6 +48,13 @@ class PanelTilesTest {
         assertEquals(listOf(4, 4, 1), PanelTiles.columns().map { it.size })
         assertEquals(PanelTiles.all, PanelTiles.columns().flatten())
         assertEquals(null, PanelTiles.SLEEP_TIMER.open)
+    }
+
+    @Test
+    fun homeScreenIsInGoogleHomesPlaceAndThePanelsOwn() {
+        assertEquals(6, PanelTiles.all.indexOf(PanelTiles.HOME_SCREEN))
+        assertEquals(null, PanelTiles.HOME_SCREEN.open)
+        assertEquals(com.mangoscreencast.tv.R.drawable.ic_lucide_house, PanelTiles.HOME_SCREEN.icon)
     }
 
     @Test
