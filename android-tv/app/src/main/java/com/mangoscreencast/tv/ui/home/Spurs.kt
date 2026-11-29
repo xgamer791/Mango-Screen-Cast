@@ -20,6 +20,12 @@ object Spurs {
     fun teamUrl(abbreviation: String) =
         "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/${abbreviation.lowercase(Locale.US)}"
 
+    /** ESPN's feed for one game (about 13 KB): the team feed moves on to the next game at tip-off, this doesn't. */
+    fun eventUrl(id: String) = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard/$id"
+
+    /** The league's games on a day (yyyyMMdd, about 180 KB): only to find a game Mango missed the tip-off of. */
+    fun scoreboardUrl(day: String) = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=$day"
+
     enum class State { PRE, LIVE, FINAL }
 
     /** A side of a game: its abbreviation, its short name, its logo for dark backgrounds, its score once there is one. */
@@ -37,6 +43,9 @@ object Spurs {
         val spursHome: Boolean,
         val venue: String,
         val watch: List<String>,
+        /** The records ESPN gives with the game (its own feed has them), else null. */
+        val spursRecord: String? = null,
+        val opponentRecord: String? = null,
     )
 
     /** The Spurs' feed: their record, and their next or current game (none between seasons). */
@@ -46,6 +55,24 @@ object Spurs {
         val team = JSONObject(json).getJSONObject("team")
         val event = team.optJSONArray("nextEvent")?.optJSONObject(0)
         return Team(record(team), event?.let(::game))
+    }
+
+    /** A game from its own feed (eventUrl); null for anything else. */
+    fun parseEvent(json: String): Game? {
+        val event = JSONObject(json)
+        if (!event.has("competitions")) return null
+        return game(event)
+    }
+
+    /** The Spurs' game on a day's scoreboard (scoreboardUrl), by its id. */
+    fun findInScoreboard(json: String): String? {
+        val events = JSONObject(json).optJSONArray("events") ?: return null
+        return (0 until events.length()).map { events.getJSONObject(it) }.firstOrNull { event ->
+            val competitors = event.optJSONArray("competitions")?.optJSONObject(0)?.optJSONArray("competitors")
+            competitors != null && (0 until competitors.length()).any {
+                competitors.getJSONObject(it).optJSONObject("team")?.optString("abbreviation") == ABBREVIATION
+            }
+        }?.optString("id")
     }
 
     /** A team's own record, from its feed: "12–7". */
@@ -80,15 +107,22 @@ object Spurs {
             spursHome = spursHome,
             venue = competition.optJSONObject("venue")?.optString("fullName").orEmpty(),
             watch = whereToWatch(broadcasts(competition.optJSONArray("broadcasts")), spursHome),
+            spursRecord = competitorRecord(spurs),
+            opponentRecord = competitorRecord(opponent),
         )
     }
+
+    private fun competitorRecord(competitor: JSONObject): String? =
+        competitor.optJSONArray("records")?.optJSONObject(0)?.optString("summary")?.takeIf { it.isNotEmpty() }?.replace('-', '–')
 
     private fun side(competitor: JSONObject): Side {
         val team = competitor.getJSONObject("team")
         return Side(
             abbreviation = team.optString("abbreviation"),
             name = team.optString("shortDisplayName", team.optString("displayName")),
-            logo = darkLogo(team.optJSONArray("logos")),
+            // The team feed lists its logos; a game's own feed names the dark one.
+            logo = darkLogo(team.optJSONArray("logos"))
+                ?: (team.optString("logoDark").ifEmpty { null } ?: team.optString("logo").ifEmpty { null })?.replace("/scoreboard/", "/"),
             score = score(competitor.opt("score")),
         )
     }

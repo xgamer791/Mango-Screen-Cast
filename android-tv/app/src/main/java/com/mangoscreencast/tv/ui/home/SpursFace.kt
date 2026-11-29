@@ -6,9 +6,10 @@ import java.util.TimeZone
 /**
  * What the Spurs widget shows, as Apple Sports does: the Spurs and their opponent facing each other with
  * their records, and between them one large thing under a small line. Before the game its day and time;
- * during it the score and the period and clock; after it the result, until 6 the next morning (from the
- * last of it Mango saw, `lastPlayed`, once ESPN has moved on to the next game). Under them where to watch
- * and the arena.
+ * during it the score and the period and clock; after it the result, until 6 the next morning. Once the
+ * game's begun ESPN's team feed has moved on to the next one, so the game in play or just over is `lastPlayed`
+ * (from the game's own feed), shown over the next until 6 the next morning. Under them where to watch and the
+ * arena.
  */
 data class SpursFace(
     val spurs: Spurs.Side,
@@ -24,8 +25,10 @@ data class SpursFace(
     companion object {
         fun of(team: Spurs.Team, opponentRecord: String?, lastPlayed: Spurs.Game?, now: Long, zone: TimeZone): SpursFace? {
             val next = team.game
-            val shown = if (lastPlayed != null && lastPlayed.id != next?.id && now < sixNextMorning(lastPlayed.start, zone)) {
-                lastPlayed.copy(state = Spurs.State.FINAL)
+            val shown = if (lastPlayed != null && lastPlayed.state != Spurs.State.PRE && lastPlayed.id != next?.id &&
+                now < sixNextMorning(lastPlayed.start, zone)
+            ) {
+                lastPlayed
             } else {
                 next ?: return null
             }
@@ -40,9 +43,9 @@ data class SpursFace(
             }
             return SpursFace(
                 spurs = shown.spurs,
-                spursRecord = team.record.orEmpty(),
+                spursRecord = shown.spursRecord ?: team.record.orEmpty(),
                 opponent = shown.opponent,
-                opponentRecord = opponentRecord.orEmpty(),
+                opponentRecord = shown.opponentRecord ?: opponentRecord.orEmpty(),
                 top = top,
                 big = big,
                 small = small,

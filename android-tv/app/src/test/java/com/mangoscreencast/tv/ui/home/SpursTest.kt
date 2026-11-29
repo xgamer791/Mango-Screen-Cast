@@ -73,4 +73,28 @@ class SpursTest {
         assertEquals("Final · Won", Spurs.finalWords(spurs = 99, opponent = 96))
         assertEquals("Final · Lost", Spurs.finalWords(spurs = 90, opponent = 101))
     }
+
+    @Test
+    fun aGameInPlayFromItsOwnFeed() {
+        // ESPN's team feed moves on to the next game at tip-off; the game's own feed has it in play.
+        val game = Spurs.parseEvent(fixture("espn_event_live.json"))!!
+        assertEquals("401910052", game.id)
+        assertEquals(Spurs.State.LIVE, game.state)
+        assertEquals(1, game.period)
+        assertEquals("8:25", game.clock)
+        assertEquals(7, game.spurs.score)
+        assertEquals("BOS", game.opponent.abbreviation)
+        assertEquals(10, game.opponent.score)
+        assertEquals("16–4", game.spursRecord)
+        assertEquals("12–7", game.opponentRecord)
+        assertEquals(listOf("NBA TV", "DAZN"), game.watch)
+        assertEquals("https://a.espncdn.com/i/teamlogos/nba/500-dark/bos.png", game.opponent.logo)
+    }
+
+    @Test
+    fun theTeamFeedAfterTipOffIsTheNextGameAndTodaysGameIsOnTheScoreboard() {
+        assertEquals("401910066", Spurs.parseTeam(fixture("espn_sa_after_tipoff.json")).game!!.id)
+        assertEquals("401910052", Spurs.findInScoreboard(fixture("espn_scoreboard_live_sa_only.json")))
+        assertEquals(null, Spurs.parseEvent(fixture("espn_sa_pregame.json")))
+    }
 }

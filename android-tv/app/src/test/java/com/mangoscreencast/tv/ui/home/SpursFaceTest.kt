@@ -62,4 +62,15 @@ class SpursFaceTest {
     fun noGameNoWidget() {
         assertNull(SpursFace.of(team.copy(game = null), null, lastPlayed = null, now = 0L, zone = chicago))
     }
+
+    @Test
+    fun aGameInPlayIsShownOverTheNextOne() {
+        val live = Spurs.parseEvent(fixture("espn_event_live.json"))!!
+        val after = Spurs.parseTeam(fixture("espn_sa_after_tipoff.json"))
+        val face = SpursFace.of(after, null, lastPlayed = live, now = at(Calendar.NOVEMBER, 29, 15, 15), zone = chicago)!!
+        assertEquals("Q1 8:25", face.top)
+        assertEquals("7–10", face.big)
+        assertEquals("Celtics", face.opponent.name)
+        assertEquals("12–7", face.opponentRecord)
+    }
 }
