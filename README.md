@@ -79,12 +79,13 @@ iPad: put your Mac's screen on it, or use it as a second display. See
   Internet, Accounts & Profiles, Privacy, Apps, System, Accessibility, Remotes
   & Accessories, Help & Feedback); **Mango Screen Cast**, the settings in the
   table below; and **Google TV settings**, the TV's own settings home, for
-  anything else. A row that ends in a chevron opens another page of Settings
-  on the glass: System, and under it About, Date & Time, Keyboard, Storage and
+  anything else. Every row that opens something ends in the same glyph,
+  Lucide's arrow-up-right. Some open another page of Settings on the glass:
+  System, and under it About, Date & Time, Keyboard, Storage and
   Developer Options, which Mango shows and changes itself (the same settings
   the TV's own screens change; it needs the secure-settings permission
-  granted over adb, and opens the TV's screens without it), and Restart. A
-  row that ends in an arrow leaving opens one of the TV's own screens: those
+  granted over adb, and opens the TV's screens without it), and Restart. The
+  rest open one of the TV's own screens: those
   are the TV maker's app, drawn its own way, and nothing of Mango's glass can
   be put behind them (their windows are opaque, and re-colouring another app
   takes root), so they keep the TV's look. Every glyph is one of Lucide's.

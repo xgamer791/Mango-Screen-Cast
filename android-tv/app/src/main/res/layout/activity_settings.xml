@@ -24,7 +24,9 @@
         android:textColor="#FFFFFF"
         android:textSize="28.5sp" />
 
-    <!-- The preview column: the glyph on a platter of the glass, and 17 dp under it what the focused row is for. -->
+    <!-- The preview column: the glyph on a platter of the glass, and 17 dp under it what the focused row is for.
+         The platter is 8 dp wider than it's tall: an exact square on a TV reads as taller than wide (the eye takes
+         an upright length for more than the same length lying down), and this much evens it. -->
     <LinearLayout
         android:layout_width="435dp"
         android:layout_height="wrap_content"
@@ -36,7 +38,7 @@
 
         <FrameLayout
             android:id="@+id/settings_art"
-            android:layout_width="210dp"
+            android:layout_width="218dp"
             android:layout_height="210dp">
 
             <ImageView

@@ -58,11 +58,11 @@ import kotlin.math.roundToInt
  * row on every side, on a shadow.
  *
  * Its first page is the TV's settings: a row for each of the TV's own screens (TvSettings), and Mango
- * Screen Cast's. A row that ends in a chevron opens another page of Settings, on the glass: System, the
- * pages under it that Mango can show and change itself (TvSystem: About, Date & Time, Keyboard, Storage,
- * Developer Options), and Mango's own, where OK on a row changes it. A row that ends in an arrow leaving
- * (Lucide's arrow-up-right) opens one of the TV's own screens over this one: those are the TV's app, and
- * keep its look. Back leaves a page for the one before it, then Settings.
+ * Screen Cast's. Some open another page of Settings, on the glass: System, the pages under it that Mango
+ * can show and change itself (TvSystem: About, Date & Time, Keyboard, Storage, Developer Options), and
+ * Mango's own, where OK on a row changes it. The rest open one of the TV's own screens over this one.
+ * Every row that opens anything ends in the same glyph, Lucide's arrow-up-right. Back leaves a page for
+ * the one before it, then Settings.
  */
 class SettingsActivity : Activity(), AppUpdater.Listener {
     private lateinit var heading: TextView
@@ -113,9 +113,9 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
 
     /**
      * A row: its name, its value at its right end, what it's for (shown beside the list while it has the
-     * focus), its glyph there, and what's at its end: a chevron if OK opens another page of Settings
-     * (`opens`), an arrow leaving if it opens one of the TV's own screens (`leaves`), a check if it's the
-     * one chosen (`checked`), and nothing if OK changes it here.
+     * focus), its glyph there, and what's at its end: Lucide's arrow-up-right if OK opens something, a
+     * page of Settings or one of the TV's screens alike (`opens`), a check if it's the one chosen
+     * (`checked`), and nothing if OK changes it here.
      */
     private class Row(
         val title: String,
@@ -123,7 +123,6 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
         val about: () -> String = { "" },
         val icon: Int = 0,
         val opens: Boolean = false,
-        val leaves: Boolean = false,
         val checked: Boolean = false,
         val choose: () -> Unit,
     ) {
@@ -272,7 +271,7 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
         // Last, so the gear can open this screen without losing the TV's own settings.
         items += Row(
             getString(R.string.setting_google_tv), about = { getString(R.string.setting_google_tv_hint) },
-            icon = R.drawable.ic_panel_all_settings, opens = true, leaves = true,
+            icon = R.drawable.ic_panel_all_settings, opens = true,
         ) { openGoogleTvSettings() }
         return Page(getString(R.string.settings), R.drawable.ic_panel_all_settings, items)
     }
@@ -293,7 +292,7 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
         return if (own != null) {
             Row(title, about = about, icon = screen.icon, opens = true) { turnTo(title, own) }
         } else {
-            Row(title, about = about, icon = screen.icon, opens = true, leaves = true) { openTv(screen.open(this)) }
+            Row(title, about = about, icon = screen.icon, opens = true) { openTv(screen.open(this)) }
         }
     }
 
@@ -338,7 +337,7 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
 
     /** A page's last row: the TV's own screen, for what Settings' page of it hasn't got. */
     private fun rest(title: Int, about: Int, screen: TvSettings.Screen) =
-        Row(getString(title), about = { getString(about) }, opens = true, leaves = true) { openTv(screen.open(this)) }
+        Row(getString(title), about = { getString(about) }, opens = true) { openTv(screen.open(this)) }
 
     private fun developerPage(screen: TvSettings.Screen): Page {
         fun turned(title: Int, about: Int, key: String) =
@@ -551,12 +550,10 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
         val medium = ResourcesCompat.getFont(this, R.font.inter_display_medium)
         val name = words(row.title)
         val value = words(row.value()).apply { typeface = medium }
-        // What's at its end: a check for the one chosen, an arrow leaving for the TV's own screen, a chevron
-        // for another page of Settings.
+        // What's at its end: a check for the one chosen, and the one arrow for every row that opens something.
         val end = when {
             row.checked -> R.drawable.ic_lucide_check
-            row.leaves -> R.drawable.ic_lucide_arrow_up_right
-            row.opens -> R.drawable.ic_lucide_chevron_right
+            row.opens -> R.drawable.ic_lucide_arrow_up_right
             else -> 0
         }
         val chevron = if (end != 0) ImageView(this).apply { setImageResource(end) } else null
@@ -573,10 +570,9 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
                 marginStart = (12 * dp).roundToInt()
             })
             if (chevron != null) {
-                val w = if (end == R.drawable.ic_lucide_chevron_right) CHEVRON_W else END_GLYPH
-                val h = if (end == R.drawable.ic_lucide_chevron_right) CHEVRON_H else END_GLYPH
-                addView(chevron, LinearLayout.LayoutParams((w * dp).roundToInt(), (h * dp).roundToInt()).apply {
-                    marginStart = (13 * dp).roundToInt()
+                addView(chevron, LinearLayout.LayoutParams((END_GLYPH * dp).roundToInt(), (END_GLYPH * dp).roundToInt()).apply {
+                    marginStart = (10 * dp).roundToInt()
+                    marginEnd = (END_GLYPH_OUT * dp).roundToInt()
                 })
             }
             setOnClickListener {
@@ -837,10 +833,13 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
         /** A row's words: tvOS's Headline is 38 pt; Inter runs wider than SF, so a point under it. */
         const val ROW_TEXT = 18f
 
-        /** The chevron at the end of a row that opens something: 20 pt wide by 35 pt. The other glyphs there: 36 pt. */
-        const val CHEVRON_W = 13f
-        const val CHEVRON_H = 20.8f
-        const val END_GLYPH = 18f
+        /**
+         * The glyph at a row's end, the same size and in the same place on every row: 22 dp, its box 5 dp
+         * out into the row's inset, which leaves the arrow's own tip where the row's words begin at the
+         * other end.
+         */
+        const val END_GLYPH = 22f
+        const val END_GLYPH_OUT = -5f
 
         /** A header's room: 76 pt over a page's first rows, 79 pt between one lot of rows and the next. */
         const val HEADER_FIRST = 38f
