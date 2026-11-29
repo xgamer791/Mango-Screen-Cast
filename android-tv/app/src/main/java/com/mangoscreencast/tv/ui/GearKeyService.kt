@@ -54,7 +54,9 @@ class GearKeyService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) front = "${event.packageName}/${event.className}"
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        front = "${event.packageName}/${event.className}"
+        FrontWindow.seen(event.packageName?.toString().orEmpty(), event.className?.toString().orEmpty())
     }
 
     override fun onInterrupt() {}
@@ -124,5 +126,36 @@ internal object FrontSettings {
 
     fun clear() {
         screen = null
+    }
+}
+
+/**
+ * Whether a game is streaming from a computer in Moonlight now, from the windows GearKeyService hears come to the
+ * front: Moonlight's in front, and the last of its screens to come there was its stream (its Game), so a dialog or
+ * menu Moonlight puts over the stream still counts. While one is, nothing Mango does by itself comes over it
+ * (MangoApp: a phone starting to mirror waits for the game to end), as on the computer the game runs on: a stream
+ * covered by another screen is ended. What the person opens themselves opens as always. Without the service turned
+ * on, it's never known, and nothing waits. On the main thread.
+ */
+object FrontWindow {
+    private const val MOONLIGHT = "com.limelight"
+    private const val STREAM = "com.limelight.Game"
+
+    private var pkg = ""
+    private var moonlightScreen = ""
+    private val listeners = mutableListOf<() -> Unit>()
+
+    fun seen(pkg: String, cls: String) {
+        val was = gaming()
+        this.pkg = pkg
+        if (pkg == MOONLIGHT && cls.startsWith("$MOONLIGHT.")) moonlightScreen = cls
+        if (gaming() != was) listeners.toList().forEach { it() }
+    }
+
+    fun gaming(): Boolean = pkg == MOONLIGHT && moonlightScreen == STREAM
+
+    /** `listener` each time a game's stream comes to the front or goes. */
+    fun onChange(listener: () -> Unit) {
+        listeners += listener
     }
 }
