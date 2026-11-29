@@ -190,6 +190,8 @@ class AuraEyeViewTest {
         holder.addView(eye)
         activity.setContentView(holder)
         idle(0)
+        // Robolectric leaves the activity's window GONE; on the TV the window manager shows Home's window.
+        eye.dispatchWindowVisibilityChanged(View.VISIBLE)
         return holder to eye
     }
 
