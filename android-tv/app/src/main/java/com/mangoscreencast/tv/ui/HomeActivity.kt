@@ -220,7 +220,7 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         itemCount.text = HomeTiles.count(resources, total, at)
     }
 
-    /** News plays KSAT 12's latest newscast on YouTube; Emulation opens RetroArch's games, and Moonlight Moonlight. */
+    /** News plays KSAT 12's latest newscast on YouTube; Emulation opens RetroArch's games, and Moonlight (Asus ROG) GOAT's. */
     private fun openShortcut(shortcut: HomeTiles.Shortcut) {
         when (shortcut) {
             HomeTiles.Shortcut.EMULATION -> opener.emulation()

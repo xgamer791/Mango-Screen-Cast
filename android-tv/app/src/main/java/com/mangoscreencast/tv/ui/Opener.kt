@@ -64,13 +64,12 @@ class Opener(private val activity: Activity) {
     fun liveTv() = start(launcher.liveTv(), R.string.live_tv_missing)
 
     /**
-     * Moonlight, for the Moonlight tile: games streamed from a computer. Straight to the computer's
-     * games when Moonlight has reached one (on GOAT, each a tile that opens the game itself), else
-     * Moonlight's list of computers.
+     * The GOAT page, for the Moonlight tile (Asus ROG): GOAT's games, each started in Moonlight
+     * straight from there. Moonlight must be on the TV.
      */
     fun moonlight() {
-        if (launcher.moonlightComputer(activity)) return
-        start(launcher.moonlight(), R.string.moonlight_missing)
+        if (launcher.moonlight() == null) return Toast.makeText(activity, R.string.moonlight_missing, Toast.LENGTH_LONG).show()
+        activity.startActivity(Intent(activity, com.mangoscreencast.tv.goat.GoatActivity::class.java))
     }
 
     /** The Games page, for the Emulation tile (it plays the games in RetroArch); RetroArch must be on the TV. */
