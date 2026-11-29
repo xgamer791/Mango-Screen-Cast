@@ -151,8 +151,8 @@ class WeatherPage(private val context: Context) {
     }
 
     private companion object {
-        /** Now and the 12 hours after it; 10 days. */
-        const val HOURS = 13
+        /** Twelve hours from now, Now the first, as the mockup; 10 days. */
+        const val HOURS = 12
         const val DAYS = 10
 
         /** A day's chance of rain is shown from 10%. */

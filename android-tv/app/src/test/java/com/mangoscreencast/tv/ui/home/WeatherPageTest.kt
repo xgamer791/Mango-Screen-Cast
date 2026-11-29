@@ -58,18 +58,18 @@ class WeatherPageTest {
     }
 
     @Test
-    fun theNextTwelveHoursAfterNowWithTheirSkies() {
+    fun twelveHoursFromNowWithTheirSkies() {
         val page = page()
         assertEquals(
             listOf(
                 "Next 12 hours",
                 "Now", "65°", "4 PM", "65°", "5 PM", "63°", "6 PM", "59°", "7 PM", "56°", "8 PM", "54°", "9 PM", "52°",
-                "10 PM", "50°", "11 PM", "49°", "12 AM", "47°", "1 AM", "46°", "2 AM", "44°", "3 AM", "42°",
+                "10 PM", "50°", "11 PM", "49°", "12 AM", "47°", "1 AM", "46°", "2 AM", "44°",
             ),
             texts(page.hours),
         )
         val skies = shown(page.hours).filterIsInstance<ImageView>().map { shadowOf(it.drawable).createdFromResId }
-        assertEquals(List(11) { R.drawable.ic_lucide_cloud } + R.drawable.ic_lucide_cloud_moon + R.drawable.ic_lucide_moon, skies)
+        assertEquals(List(11) { R.drawable.ic_lucide_cloud } + R.drawable.ic_lucide_cloud_moon, skies)
     }
 
     @Test
