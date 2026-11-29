@@ -69,7 +69,7 @@
         <package android:name="com.disney.disneyplus" />
         <package android:name="com.tubitv" />
         <package android:name="com.nvidia.geforcenow" />
-        <!-- The home screen's Live TV (AppLauncher.LIVE_TV_PACKAGES) and Streaming Store. -->
+        <!-- The Live TV page's shows (AppLauncher.LIVE_TV_PACKAGES) and the Streaming Store. -->
         <package android:name="com.vt.tv.tvcenter" />
         <package android:name="com.mediatek.wwtv.tvcenter" />
         <package android:name="com.google.android.tv" />
@@ -80,6 +80,8 @@
         <package android:name="com.retroarch.ra32" />
         <package android:name="com.retroarch" />
         <package android:name="com.retroarch.aarch64" />
+        <!-- The home screen's Moonlight tile (AppLauncher.MOONLIGHT_PACKAGES). -->
+        <package android:name="com.limelight" />
         <!-- The TV's other apps, which take their places on the home screen's wall after the streaming apps. -->
         <intent>
             <action android:name="android.intent.action.MAIN" />

@@ -21,8 +21,9 @@ import kotlin.math.roundToInt
 
 /**
  * Fills the home screen's wall, in order: the three Liquid Glass shortcuts
- * (Roku's Cable Box, Game Console and Live TV), a tile per streaming app, then
- * the TV's other apps, a new one last. OK on a tile calls its action.
+ * (where Roku has Cable Box, Game Console and Live TV: News, Emulation and
+ * Moonlight), a tile per streaming app, then the TV's other apps, a new one
+ * last. OK on a tile calls its action.
  */
 object HomeTiles {
     /** A glass shortcut: its name, its icon, and the words on it (its name, unless it says what it opens). */
@@ -30,7 +31,8 @@ object HomeTiles {
         NEWS(R.string.shortcut_news, R.drawable.ic_tile_news),
         // RetroArch's invader, and its name in the app's own type, as the other tiles' names are.
         EMULATION(R.string.shortcut_emulation, R.drawable.ic_tile_retroarch, R.string.shortcut_retroarch),
-        LIVE_TV(R.string.shortcut_live_tv, R.drawable.ic_tile_live_tv),
+        // Moonlight, the TV's game streaming from GOAT, on Lucide's monitor-pc.
+        MOONLIGHT(R.string.shortcut_moonlight, R.drawable.ic_tile_moonlight),
     }
 
     /**

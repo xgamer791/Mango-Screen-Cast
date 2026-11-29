@@ -66,7 +66,10 @@ class AppLauncher(private val packageManager: PackageManager, private val onFire
     /** RetroArch, for the Emulation tile, if the TV has it. */
     fun emulation(): Intent? = EMULATION_PACKAGES.firstNotNullOfOrNull { launchIntent(it) }
 
-    /** The first of `packages` this TV has (Live TV's or RetroArch's, for their tiles' options). */
+    /** Moonlight, for the Moonlight tile, if the TV has it. */
+    fun moonlight(): Intent? = MOONLIGHT_PACKAGES.firstNotNullOfOrNull { launchIntent(it) }
+
+    /** The first of `packages` this TV has (RetroArch's or Moonlight's, for their tiles' options). */
     fun firstInstalled(packages: List<String>): String? = packages.firstOrNull { launchIntent(it) != null }
 
     /** The TV's app store: Google Play, or the Amazon Appstore on a Fire TV. */
@@ -109,6 +112,9 @@ class AppLauncher(private val packageManager: PackageManager, private val onFire
         /** Live TV apps, the TV maker's first: Hisense's, MediaTek's, Google's, Android's own. */
         /** RetroArch: the 32-bit build (all this TV's apps can be), then the others. */
         val EMULATION_PACKAGES = listOf("com.retroarch.ra32", "com.retroarch", "com.retroarch.aarch64")
+
+        /** Moonlight (moonlight-stream.org), its own tile in Live TV's old place, so not again among the other apps. */
+        val MOONLIGHT_PACKAGES = listOf("com.limelight")
 
         /** The TV's own settings, kept off the wall: the remote's gear and its panel open them. */
         val NOT_ON_WALL = listOf("com.android.tv.settings")

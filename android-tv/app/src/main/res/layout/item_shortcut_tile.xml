@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One of the wall's first row (News, Emulation, Live TV): an icon on Mango Liquid Glass,
+<!-- One of the wall's first row (News, Emulation, Moonlight): an icon on Mango Liquid Glass,
      its name in a band along the bottom, as Roku's Cable Box, Game Console and Live TV. Sizes are
      Roku's scaled with the wall's tiles (TileGrid, 125 dp tall to Roku's 111): 83.2 dp, 3.1 dp, 14.6 sp and the icon × 1.1261. -->
 <com.mangoscreencast.tv.ui.LiquidGlassLayout xmlns:android="http://schemas.android.com/apk/res/android"

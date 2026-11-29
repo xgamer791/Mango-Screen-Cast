@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lucide "monitor-pc" (ISC licence, third_party/lucide): the home screen's Moonlight tile. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="56dp"
+    android:height="56dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M10 15H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"
+        android:strokeWidth="2"
+        android:strokeColor="#EBFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M10 19H5"
+        android:strokeWidth="2"
+        android:strokeColor="#EBFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M14 11h8"
+        android:strokeWidth="2"
+        android:strokeColor="#EBFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M14 7h8"
+        android:strokeWidth="2"
+        android:strokeColor="#EBFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M18 17h.01"
+        android:strokeWidth="2"
+        android:strokeColor="#EBFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M9 19v-4"
+        android:strokeWidth="2"
+        android:strokeColor="#EBFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M15.0,3.0 H21.0 A1.0,1.0 0 0 1 22.0,4.0 V20.0 A1.0,1.0 0 0 1 21.0,21.0 H15.0 A1.0,1.0 0 0 1 14.0,20.0 V4.0 A1.0,1.0 0 0 1 15.0,3.0 Z"
+        android:strokeWidth="2"
+        android:strokeColor="#EBFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

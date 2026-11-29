@@ -63,6 +63,9 @@ class Opener(private val activity: Activity) {
 
     fun liveTv() = start(launcher.liveTv(), R.string.live_tv_missing)
 
+    /** Moonlight, for the Moonlight tile: games streamed from a computer. */
+    fun moonlight() = start(launcher.moonlight(), R.string.moonlight_missing)
+
     /** The Games page, for the Emulation tile (it plays the games in RetroArch); RetroArch must be on the TV. */
     fun emulation() {
         if (launcher.emulation() == null) return Toast.makeText(activity, R.string.emulation_missing, Toast.LENGTH_LONG).show()

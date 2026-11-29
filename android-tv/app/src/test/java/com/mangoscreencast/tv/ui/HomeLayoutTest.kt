@@ -77,7 +77,7 @@ class HomeLayoutTest {
     }
 
     /**
-     * The wall: News, Emulation and Live TV on Liquid Glass, then every streaming app in order,
+     * The wall: News, Emulation and Moonlight on Liquid Glass, then every streaming app in order,
      * four to a row, 168 x 125 dp, 18 dp apart, each logo whole inside its tile.
      */
     @Test
@@ -88,7 +88,7 @@ class HomeLayoutTest {
             grid = root.findViewById(R.id.tile_grid)
         }
         val tiles = grid!!.tiles
-        assertEquals(listOf("News", "Emulation", "Live TV") + StreamingApps.ALL.map { it.name },
+        assertEquals(listOf("News", "Emulation", "Moonlight") + StreamingApps.ALL.map { it.name },
             tiles.map { it.contentDescription })
         assertTrue(tiles.take(3).all { it is LiquidGlassLayout })
         val dp = grid!!.resources.displayMetrics.density

@@ -30,7 +30,7 @@ import com.mangoscreencast.tv.update.AppUpdater
 /**
  * The home screen, laid out as the Roku TV home screen: the menu's icons on
  * the left (Left from the wall opens it, see HomeMenu), the wall of tiles
- * four across (News, Emulation and Live TV on Liquid Glass, then the
+ * four across (News, Emulation and Moonlight on Liquid Glass, then the
  * streaming apps, then the TV's other apps) with the focused tile's name over
  * it, the clock and the number of tiles top right. Holding OK on a tile opens
  * its app's options (AppOptionsActivity): Open, App info, Uninstall.
@@ -155,7 +155,7 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
     /** The wall's tiles, and how many there are; again only if the TV's other apps have changed. */
     private fun fillWall() {
         val own = StreamingApps.ALL.flatMap { it.packages }.toSet() + AppLauncher.LIVE_TV_PACKAGES + AppLauncher.EMULATION_PACKAGES +
-            AppLauncher.NOT_ON_WALL + packageName
+            AppLauncher.MOONLIGHT_PACKAGES + AppLauncher.NOT_ON_WALL + packageName
         val others = launcher.otherApps(own)
         val names = others.map { it.packageName }
         if (names == othersShown) return
@@ -220,20 +220,20 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         itemCount.text = HomeTiles.count(resources, total, at)
     }
 
-    /** News plays KSAT 12's latest newscast on YouTube; Emulation opens RetroArch, and Live TV the TV's own. */
+    /** News plays KSAT 12's latest newscast on YouTube; Emulation opens RetroArch's games, and Moonlight Moonlight. */
     private fun openShortcut(shortcut: HomeTiles.Shortcut) {
         when (shortcut) {
             HomeTiles.Shortcut.EMULATION -> opener.emulation()
-            HomeTiles.Shortcut.LIVE_TV -> opener.liveTv()
+            HomeTiles.Shortcut.MOONLIGHT -> opener.moonlight()
             HomeTiles.Shortcut.NEWS -> opener.news()
         }
     }
 
-    /** Holding OK on Emulation or Live TV: the options of the app it opens (RetroArch, the TV's Live TV). News has none. */
+    /** Holding OK on Emulation or Moonlight: the options of the app it opens (RetroArch, Moonlight). News has none. */
     private fun shortcutOptions(shortcut: HomeTiles.Shortcut): Boolean {
         val app = when (shortcut) {
             HomeTiles.Shortcut.EMULATION -> launcher.firstInstalled(AppLauncher.EMULATION_PACKAGES)
-            HomeTiles.Shortcut.LIVE_TV -> launcher.firstInstalled(AppLauncher.LIVE_TV_PACKAGES)
+            HomeTiles.Shortcut.MOONLIGHT -> launcher.firstInstalled(AppLauncher.MOONLIGHT_PACKAGES)
             HomeTiles.Shortcut.NEWS -> null
         } ?: return false
         AppOptionsActivity.open(this, app)

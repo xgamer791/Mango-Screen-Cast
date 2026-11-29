@@ -21,7 +21,7 @@
     <string name="shortcut_emulation">Emulation</string>
     <!-- On the Emulation tile, under RetroArch's invader: the app it opens, in Geist like the other tiles' names. -->
     <string name="shortcut_retroarch">RetroArch</string>
-    <string name="shortcut_live_tv">Live TV</string>
+    <string name="shortcut_moonlight">Moonlight</string>
     <!-- Top right while a tile has the focus: which one of how many, as on the Roku. -->
     <string name="home_item_position">%1$d of %2$d</string>
     <plurals name="home_item_count">
@@ -52,6 +52,7 @@
     <string name="store_about_play">Every app for this TV, from Google.</string>
     <string name="store_action_play">Press OK to open Google Play</string>
     <string name="live_tv_missing">This TV has no Live TV app</string>
+    <string name="moonlight_missing">Moonlight isn’t on this TV</string>
     <string name="news_missing">Couldn’t find KSAT 12’s latest news on YouTube</string>
     <string name="emulation_missing">RetroArch isn\u2019t on this TV</string>
     <string name="store_missing">Couldn’t open an app store on this TV</string>
