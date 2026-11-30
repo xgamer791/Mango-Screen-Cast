@@ -54,8 +54,6 @@ import java.security.MessageDigest
 class MoonlightActivity : Activity() {
     private lateinit var web: WebView
     private val main = Handler(Looper.getMainLooper())
-    /** The way a controller's stick or D-pad is held, "" when it's let go; `again` repeats it. */
-    private var held = ""
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -89,8 +87,6 @@ class MoonlightActivity : Activity() {
     }
 
     override fun onPause() {
-        main.removeCallbacks(again)
-        held = ""
         web.onPause()
         super.onPause()
     }
@@ -126,49 +122,12 @@ class MoonlightActivity : Activity() {
         return true
     }
 
-    /** A controller's stick and D-pad, which arrive as movement, not keys: a push is a press, and held it repeats. */
-    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        if ((event.source and InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK || event.action != MotionEvent.ACTION_MOVE) {
-            return super.dispatchGenericMotionEvent(event)
-        }
-        val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
-        val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
-        val x = if (hatX != 0f) hatX else event.getAxisValue(MotionEvent.AXIS_X)
-        val y = if (hatY != 0f) hatY else event.getAxisValue(MotionEvent.AXIS_Y)
-        val now = when {
-            x < -PUSHED -> "left"
-            x > PUSHED -> "right"
-            y < -PUSHED -> "up"
-            y > PUSHED -> "down"
-            else -> ""
-        }
-        if (now != held) {
-            held = now
-            main.removeCallbacks(again)
-            if (now.isNotEmpty()) {
-                click(code(now), false)
-                remote(now)
-                main.postDelayed(again, 420)
-            }
-        }
-        return true
-    }
-
-    private val again = object : Runnable {
-        override fun run() {
-            if (held.isEmpty()) return
-            click(code(held), true)
-            remote(held)
-            main.postDelayed(this, 150)
-        }
-    }
-
-    private fun code(way: String) = when (way) {
-        "left" -> KeyEvent.KEYCODE_DPAD_LEFT
-        "right" -> KeyEvent.KEYCODE_DPAD_RIGHT
-        "up" -> KeyEvent.KEYCODE_DPAD_UP
-        else -> KeyEvent.KEYCODE_DPAD_DOWN
-    }
+    /**
+     * A controller's stick and D-pad arrive as movement, not keys. Left unhandled here (and kept from the WebView,
+     * which would take them for itself), Android turns them into the arrow keys above, as on every other page.
+     */
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
+        if ((event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) false else super.dispatchGenericMotionEvent(event)
 
     /** The TV's click for a move or a press, as everywhere else (the page moves its own focus, so Android doesn't). */
     private fun click(keyCode: Int, repeating: Boolean) {
@@ -210,6 +169,12 @@ class MoonlightActivity : Activity() {
 
         @JavascriptInterface
         fun version(): String = BuildConfig.VERSION_NAME
+
+        /** A line in the TV's log from the page: each press of the remote and where it left the focus. */
+        @JavascriptInterface
+        fun log(text: String) {
+            Log.i(TAG, text.take(300))
+        }
 
         /** How many of the screen's pixels the page has: it fits itself to these (see `size`). */
         @JavascriptInterface
@@ -338,8 +303,6 @@ class MoonlightActivity : Activity() {
         const val HOST = "moonlight.mango"
         const val FETCHED = "moonlight"
         const val KEEP_MS = 20 * 60_000L
-        /** How far a stick is pushed before it's a press. */
-        const val PUSHED = 0.6f
         val NAME = Regex("[A-Za-z0-9._-]+")
         val TYPES = mapOf("html" to "text/html", "css" to "text/css", "js" to "text/javascript", "json" to "application/json")
         val FONTS = mapOf(

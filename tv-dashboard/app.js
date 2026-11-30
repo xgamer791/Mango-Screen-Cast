@@ -10,7 +10,7 @@
 //   goat/played.json    when each was last started here   goat/art/<f>   a game's picture
 //   proxy?u=<url>       a store's public list (Game Pass, Steam), fetched for the page; img?u=<url> a picture
 // all beside the page, wherever it's served from. With no host answering, and not on the TV, it shows demo.json.
-//   window.Mango         play(key), moonlight(), exit(), version(), width(), height()
+//   window.Mango         play(key), moonlight(), exit(), version(), width(), height(), log(text)
 // and what the host calls: window.remote('left' | 'right' | 'up' | 'down' | 'ok' | 'back'), window.resumed(),
 // window.fit(w, h) with the screen's pixels the page has.
 (() => {
@@ -18,6 +18,12 @@
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const stage = $('#stage');
   const TV = !!window.Mango;
+  // A line in the TV's log (adb logcat -s MangoMoonlight): each press of the remote and where it left the focus.
+  // On a desk with ?trace, the same lines are kept on the page (its html element's data-trace), for tests to read.
+  const trace = text => {
+    if (TV) { try { window.Mango.log(text); } catch { /* an older host */ } }
+    else if (/[?&]trace(&|=|$)/.test(location.search)) document.documentElement.dataset.trace = (document.documentElement.dataset.trace || '') + ' | ' + text;
+  };
   if (TV || /[?&]tv\b/.test(location.search)) document.documentElement.classList.add('tv');
 
   const saved = {
@@ -156,8 +162,8 @@
             ${row('Moonlight page', '', val(esc(S.version || ''), false), 'data-first data-id="ver"')}${TV ? row('Mango Screen Cast', '', val(esc(window.Mango.version()), false), 'data-id="mango"') : ''}${row('Streaming', '', val('Moonlight', false), 'data-id="by"')}${row('On ' + esc(S.lib && S.lib.host || 'GOAT'), '', val('Sunshine', false), 'data-id="on"')}</div>`,
       };
       return `<div class="page"><div class="title">Settings</div>
-        <div class="cats lg card">${cats.map(([id, ic, label, tint, v]) => `<div class="cat f ${S.tab === id ? 'on' : ''}" data-id="cat-${id}" data-tab="${id}"><div class="tile ${tint}">${icon(ic, 22, 2)}</div>${label}<div class="v">${v}</div></div>`).join('')}</div>
-        <div class="detail">${D[S.tab] || D.video}</div></div>`;
+        <div class="cats lg card" data-zone>${cats.map(([id, ic, label, tint, v]) => `<div class="cat f ${S.tab === id ? 'on' : ''}" data-id="cat-${id}" data-tab="${id}"><div class="tile ${tint}">${icon(ic, 22, 2)}</div>${label}<div class="v">${v}</div></div>`).join('')}</div>
+        <div class="detail" data-zone>${D[S.tab] || D.video}</div></div>`;
     },
   };
 
@@ -421,7 +427,9 @@
     if (S.screen !== 'launch') S.back = S.screen;
     S.game = key; S.note = ''; S.screen = 'launch'; S.rail = false;
     mount();
-    setTimeout(() => {
+    clearTimeout(S.starting);
+    S.starting = setTimeout(() => {
+      if (S.screen !== 'launch' || S.game !== key) return;
       const ok = TV ? window.Mango.play(key) : true;
       if (ok) {
         S.played[key] = Math.floor(Date.now() / 1000);
@@ -441,26 +449,48 @@
   };
 
   // ---- the remote ----
+  // What's next in a direction is what lies beyond that edge of the thing in focus: first what's in line with it
+  // (the nearest), and for Up and Down, failing that, the nearest out of line (a row that ends short). Left with
+  // nothing to the left goes to the side bar, which is the only way in besides Back; Up and Down never wander into
+  // it, nor out of a column of Settings into the other.
   function move(dir) {
-    const cur = $('.focus');
+    const cur = $('.focus'), scr = $('#screens');
     const all = $$('#screens .f, #rail .f').filter(e => e.offsetParent !== null);
-    if (!cur || !all.includes(cur)) return setFocus(all[0]);
-    if ((dir === 'left' || dir === 'right') && cur.classList.contains('seg')) {
+    if (!cur || !all.includes(cur)) return setFocus($('[data-first]', scr) || all[0]);
+    const inRail = !!cur.closest('#rail'), vertical = dir === 'up' || dir === 'down';
+    const here = $(`#rail .ri[data-go="${S.screen}"]`) || $('#rail .ri');
+    // In the side bar: Up and Down along it, Right back to what had the focus on the page (or where the page starts).
+    if (inRail && dir === 'left') return;
+    if (inRail && dir === 'right') return setFocus((S.left && $(`[data-id="${S.left}"]`, scr)) || $('[data-first]', scr) || $('.f', scr) || cur);
+    // Settings: Right from a category goes to the top of what it holds.
+    if (dir === 'right' && cur.classList.contains('cat')) return setFocus($('.detail [data-first]') || $('.detail .f') || cur);
+    if (!vertical && cur.classList.contains('seg')) {
       const os = $$('.o', cur), i = os.findIndex(o => o.classList.contains('on')), n = i + (dir === 'right' ? 1 : -1);
       if (n >= 0 && n < os.length) return pick(cur.dataset.seg, os[n].dataset.v);
     }
-    const a = cur.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
-    let best = null, score = Infinity;
+    const a = cur.getBoundingClientRect(), zone = vertical && cur.closest('[data-zone]');
+    let best = null, score = Infinity, far = null, farScore = Infinity;
     for (const el of all) {
-      if (el === cur) continue;
-      const b = el.getBoundingClientRect(), dx = b.left + b.width / 2 - ax, dy = b.top + b.height / 2 - ay;
-      const along = dir === 'left' ? -dx : dir === 'right' ? dx : dir === 'up' ? -dy : dy;
-      const across = dir === 'left' || dir === 'right' ? Math.abs(dy) : Math.abs(dx);
-      if (along <= 3) continue;
-      const s = along + across * 2.6;
-      if (s < score) { score = s; best = el; }
+      if (el === cur || !!el.closest('#rail') !== inRail || (zone && !zone.contains(el))) continue;
+      const b = el.getBoundingClientRect();
+      const gap = dir === 'left' ? a.left - b.right : dir === 'right' ? b.left - a.right : dir === 'up' ? a.top - b.bottom : b.top - a.bottom;
+      if (gap < -8) continue;                 // not beyond that edge (a focused thing is drawn a little larger)
+      const aside = vertical ? Math.max(0, b.left - a.right, a.left - b.right) : Math.max(0, b.top - a.bottom, a.top - b.bottom);
+      if (aside === 0) {
+        const n = gap + (vertical ? Math.abs(b.left - a.left) : Math.abs(b.top - a.top)) * .05;
+        if (n < score) { score = n; best = el; }
+      } else if (vertical && gap + aside * 3 < farScore) { farScore = gap + aside * 3; far = el; }
     }
-    if (best) setFocus(best);
+    best = best || far;
+    if (!best && dir === 'left' && !inRail) {
+      if (cur.closest('.detail') && $('.cat.on')) best = $('.cat.on');
+      else { S.left = cur.dataset.id || ''; return setFocus(here); }
+    }
+    if (!best) return;
+    if (dir === 'left' && best.classList.contains('cat')) best = $('.cat.on') || best;
+    setFocus(best);
+    // Settings' categories show what they hold as the focus passes over them.
+    if (best.classList.contains('cat') && S.tab !== best.dataset.tab) { S.tab = best.dataset.tab; mount(`.cat[data-tab="${S.tab}"]`); }
   }
   function pick(name, v) {
     if (name === 'filter') S.filter = v;
@@ -472,7 +502,7 @@
     const o = el.closest('.o'), sg = el.closest('.seg');
     if (o && sg) return pick(sg.dataset.seg, o.dataset.v);
     const go = el.closest('[data-go]');
-    if (go) { S.screen = go.dataset.go; S.rail = false; return mount(); }
+    if (go) { S.screen = go.dataset.go; S.rail = false; S.left = ''; return mount(); }
     const tab = el.closest('[data-tab]');
     if (tab) { S.tab = tab.dataset.tab; return mount(`.cat[data-tab="${S.tab}"]`); }
     const th = el.closest('[data-theme-pick]');
@@ -490,14 +520,20 @@
     if (f.dataset.play) play(f.dataset.play);
   }
   function back() {
-    if (S.screen === 'launch') { S.screen = S.back || 'home'; return mount(); }
-    if (!S.rail) return setFocus($(`#rail .ri[data-go="${S.screen}"]`) || $('#rail .ri'));
+    if (S.screen === 'launch') { clearTimeout(S.starting); S.screen = S.back || 'home'; return mount(S.game ? `[data-play="${S.game}"]` : null); }
+    const cur = $('.focus');
+    if (!cur || !cur.closest('#rail')) {
+      S.left = cur && cur.dataset.id || '';
+      return setFocus($(`#rail .ri[data-go="${S.screen}"]`) || $('#rail .ri'));
+    }
     if (TV) window.Mango.exit();
   }
   window.remote = key => {
     if (key === 'ok') press($('.focus'));
     else if (key === 'back') back();
     else if (S.screen !== 'launch') move(key);
+    const f = $('.focus');
+    trace(`${key}: ${S.screen}${S.screen === 'settings' ? '/' + S.tab : ''}, focus ${f ? f.dataset.id || f.className : 'none'}${f && f.closest('#rail') ? ' (side bar)' : ''}`);
   };
   addEventListener('keydown', e => {
     if (TV) return;                       // the TV sends its remote through window.remote
@@ -530,7 +566,7 @@
     stage.style.top = (H - 1080 * s) / 2 + 'px';
     // In the TV's log (adb logcat -s chromium), each time the fit changes: what it was worked out from.
     const now = `fit ${s.toFixed(4)} of ${W}x${H}; host ${given ? given.join('x') : 'none'}, ratio ${ratio}, window ${innerWidth}x${innerHeight}, root ${root.clientWidth}x${root.clientHeight}`;
-    if (TV && now !== said) console.log('Moonlight page: ' + (said = now));
+    if (now !== said) trace(said = now);
   }
   window.fit = fit;
   addEventListener('resize', () => fit());
