@@ -513,7 +513,7 @@ class SkinViewTest {
         assertEquals("DEVIALET Sound Mode  Standard", texts[0].text.toString())
         val tile = drawn(strip.tiles[2])
         val name = place(texts[0])
-        assertEquals("220 dp wide", 440, name.width())
+        assertEquals("320 dp wide, room for the value", 640, name.width())
         assertEquals("centred under the tile", tile.centerX(), name.centerX())
         assertEquals("9 dp under the tile at its focused size", 824 + 75 + 2 * (46 + 9), name.top)
         assertEquals(1f, texts[0].alpha)
