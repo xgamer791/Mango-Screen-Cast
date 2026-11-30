@@ -71,10 +71,14 @@ object AppleTv {
 
     // UIKitCore's tvOS cells and controls with Liquid Glass (UITableConstants_TV, _UIFloatingContentView).
 
-    /** A cell: 66 pt tall (120 with a second line) with 33 pt corners, so a one-line cell is a capsule; 20 pt margins. */
+    /**
+     * A cell: 66 pt tall (120 with a second line), 20 pt margins. Its corners are Apple TV's Settings rows', near
+     * square (Chris, with Apple TV's Settings beside Mango's: "more square radius than round"): 10 pt, not the
+     * capsule tvOS 26's Liquid Glass cells have.
+     */
     const val CELL_H = 33f
     const val CELL_SUBTITLE_H = 60f
-    const val CELL_RADIUS = 16.5f
+    const val CELL_RADIUS = 5f
     const val CELL_MARGIN = 10f
 
     /** A focused control's specular highlight, and the border round one at rest. */

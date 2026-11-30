@@ -184,10 +184,10 @@ class SkinViewTest {
     }
 
     @Test
-    fun aRowThatOpensSomethingEndsInTheUpRightArrowAndTheChosenOneInACheck() {
+    fun aRowThatOpensSomethingEndsInNoArrowAndTheChosenOneInACheck() {
         show(network())
-        assertEquals(R.drawable.ic_lucide_arrow_up_right, rows[2].endGlyph)
-        assertEquals(R.drawable.ic_lucide_arrow_up_right, rows[1].endGlyph)
+        assertEquals("no arrow, as Apple TV's Settings", 0, rows[2].endGlyph)
+        assertEquals(0, rows[1].endGlyph)
         val p = TvSettingsViews.MAIN
         show(
             read(
@@ -380,7 +380,7 @@ class SkinViewTest {
         assertEquals("50", rows[1].shownValue.toString())
         assertEquals(1f, rows[1].lit)
         assertFalse(rows[0].showsTrack)
-        assertEquals(R.drawable.ic_lucide_arrow_up_right, rows[2].endGlyph)
+        assertEquals(0, rows[2].endGlyph)
     }
 
     @Test
