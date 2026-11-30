@@ -31,6 +31,7 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import kotlin.concurrent.thread
 
 /**
  * The Moonlight page, opened by Home's Asus ROG tile: GOAT's games in Apple's look on Liquid Glass. A thin side bar
@@ -50,10 +51,17 @@ import java.security.MessageDigest
  *
  * and, as window.Mango, starts a game, opens Moonlight itself (for its settings), closes the page, and says how
  * many of the screen's pixels the page has (window.fit too, when that changes).
+ *
+ * The page the app carries is the one from its build. Its copy on the web (this repository's GitHub Pages, the
+ * owner's own) may be newer, a change to the page not needing a new app: each time the page opens, that copy's
+ * version.json is read, and a later version's files are fetched whole, kept, and shown from then on (newerPage).
  */
 class MoonlightActivity : Activity() {
     private lateinit var web: WebView
     private val main = Handler(Looper.getMainLooper())
+    /** The page's files as fetched from the web, when they're a later version than the app's own; else null. */
+    @Volatile
+    private var fetchedPage: File? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -76,7 +84,11 @@ class MoonlightActivity : Activity() {
         }
         // Lists and pictures fetched for the page a day or more ago: gone.
         File(cacheDir, FETCHED).listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 24 * 3600_000L }?.forEach { it.delete() }
+        // A page fetched from the web earlier, if it's still later than the app's own (an update of the app catches up).
+        val kept = File(filesDir, PAGE_KEPT)
+        fetchedPage = kept.takeIf { PAGE_FILES.all { name -> File(it, name).length() > 0 } && later(versionOf(it), ownVersion()) }
         web.loadUrl("https://$HOST/index.html")
+        thread(name = "MoonlightPage") { newerPage() }
     }
 
     override fun onResume() {
@@ -244,14 +256,65 @@ class MoonlightActivity : Activity() {
         }
     }
 
-    /** One of the page's own files (tv-dashboard/, the app's assets). */
+    /** One of the page's own files: the later version fetched from the web if there is one, else the app's own (its assets). */
     private fun page(name: String): WebResourceResponse {
         val type = TYPES[name.substringAfterLast('.', "")]
         if (type == null || !name.matches(NAME) || name.startsWith(".")) return no(404, "Not a page")
         return try {
-            ok(type, assets.open(name))
+            val fetched = fetchedPage?.let { File(it, name) }?.takeIf { it.isFile }
+            ok(type, fetched?.inputStream() ?: assets.open(name))
         } catch (e: IOException) {
             no(404, "Not a page")
+        }
+    }
+
+    private fun ownVersion(): String =
+        runCatching { JSONObject(assets.open("version.json").use { it.readBytes().toString(Charsets.UTF_8) }).optString("version") }.getOrDefault("")
+
+    private fun versionOf(folder: File): String =
+        runCatching { JSONObject(File(folder, "version.json").readText()).optString("version") }.getOrDefault("")
+
+    /**
+     * Fetches the page from the web if the one there is a later version than the one showing, keeps it, and shows it.
+     * All its files or none: they're fetched to one side, and the version is read again after them, so that a
+     * deploy landing meanwhile doesn't leave halves of two. Off the main thread; quiet without a network.
+     */
+    private fun newerPage() {
+        try {
+            val stamp = System.currentTimeMillis()
+            fun get(name: String): ByteArray {
+                val conn = URL(BuildConfig.DASHBOARD_URL + name + "?t=" + stamp).openConnection() as HttpURLConnection
+                conn.connectTimeout = 6000
+                conn.readTimeout = 15000
+                try {
+                    if (conn.responseCode != HttpURLConnection.HTTP_OK) throw IOException("HTTP ${conn.responseCode} for $name")
+                    return conn.inputStream.use { it.readBytes() }
+                } finally {
+                    conn.disconnect()
+                }
+            }
+            fun there() = JSONObject(get("version.json").toString(Charsets.UTF_8)).optString("version")
+            val version = there()
+            val showing = fetchedPage?.let { versionOf(it) } ?: ownVersion()
+            if (!version.matches(VERSION) || !later(version, showing)) return
+            val fresh = File(filesDir, "$PAGE_KEPT.new")
+            fresh.deleteRecursively()
+            fresh.mkdirs()
+            for (name in PAGE_FILES - "version.json") {
+                val bytes = get(name)
+                if (bytes.isEmpty()) throw IOException("$name is empty")
+                File(fresh, name).writeBytes(bytes)
+            }
+            if (there() != version) return
+            File(fresh, "version.json").writeText("{ \"version\": \"$version\" }")
+            val kept = File(filesDir, PAGE_KEPT)
+            kept.deleteRecursively()
+            if (!fresh.renameTo(kept)) return
+            fetchedPage = kept
+            Log.i(TAG, "the page is now $version, from the web (the app's own is ${ownVersion()})")
+            main.post { if (!isFinishing && !isDestroyed) web.reload() }
+        } catch (e: Exception) {
+            Log.i(TAG, "no newer page from the web: $e")
         }
     }
 
@@ -302,6 +365,21 @@ class MoonlightActivity : Activity() {
         /** The page's own address: a name no site has, answered here. */
         const val HOST = "moonlight.mango"
         const val FETCHED = "moonlight"
+        /** Where a later page from the web is kept, and the files that make a page. */
+        const val PAGE_KEPT = "moonlight-page"
+        val PAGE_FILES = listOf("index.html", "app.css", "app.js", "icons.js", "version.json")
+        val VERSION = Regex("[0-9]+(\\.[0-9]+){1,3}")
+
+        /** Whether version `a` is later than `b`: "1.0.10" is later than "1.0.9". */
+        fun later(a: String, b: String): Boolean {
+            val x = a.split('.').map { it.toIntOrNull() ?: 0 }
+            val y = b.split('.').map { it.toIntOrNull() ?: 0 }
+            for (i in 0 until maxOf(x.size, y.size)) {
+                val d = x.getOrElse(i) { 0 } - y.getOrElse(i) { 0 }
+                if (d != 0) return d > 0
+            }
+            return false
+        }
         const val KEEP_MS = 20 * 60_000L
         val NAME = Regex("[A-Za-z0-9._-]+")
         val TYPES = mapOf("html" to "text/html", "css" to "text/css", "js" to "text/javascript", "json" to "application/json")

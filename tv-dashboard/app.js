@@ -488,6 +488,11 @@
     }
     if (!best) return;
     if (dir === 'left' && best.classList.contains('cat')) best = $('.cat.on') || best;
+    // The side bar shows each page as the focus passes over it; Right or OK then goes into the page.
+    if (inRail && best.dataset.go && best.dataset.go !== S.screen) {
+      S.screen = best.dataset.go; S.left = ''; S.rail = true;
+      return mount(`#rail .ri[data-go="${S.screen}"]`);
+    }
     setFocus(best);
     // Settings' categories show what they hold as the focus passes over them.
     if (best.classList.contains('cat') && S.tab !== best.dataset.tab) { S.tab = best.dataset.tab; mount(`.cat[data-tab="${S.tab}"]`); }
@@ -502,7 +507,12 @@
     const o = el.closest('.o'), sg = el.closest('.seg');
     if (o && sg) return pick(sg.dataset.seg, o.dataset.v);
     const go = el.closest('[data-go]');
-    if (go) { S.screen = go.dataset.go; S.rail = false; S.left = ''; return mount(); }
+    if (go) {
+      const scr = $('#screens');
+      if (go.dataset.go === S.screen && ($('[data-first]', scr) || $('.f', scr))) return setFocus((S.left && $(`[data-id="${S.left}"]`, scr)) || $('[data-first]', scr) || $('.f', scr));
+      S.screen = go.dataset.go; S.rail = false; S.left = '';
+      return mount();
+    }
     const tab = el.closest('[data-tab]');
     if (tab) { S.tab = tab.dataset.tab; return mount(`.cat[data-tab="${S.tab}"]`); }
     const th = el.closest('[data-theme-pick]');

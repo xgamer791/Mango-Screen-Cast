@@ -29,6 +29,12 @@ android {
             "String", "UPDATE_BASE_URL",
             "\"https://github.com/$updateRepository/releases/latest/download/\"",
         )
+        // Where the Moonlight page (tv-dashboard/) is on the web: this repository's GitHub Pages. The TV takes a newer
+        // page from there between updates of the app (goat/MoonlightActivity.kt).
+        buildConfigField(
+            "String", "DASHBOARD_URL",
+            "\"https://${updateRepository.substringBefore('/').lowercase()}.github.io/${updateRepository.substringAfter('/')}/tv-dashboard/\"",
+        )
 
         ndk {
             // TVs and streaming sticks are ARM; x86_64 is for the emulator.
