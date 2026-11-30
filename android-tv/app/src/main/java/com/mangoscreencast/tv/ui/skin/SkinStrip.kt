@@ -222,10 +222,14 @@ internal class SkinStrip(context: Context) : ViewGroup(context) {
         move()
     }
 
-    /** The tiles' shadows under them; all of it cut off at the strip's sides when it scrolls. */
+    /**
+     * The tiles' shadows under them; when it scrolls, all of it cut off at the dock's sides, the dock's padding
+     * beyond its own (room for a tile at an end to grow with the focus).
+     */
     override fun dispatchDraw(canvas: Canvas) {
         val saved = canvas.save()
-        if (row() > width) canvas.clipRect(0f, -height.toFloat(), width.toFloat(), 2f * height)
+        val edge = AppleTv.DOCK_PADDING * dp
+        if (row() > width) canvas.clipRect(-edge, -height.toFloat(), width + edge, 2f * height)
         for (entry in entries) CardShadow.draw(canvas, entry.view)
         super.dispatchDraw(canvas)
         canvas.restoreToCount(saved)
