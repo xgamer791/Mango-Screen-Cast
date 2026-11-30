@@ -17,13 +17,13 @@ import kotlin.math.roundToInt
 
 /**
  * One thing of a strip, drawn as an app's icon on Home's dock is: a square tile as tall as the dock's icons,
- * with their corners, coloured by its glyph (SkinGlyphs) top to bottom with a hairline round its edge, and
- * its glyph in white in the middle. With the focus it grows, its edge brightens and it lifts off the dock on
- * its shadow, as a dock icon does (AppleTvCard); nothing else about it changes.
+ * with their corners, of lighter glass (white at 16% over the dock's) with a hairline round its edge, and its
+ * glyph (SkinGlyphs) in white in the middle. With the focus it grows, its edge brightens and it lifts off the
+ * dock on its shadow, as a dock icon does (AppleTvCard); nothing else about it changes.
  */
 internal class SkinTileView(context: Context) : AppleTvCard(context) {
     private val dp = resources.displayMetrics.density
-    private val fill = ContinuousRectDrawable(radius = AppleTv.ICON_RADIUS_PER_WIDTH * TILE * dp).apply {
+    private val fill = ContinuousRectDrawable(GLASS, AppleTv.ICON_RADIUS_PER_WIDTH * TILE * dp).apply {
         rimWidth = 1f
         rimColor = HAIRLINE
     }
@@ -33,10 +33,10 @@ internal class SkinTileView(context: Context) : AppleTvCard(context) {
     var row: SkinItem.Row? = null
         private set
 
-    /** The glyph on it (a drawable), and its colours, top and bottom. */
+    /** The glyph on it (a drawable), and its fill. */
     var shownGlyph = 0
         private set
-    val shownColours: Pair<Int, Int>? get() = fill.gradient?.let { it[0] to it[1] }
+    val shownFill: Int get() = fill.color
 
     init {
         // It's a picture of the TV's own tile: nothing here takes the focus or is read out.
@@ -51,15 +51,13 @@ internal class SkinTileView(context: Context) : AppleTvCard(context) {
         addView(glyph, FrameLayout.LayoutParams((GLYPH * dp).roundToInt(), (GLYPH * dp).roundToInt(), Gravity.CENTER))
     }
 
-    /** Makes it `row`: its glyph and colours, and lit if it has the focus. */
+    /** Makes it `row`: its glyph, and lit if it has the focus. */
     fun bind(row: SkinItem.Row) {
         this.row = row
         val drawn = SkinGlyphs.of(row.name)
         if (drawn != shownGlyph) {
             shownGlyph = drawn
             glyph.setImageResource(drawn)
-            val (top, bottom) = SkinGlyphs.colours(drawn)
-            fill.gradient = intArrayOf(top, bottom)
         }
         alpha = if (row.enabled) 1f else SkinRowView.FADED
         lit = row.focused
@@ -69,6 +67,9 @@ internal class SkinTileView(context: Context) : AppleTvCard(context) {
         /** A tile is as tall as Home's app icons, and square; its glyph 33 dp. */
         const val TILE = AppleTv.ICON_H
         const val GLYPH = 33f
+
+        /** A tile's glass: white at 16% over the dock's, as Mango's platters on glass are (GlassInk.WHITE). */
+        const val GLASS = 0x29FFFFFF
 
         /** The hairline round a tile: white at 10%; its glyph white. */
         const val HAIRLINE = 0x1AFFFFFF

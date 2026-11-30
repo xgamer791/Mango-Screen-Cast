@@ -498,11 +498,10 @@ class SkinViewTest {
     }
 
     @Test
-    fun eachTileIsColouredByItsGlyph() {
+    fun eachTileIsGlassWithItsGlyph() {
         show(tiles(8, 1))
         assertEquals(eight.map(SkinGlyphs::of), strip.tiles.map { it.shownGlyph })
-        assertEquals(eight.map { SkinGlyphs.colours(SkinGlyphs.of(it)) }, strip.tiles.map { it.shownColours })
-        assertEquals(0xFFFF4F72.toInt() to 0xFFE0244A.toInt(), strip.tiles[2].shownColours)
+        assertEquals("white at 16%, every one", List(8) { 0x29FFFFFF }, strip.tiles.map { it.shownFill })
     }
 
     @Test

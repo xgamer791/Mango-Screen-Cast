@@ -466,7 +466,7 @@ class SkinView(context: Context) : FrameLayout(context) {
      * size and glass to the dp (AppleTv's numbers, as AppGrid lays the dock out), so over Home it sits exactly
      * on Home's dock and hides it, and its glass is the wallpaper frosted as the dock's is ([wallpaper]); over
      * another app, the screen as it was before their menu came ([stripFrost]), or the wallpaper. Its tiles are
-     * the dock's icons: square, as tall as them, coloured by their glyphs, spread across the dock and lifting
+     * the dock's icons: square, as tall as them, of lighter glass, spread across the dock and lifting
      * with the focus as an icon does (SkinStrip). Everything on it is white; only the focused tile has a name,
      * under it where Home writes the focused app's, with what it's set to after it. What the TV's menu says of
      * itself (its hint) isn't drawn.
