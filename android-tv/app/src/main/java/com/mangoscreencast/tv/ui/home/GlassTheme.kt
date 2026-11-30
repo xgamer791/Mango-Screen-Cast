@@ -11,8 +11,8 @@ object GlassTheme {
     /** Dark's veil: #0E1016 at 62%. */
     const val DARK_SHADE = 0x9E0E1016.toInt()
 
-    /** A widget's words sit on the wallpaper's brightest art: even Light glass keeps a little shade (#101420 at 16%). */
-    const val LIGHT_WIDGET_SHADE = 0x29101420
+    /** On Light a widget's glass is clear, as the glass Chris picked is: nothing over its tint. */
+    const val LIGHT_WIDGET_SHADE = 0
 
     fun dark(context: Context) = HomeScreenSettings(context).dark
 

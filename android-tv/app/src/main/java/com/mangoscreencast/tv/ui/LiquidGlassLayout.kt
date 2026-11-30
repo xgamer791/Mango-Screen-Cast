@@ -135,6 +135,16 @@ class LiquidGlassLayout @JvmOverloads constructor(
         }
 
     /**
+     * The rim's light from the top left to the bottom right, four colours (at the start, 35%, 70% and the end):
+     * bright at the top left, faint down the sides and catching again at the bottom right, unless it's set.
+     */
+    var rimLight = intArrayOf(RIM_BRIGHT, RIM_FAINT, RIM_FAINT, RIM_CATCH)
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    /**
      * Glass on glass that's already frosted (a widget in the Home Screen page's gallery, on the gear's panel): no
      * frost of its own, only its shade and wash over what's behind it, and its rim.
      */
@@ -278,7 +288,7 @@ class LiquidGlassLayout @JvmOverloads constructor(
         ContinuousCorners.path(rimShape, i, i, width - i, height - i, FloatArray(4) { (radii[it] - i).coerceAtLeast(0f) })
         rimPaint.strokeWidth = w
         rimPaint.shader = LinearGradient(0f, 0f, width.toFloat(), height.toFloat(),
-            intArrayOf(RIM_BRIGHT, RIM_FAINT, RIM_FAINT, RIM_CATCH), floatArrayOf(0f, 0.35f, 0.7f, 1f), Shader.TileMode.CLAMP)
+            rimLight, floatArrayOf(0f, 0.35f, 0.7f, 1f), Shader.TileMode.CLAMP)
         canvas.drawPath(rimShape, rimPaint)
     }
 

@@ -101,14 +101,19 @@ class WidgetViewsTest {
     }
 
     @Test
-    fun theWeathersGlassWearsTheSkysTone() {
-        // The saved answer is overcast by day: slate, deeper at the top, thinning to the frost.
-        assertArrayEquals(WeatherWidget.skyWash(3, isDay = true), weather(WidgetSize.MEDIUM).view.wash)
-        assertArrayEquals(intArrayOf(0x992F6FC4.toInt(), 0x2E2F6FC4), WeatherWidget.skyWash(0, isDay = true))
-        assertEquals(0x56647A, WeatherWidget.skyWash(45, isDay = true)[0] and 0xFFFFFF)
-        assertEquals(0x3E4B5E, WeatherWidget.skyWash(61, isDay = true)[0] and 0xFFFFFF)
-        assertEquals("any sky by night is navy", 0x172038, WeatherWidget.skyWash(0, isDay = false)[0] and 0xFFFFFF)
-        assertNull("the Spurs' glass is plain", SpursWidget(activity, WidgetSize.MEDIUM).view.wash)
+    fun everyWidgetHasTheSameClearGlass() {
+        // The Weather showing an overcast day among them: no widget's glass takes a colour of its own.
+        val glasses = HomeScreenSettings.Widget.entries.map { WidgetFace.of(activity, it, SMALL).view } + weather(MEDIUM).view
+        for (glass in glasses) {
+            assertEquals(48f, glass.blur1440, 0f)
+            assertEquals(1f, glass.saturation, 0f)
+            assertEquals(1f, glass.brightness, 0f)
+            assertEquals("white at 10%", 0x1AFFFFFF, glass.tint)
+            assertEquals("nothing darker over it on Light", 0, glass.shade)
+            assertNull(glass.wash)
+            assertTrue(glass.rim)
+            assertArrayEquals(intArrayOf(0x6BFFFFFF, 0x44FFFFFF, 0x28FFFFFF, 0x17FFFFFF), glass.rimLight)
+        }
     }
 
     @Test

@@ -18,7 +18,6 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.FontRes
 import androidx.core.content.res.ResourcesCompat
 import com.mangoscreencast.tv.R
-import com.mangoscreencast.tv.ui.AppGrid
 import com.mangoscreencast.tv.ui.LiquidGlassLayout
 import com.mangoscreencast.tv.ui.home.WidgetSize.LARGE
 import com.mangoscreencast.tv.ui.home.WidgetSize.SMALL
@@ -39,25 +38,41 @@ internal const val WIDGET_LIVE = 0xFFFF453A.toInt()
 internal const val WIDGET_RADIUS_DP = 21f
 internal const val WIDGET_INSET_DP = 14f
 
+/**
+ * A widget's glass, measured off the glass Chris picked (a finance app's frosted cards over a street): what's behind
+ * it frosted to soft shapes of its own colour, neither saturated nor darkened (36 px at 1080p), under white at 10%
+ * and nothing else; and a hairline of light round it, white at 42% at the top left, thinning the way round to 9% at
+ * the bottom right.
+ */
+internal const val WIDGET_BLUR_1440 = 48f
+internal const val WIDGET_SATURATION = 1f
+internal const val WIDGET_BRIGHTNESS = 1f
+internal const val WIDGET_TINT = 0x1AFFFFFF
+internal val WIDGET_RIM = intArrayOf(0x6BFFFFFF, 0x44FFFFFF, 0x28FFFFFF, 0x17FFFFFF)
+
+/** A soft shade under a widget's words (black at 20%), so they read where the glass is over the wallpaper's light art. */
+internal const val WIDGET_TEXT_SHADE = 0x33000000
+
 /** Inter Display's own line, ascent to descent, in ems: how tall a TextView without font padding is. */
 private const val LINE_EMS = (1984f + 494f) / 2048f
 
 /**
- * A widget's glass: the dock's Liquid Glass (its frost, saturation, tint and lit rim) with the theme's veil
- * over it (GlassTheme.widgetShade), on Apple's continuous corners. Its content is inset [WIDGET_INSET_DP] but at
- * the bottom, where it's [bottom] (the Weather's hours and days reach nearer its edge, as the mockups have them).
- * It's never focused itself: Home's grid focuses the item it's in.
+ * A widget's glass: the one clear glass every widget has ([WIDGET_TINT] over its frost, its rim lit from the top
+ * left), with the Dark theme's veil over it (GlassTheme.widgetShade: none on Light), on Apple's continuous corners.
+ * Its content is inset [WIDGET_INSET_DP] but at the bottom, where it's [bottom] (the Weather's hours and days reach
+ * nearer its edge, as the mockups have them). It's never focused itself: Home's grid focuses the item it's in.
  */
 internal fun LiquidGlassLayout.widgetGlass(bottom: Float = WIDGET_INSET_DP) {
     val dp = resources.displayMetrics.density
     orientation = LinearLayout.VERTICAL
     live = true
     scale = 0.5f
-    blur1440 = AppGrid.DOCK_BLUR_1440
-    saturation = AppGrid.DOCK_SATURATION
-    brightness = AppGrid.DOCK_BRIGHTNESS
-    tint = AppGrid.DOCK_TINT
+    blur1440 = WIDGET_BLUR_1440
+    saturation = WIDGET_SATURATION
+    brightness = WIDGET_BRIGHTNESS
+    tint = WIDGET_TINT
     rim = true
+    rimLight = WIDGET_RIM
     shade = GlassTheme.widgetShade(context)
     val r = WIDGET_RADIUS_DP * dp
     continuousRadii = floatArrayOf(r, r, r, r)
@@ -77,6 +92,7 @@ internal fun widgetText(
     typeface = ResourcesCompat.getFont(context, font)
     setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
     setTextColor(color)
+    setShadowLayer(3f * resources.displayMetrics.density, 0f, 0.5f * resources.displayMetrics.density, WIDGET_TEXT_SHADE)
     letterSpacing = spacing
     // Tabular figures, as the mockups set every number: a score or a temperature doesn't shift as it changes.
     fontFeatureSettings = "tnum"
@@ -263,7 +279,7 @@ internal class RangeBar(context: Context) : View(context) {
  * the bottom the sky's icon, its words and the day's high and low. Medium: the place and temperature at the top
  * left, the sky, its words and the high and low at the top right; under them, now (white, semibold) and the next
  * five hours. Large: under those, five days with their ranges on one scale and a dot for now on today's. Spacing
- * parts them, not rules. Its glass takes the sky's tone ([skyWash]), as Apple Weather's widget wears the sky.
+ * parts them, not rules.
  */
 class WeatherWidget(private val context: Context, val size: WidgetSize = WidgetSize.MEDIUM) {
     /** The widget: a card of glass, [size] big wherever it's put. */
@@ -317,7 +333,6 @@ class WeatherWidget(private val context: Context, val size: WidgetSize = WidgetS
 
     fun show(forecast: Weather.Forecast, place: Weather.Place, now: Long) {
         updating.clear()
-        view.wash = skyWash(forecast.code, forecast.isDay)
         city.text = place.name
         temperature.text = "${forecast.temperature}°"
         sky.setImageResource(Weather.icon(forecast.code, forecast.isDay))
@@ -345,7 +360,6 @@ class WeatherWidget(private val context: Context, val size: WidgetSize = WidgetS
     fun bind(data: WidgetData): Boolean {
         val forecast = data.forecast
         if (forecast == null) {
-            view.wash = null
             updating.show(data.place.name)
             return false
         }
@@ -388,31 +402,6 @@ class WeatherWidget(private val context: Context, val size: WidgetSize = WidgetS
         /** Now and the next five hours; five days. */
         const val HOURS = 6
         const val DAYS = 5
-
-        /**
-         * The sky's tone over the glass, top to bottom, as Apple Weather's widget wears the sky: one muted blue
-         * family, deeper at the top and thinning to the frost at the bottom (white words read on all of them).
-         * Clear by day a clear blue, partly cloudy a softer one, overcast or fog slate, rain, snow or storms a
-         * darker steel, and any sky by night a deep navy.
-         */
-        fun skyWash(code: Int, isDay: Boolean): IntArray {
-            val tone = when {
-                !isDay -> NIGHT
-                code <= 1 -> CLEAR
-                code == 2 -> PARTLY
-                code == 3 || code == 45 || code == 48 -> OVERCAST
-                else -> WET
-            }
-            return intArrayOf((TOP_ALPHA shl 24) or tone, (BOTTOM_ALPHA shl 24) or tone)
-        }
-
-        const val CLEAR = 0x2F6FC4
-        const val PARTLY = 0x4672A8
-        const val OVERCAST = 0x56647A
-        const val WET = 0x3E4B5E
-        const val NIGHT = 0x172038
-        const val TOP_ALPHA = 0x99
-        const val BOTTOM_ALPHA = 0x2E
     }
 }
 

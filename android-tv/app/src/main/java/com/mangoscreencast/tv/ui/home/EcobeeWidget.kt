@@ -12,9 +12,7 @@ import com.mangoscreencast.tv.ui.home.WidgetSize.SMALL
 
 /**
  * The ecobee widget, laid out as the Weather widget is (the thermostat's name and the temperature inside at the top
- * left; at the top right what it's doing, in a Lucide glyph and in words, and its comfort setting), its glass wearing
- * what the system is doing as the Weather's wears the sky: warm while it heats, blue while it cools, ecobee's own
- * teal at rest, slate when it's off. Small: the name, the temperature, and at the bottom what it's doing and its
+ * left; at the top right what it's doing, in a Lucide glyph and in words, and its comfort setting). Small: the name, the temperature, and at the bottom what it's doing and its
  * comfort setting with the humidity. Medium: under the top, each room's sensor (its name, its temperature; white
  * where someone is), or the humidity, outside and what's next when there's only the thermostat. Large: what it's
  * set to on a scale with a dot for the temperature now, the rooms, and the humidity, outside and what's next.
@@ -84,7 +82,6 @@ class EcobeeWidget(private val context: Context, val size: WidgetSize = WidgetSi
 
     fun show(t: Ecobee.Thermostat) {
         updating.clear()
-        view.wash = wash(t)
         name.text = t.name
         temperature.text = "${t.temperature}°"
         glyph.setImageResource(glyphFor(t))
@@ -134,7 +131,6 @@ class EcobeeWidget(private val context: Context, val size: WidgetSize = WidgetSi
     fun bind(data: WidgetData): Boolean {
         val t = data.thermostat
         if (t == null) {
-            view.wash = null
             if (data.ecobeeAuth.signedIn) updating.show(NAME) else updating.show(NAME, SIGN_IN)
             return false
         }
@@ -183,25 +179,5 @@ class EcobeeWidget(private val context: Context, val size: WidgetSize = WidgetSi
             t.running == Ecobee.Running.FAN -> R.drawable.ic_lucide_fan
             else -> R.drawable.ic_lucide_thermometer
         }
-
-        /**
-         * The glass's wash, as the Weather's wears the sky: one muted family, deeper at the top and thinning to the
-         * frost. Heating a warm amber, cooling a clear blue, at rest ecobee's own deep teal (its app's widget), off
-         * or offline slate.
-         */
-        fun wash(t: Ecobee.Thermostat): IntArray {
-            val tone = when {
-                !t.connected || t.mode == Ecobee.Mode.OFF -> OFF
-                t.running == Ecobee.Running.HEATING -> HEATING
-                t.running == Ecobee.Running.COOLING -> COOLING
-                else -> RESTING
-            }
-            return intArrayOf((WeatherWidget.TOP_ALPHA shl 24) or tone, (WeatherWidget.BOTTOM_ALPHA shl 24) or tone)
-        }
-
-        const val HEATING = 0xC0662A
-        const val COOLING = 0x2D6DB5
-        const val RESTING = 0x2C6A62
-        const val OFF = 0x4A5160
     }
 }
