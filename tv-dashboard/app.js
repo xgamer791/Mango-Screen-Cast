@@ -10,8 +10,9 @@
 //   goat/played.json    when each was last started here   goat/art/<f>   a game's picture
 //   proxy?u=<url>       a store's public list (Game Pass, Steam), fetched for the page; img?u=<url> a picture
 // all beside the page, wherever it's served from. With no host answering, and not on the TV, it shows demo.json.
-//   window.Mango         play(key), moonlight(), exit(), version()
-// and what the host calls: window.remote('left' | 'right' | 'up' | 'down' | 'ok' | 'back'), window.resumed().
+//   window.Mango         play(key), moonlight(), exit(), version(), width(), height()
+// and what the host calls: window.remote('left' | 'right' | 'up' | 'down' | 'ok' | 'back'), window.resumed(),
+// window.fit(w, h) with the screen's pixels the page has.
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -490,7 +491,7 @@
   }
   function back() {
     if (S.screen === 'launch') { S.screen = S.back || 'home'; return mount(); }
-    if (!S.rail) { S.rail = true; return setFocus($(`#rail .ri[data-go="${S.screen}"]`) || $('#rail .ri')); }
+    if (!S.rail) return setFocus($(`#rail .ri[data-go="${S.screen}"]`) || $('#rail .ri'));
     if (TV) window.Mango.exit();
   }
   window.remote = key => {
@@ -507,14 +508,33 @@
   });
   addEventListener('click', e => { if (!TV) press(e.target); });
 
-  function fit() {
-    if (!innerWidth || !innerHeight) return requestAnimationFrame(fit);
-    const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+  // The stage is drawn at 1920x1080 and scaled to the screen. On the TV the host says how many of the screen's pixels
+  // the page has (window.fit(w, h), or Mango.width() and height()): a WebView's own innerWidth there was the screen's
+  // pixels, not the page's units, so the page came out twice the size, and it doesn't always say when it changes.
+  // The page's own pixel ratio turns the host's pixels into its units. Anywhere else the window says.
+  let given = null, said = '';
+  function fit(w, h) {
+    if (w > 0 && h > 0) given = [w, h];
+    else if (TV && !given) {
+      try {
+        const mw = window.Mango.width(), mh = window.Mango.height();
+        if (mw > 0 && mh > 0) given = [mw, mh];
+      } catch { /* an older host: the window is asked */ }
+    }
+    const ratio = window.devicePixelRatio || 1, root = document.documentElement;
+    const W = given ? given[0] / ratio : root.clientWidth || innerWidth, H = given ? given[1] / ratio : root.clientHeight || innerHeight;
+    if (!W || !H) return requestAnimationFrame(() => fit());
+    const s = Math.min(W / 1920, H / 1080);
     stage.style.transform = `scale(${s})`;
-    stage.style.left = (innerWidth - 1920 * s) / 2 + 'px';
-    stage.style.top = (innerHeight - 1080 * s) / 2 + 'px';
+    stage.style.left = (W - 1920 * s) / 2 + 'px';
+    stage.style.top = (H - 1080 * s) / 2 + 'px';
+    // In the TV's log (adb logcat -s chromium), each time the fit changes: what it was worked out from.
+    const now = `fit ${s.toFixed(4)} of ${W}x${H}; host ${given ? given.join('x') : 'none'}, ratio ${ratio}, window ${innerWidth}x${innerHeight}, root ${root.clientWidth}x${root.clientHeight}`;
+    if (TV && now !== said) console.log('Moonlight page: ' + (said = now));
   }
-  addEventListener('resize', fit);
+  window.fit = fit;
+  addEventListener('resize', () => fit());
+  if (window.ResizeObserver) new ResizeObserver(() => fit()).observe(document.documentElement);
 
   (async () => {
     fit();
