@@ -2,9 +2,9 @@ name: Android TV app
 
 on:
   push:
-    paths: ["android-tv/**", ".gitmodules", ".github/workflows/android.yml"]
+    paths: ["android-tv/**", "tv-dashboard/**", ".gitmodules", ".github/workflows/android.yml"]
   pull_request:
-    paths: ["android-tv/**", ".gitmodules", ".github/workflows/android.yml"]
+    paths: ["android-tv/**", "tv-dashboard/**", ".gitmodules", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 # Publishing a release needs write access to the repository's contents.

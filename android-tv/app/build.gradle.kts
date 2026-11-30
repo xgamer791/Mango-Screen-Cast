@@ -48,6 +48,10 @@ android {
         }
     }
 
+    // The Moonlight page (goat/MoonlightActivity.kt) is tv-dashboard/ at the top of the repository: the app carries
+    // those files as its assets, and GitHub Pages shows the same ones as a sample.
+    sourceSets.getByName("main").assets.srcDir("../../tv-dashboard")
+
     signingConfigs {
         if (keystorePath != null) {
             create("release") {

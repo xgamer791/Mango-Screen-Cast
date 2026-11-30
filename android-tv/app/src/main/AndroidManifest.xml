@@ -117,6 +117,14 @@
         android:theme="@style/Theme.Mango"
         android:usesCleartextTraffic="true">
 
+        <!-- The Moonlight page (goat/MoonlightActivity.kt): Home's Asus ROG tile, GOAT's games. Open to the TV's own
+             adb line too (am start), which is how it's looked at from GOAT. -->
+        <activity
+            android:name=".goat.MoonlightActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Mango.Fullscreen"
+            android:configChanges="keyboard|keyboardHidden|navigation|screenSize|screenLayout|smallestScreenSize|orientation|uiMode" />
+
         <!-- The Games page (games/GamesActivity.kt): Home's Emulation tile. -->
         <activity
             android:name=".games.GamesActivity"
