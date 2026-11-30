@@ -440,51 +440,77 @@ class SkinViewTest {
 
     // ---- A strip ----
 
+    private val eight = listOf("Settings", "Quick Tools", "DEVIALET Sound Mode", "Sleep Timer", "Audio Output", "Display & Picture", "Sound", "Help")
+
     private fun tiles(count: Int, focus: Int, hint: String = "Long press [OK] to adjust the order") = SkinMenu(
-        hint, (1..count).map { SkinItem.Row("Tile $it", second = if (it == 3) "Theater" else "", opens = true, focused = it == focus) }, "",
-        SkinMenu.Layout.STRIP, at(0, 810, SCREEN_W, SCREEN_H),
+        hint,
+        (1..count).map { SkinItem.Row(eight.getOrElse(it - 1) { _ -> "Tile $it" }, second = if (it == 3) "Standard" else "", opens = true, focused = it == focus) },
+        "", SkinMenu.Layout.STRIP, at(0, 810, SCREEN_W, SCREEN_H),
     )
 
     private val strip get() = scene.strip!!
 
-    /** Where a tile is drawn on the screen: its place, scrolled. */
+    /** Where a cell is drawn on the screen: its place, scrolled. */
     private fun drawn(tile: View) = place(tile).also { it.offset(tile.translationX.roundToInt(), 0) }
 
     @Test
-    fun thingsSideBySideAreTilesSideBySideWhereTheirsAre() {
+    fun aStripIsADockOnlyAsWideAsItsTilesInTheMiddleAtTheFootOfTheScreen() {
         show(tiles(8, 1))
         assertEquals(SkinMenu.Layout.STRIP, scene.layout)
-        val glass = place(scene.glassView)
-        assertEquals("6 dp over theirs, along the foot of the screen", 798, glass.top)
-        assertTrue("off the screen's sides and foot, as theirs reaches them: $glass", glass.left < 0 && glass.right > SCREEN_W && glass.bottom > SCREEN_H)
-        val places = strip.tiles.map(::drawn)
-        assertEquals(8, places.size)
-        assertTrue("all eight fit across the screen: $places", places.first().left >= 0 && places.last().right <= SCREEN_W)
-        assertTrue("from left to right, in their order", places.zipWithNext().all { (a, b) -> b.left > a.right && b.top == a.top })
-        assertEquals("6 dp apart", 12, places[1].left - places[0].right)
-        assertEquals(1, places.map { it.width() }.distinct().size)
-        assertEquals((1..8).map { "Tile $it" }, strip.tiles.map { it.shownName.toString() })
-        assertEquals("what a tile is set to is under its name", "Theater", strip.tiles[2].shownValue.toString())
-        assertTrue("the tiles are on the screen", places.all { it.top >= 798 && it.bottom <= SCREEN_H })
+        // Eight cells of 84 dp, 10 dp apart, 14 dp in from the bar's sides: 770 dp, 22 dp above the screen's foot.
+        assertEquals(Rect(190, 749, 1730, 1036), place(scene.glassView))
+        assertEquals("the first cell", Rect(218, 777, 386, 1014), drawn(strip.tiles[0]))
+        assertEquals("10 dp apart", 20, drawn(strip.tiles[1]).left - drawn(strip.tiles[0]).right)
+        assertEquals("the last cell is 14 dp from the bar's other side", 1730 - 28, drawn(strip.tiles[7]).right)
+        assertEquals("fewer tiles, a narrower bar", Rect(566, 749, 1354, 1036), SkinView(context).let { other ->
+            other.show(tiles(4, 1))
+            other.measure(View.MeasureSpec.makeMeasureSpec(SCREEN_W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(SCREEN_H, View.MeasureSpec.EXACTLY))
+            other.layout(0, 0, SCREEN_W, SCREEN_H)
+            val bar = other.scene!!.glassView
+            Rect(bar.left, bar.top, bar.right, bar.bottom)
+        })
     }
 
     @Test
-    fun aStripsHintIsASmallCaptionOverItsTiles() {
+    fun itsTilesArePerfectSquaresWithAGlyphAndTheirNamesUnderThem() {
+        show(tiles(8, 2))
+        val squares = strip.tiles.map { place(it.square) }
+        assertTrue("72 dp squares: $squares", squares.all { it.width() == 144 && it.height() == 144 })
+        assertEquals("in the middle of its cell, at its top", Rect(230, 777, 374, 921), squares[0])
+        assertEquals(eight, strip.tiles.map { it.shownName.toString() })
+        assertEquals("what a tile is set to is under its name", "Standard", strip.tiles[2].shownValue.toString())
+        assertEquals("", strip.tiles[0].shownValue.toString())
+        assertEquals(eight.map(SkinGlyphs::of), strip.tiles.map { it.shownGlyph })
+        assertEquals(R.drawable.ic_lucide_music, strip.tiles[2].shownGlyph)
+    }
+
+    @Test
+    fun theirHintIsntDrawn() {
         show(tiles(8, 1))
-        val caption = scene.heading!!
-        assertEquals("Long press [OK] to adjust the order", caption.text.toString())
-        assertTrue("small: ${caption.textSize}", caption.textSize <= 26f)
-        assertTrue("over the tiles", place(caption).bottom <= place(strip.tiles[0]).top)
-        assertTrue(place(caption).top >= 798)
+        assertEquals("no caption over the tiles", null, scene.heading)
+        assertEquals(null, scene.about)
     }
 
     @Test
-    fun leftAndRightMoveTheFocusAlongTheTiles() {
+    fun theirOwnStripIsHiddenWhereItShowsRoundTheBar() {
+        show(tiles(8, 1))
+        assertEquals(View.VISIBLE, scene.shade!!.visibility)
+        assertEquals(Rect(0, 810, SCREEN_W, SCREEN_H), place(scene.shade!!))
+        // Before theirs is known to be there, there's nothing to hide.
+        val other = SkinView(context)
+        other.expect(SkinMenu.Layout.STRIP)
+        assertEquals(View.GONE, other.scene!!.shade!!.visibility)
+    }
+
+    @Test
+    fun leftAndRightMoveTheFocusAlongTheTilesAndOnlyTheTileGrows() {
         show(tiles(8, 1))
         assertEquals(1f, strip.tiles[0].lit)
-        assertTrue(strip.tiles.drop(1).all { it.lit == 0f })
+        assertEquals(SkinTileView.FOCUS_SCALE, strip.tiles[0].square.scaleX)
+        assertTrue(strip.tiles.drop(1).all { it.lit == 0f && it.square.scaleX == 1f })
         val first = scene
         val views = strip.tiles.toList()
+        val places = views.map(::drawn)
         show(tiles(8, 2))
         assertSame(first, scene)
         assertEquals("the same tiles", views, strip.tiles)
@@ -494,20 +520,23 @@ class SkinViewTest {
         frames(300)
         assertEquals(0f, strip.tiles[0].lit)
         assertEquals(1f, strip.tiles[1].lit)
+        assertEquals(1f, strip.tiles[0].square.scaleX)
+        assertEquals(SkinTileView.FOCUS_SCALE, strip.tiles[1].square.scaleX)
         assertTrue(strip.tiles[1].focusedTile)
+        assertEquals("nothing else moves", places, strip.tiles.map(::drawn))
     }
 
     @Test
-    fun moreTilesThanFitScrollToKeepTheOneWithTheFocusInView() {
+    fun moreTilesThanFitScrollAlongInABarThatStopsGrowing() {
         show(tiles(12, 1))
+        assertEquals("48 dp from each side of the screen", Rect(96, 749, 1824, 1036), place(scene.glassView))
         assertEquals(0f, strip.scrolled)
-        assertTrue("the twelfth is off the screen's right", drawn(strip.tiles[11]).left >= SCREEN_W)
         show(tiles(12, 12))
         frames(400)
         lay()
         assertTrue("scrolled along: ${strip.scrolled}", strip.scrolled > 0f)
         val last = drawn(strip.tiles[11])
-        assertTrue("all of it is on screen: $last", last.left >= 0 && last.right <= SCREEN_W)
+        assertTrue("all of it is inside the bar: $last", last.left >= 96 + 28 && last.right <= 1824 - 28)
         assertEquals(1f, strip.tiles[11].lit)
         show(tiles(12, 1))
         frames(400)
@@ -517,15 +546,14 @@ class SkinViewTest {
 
     @Test
     fun aStripWhoseHintChangesIsStillTheSameStrip() {
-        // Their quick menu's hint changes as its tiles are put in order: the tiles are followed in place.
         show(tiles(8, 1))
         val first = scene
         show(tiles(8, 1, hint = "Press [OK] to finish"))
         assertSame(first, scene)
         assertEquals(1, view.sceneCount)
-        assertEquals("Press [OK] to finish", scene.heading!!.text.toString())
     }
 
+    // ---- A bar ----
     // ---- A bar ----
 
     @Test
