@@ -616,7 +616,7 @@ class SettingsMenuActivity : Activity() {
         themeRow(rows, R.string.panel_home_light, dark = false)
         themeRow(rows, R.string.panel_home_dark, dark = true)
         heading(rows, R.string.panel_home_apps)
-        rows.addView(pageRow(getString(R.string.panel_home_remove_apps), end = R.drawable.ic_lucide_arrow_up_right) { showRemoveApps() }, rowParams())
+        rows.addView(pageRow(getString(R.string.panel_home_remove_apps)) { showRemoveApps() }, rowParams())
         enterHomePage(rows)
     }
 

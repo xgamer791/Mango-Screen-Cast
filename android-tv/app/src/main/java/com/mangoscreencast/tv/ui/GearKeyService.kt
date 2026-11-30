@@ -138,8 +138,18 @@ class GearKeyService : AccessibilityService() {
             val active = pkg == MOONLIGHT
             val was = moonlightActive
             moonlightActive = active
-            if (was == null || was == active) return
-            Log.i(GoatPower.TAG, if (active) "Moonlight is in front" else "Moonlight has gone ($pkg is in front)")
+            if (was == active) return
+            // At the first look (the service has just started, as after an update of Mango), Moonlight already in
+            // front is followed too: a change of GOAT's plan mid-game would otherwise go unseen until Moonlight went.
+            if (was == null && !active) return
+            Log.i(
+                GoatPower.TAG,
+                when {
+                    was == null -> "Moonlight was in front already"
+                    active -> "Moonlight is in front"
+                    else -> "Moonlight has gone ($pkg is in front)"
+                },
+            )
             try {
                 powerMade.value.moonlight(active)
             } catch (e: RuntimeException) {

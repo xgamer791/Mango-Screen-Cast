@@ -409,11 +409,13 @@ internal class SkinRowView(context: Context, private val style: SkinStyle) : Lin
         /** A second line longer than this stays under its name. */
         const val BESIDE_LENGTH = 40
 
-        /** The glyph a row ends in: a check for the one chosen, the arrows for what Left and Right or OK do; 0 for none. */
+        /**
+         * The glyph a row ends in: a check for the one chosen, the arrows for what Left and Right do; 0 for none. A
+         * row that opens something has no arrow, as Apple TV's Settings rows have none (Chris).
+         */
         fun glyphFor(row: SkinItem.Row): Int = when {
             (row.kind == SkinItem.Kind.RADIO || row.kind == SkinItem.Kind.CHECK) && row.on -> R.drawable.ic_lucide_check
             row.steps -> R.drawable.ic_lucide_arrow_left_right
-            row.opens -> R.drawable.ic_lucide_arrow_up_right
             else -> 0
         }
     }
