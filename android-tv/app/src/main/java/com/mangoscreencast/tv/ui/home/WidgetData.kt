@@ -42,6 +42,43 @@ class WidgetData private constructor(private val app: Context) {
     /** Where the weather is for. */
     val place: Weather.Place = Weather.SAN_ANTONIO
 
+    /** Mango signed in to Chris's ecobee account. */
+    val ecobeeAuth = EcobeeAuth(app)
+
+    private var ecobeeJson: String? = null
+    private var ecobeeParsed: Ecobee.Thermostat? = null
+    private var eventsJson: String? = null
+    private var eventsParsed: List<Agenda.Event> = emptyList()
+
+    /** The ecobee, while signed in and under [ECOBEE_STALE_MS] old (what it says goes out of date fast). */
+    val thermostat: Ecobee.Thermostat?
+        get() {
+            if (!ecobeeAuth.signedIn) return null
+            val json = store.ecobee ?: return null
+            if (now() - store.ecobeeAt >= ECOBEE_STALE_MS) return null
+            if (json !== ecobeeJson) {
+                ecobeeParsed = runCatching { Ecobee.parse(json) }.getOrNull()
+                ecobeeJson = json
+            }
+            return ecobeeParsed
+        }
+
+    /** The calendars' events that haven't ended, in order (none until a calendar's added, or while it's never answered). */
+    val events: List<Agenda.Event>
+        get() {
+            val json = store.events ?: return emptyList()
+            if (HomeScreenSettings(app).calendarLinks.isEmpty()) return emptyList()
+            if (json !== eventsJson) {
+                eventsParsed = runCatching { Agenda.fromJson(json) }.getOrNull().orEmpty()
+                eventsJson = json
+            }
+            val t = now()
+            return eventsParsed.filter { it.end > t }
+        }
+
+    /** Whether the calendars have answered since they were last changed. */
+    val calendarsRead: Boolean get() = store.eventsLinks == HomeScreenSettings(app).calendarLinks.joinToString("\n") && store.events != null
+
     private var weatherJson: String? = null
     private var weatherParsed: Weather.Forecast? = null
     private var teamJson: String? = null
@@ -147,9 +184,16 @@ class WidgetData private constructor(private val app: Context) {
         val upcoming: List<Spurs.Upcoming>,
         val west: List<Spurs.Standing>,
         val logos: Int,
+        val thermostat: Ecobee.Thermostat?,
+        val ecobeeSignedIn: Boolean,
+        val events: List<Agenda.Event>,
+        val today: String,
+        val ecobeeTrouble: String?,
     )
 
-    private fun shown() = Shown(forecast, spurs, upcoming(SCHEDULE_KEPT), west, store.logosKept)
+    private fun shown() = Shown(
+        forecast, spurs, upcoming(SCHEDULE_KEPT), west, store.logosKept, thermostat, ecobeeAuth.signedIn, events, day(now()), ecobeeTrouble,
+    )
 
     private fun check() {
         val shown = shown()
@@ -185,16 +229,130 @@ class WidgetData private constructor(private val app: Context) {
         val spursDue = settings.spurs && t - store.spursAt >= spursEvery(t)
         val dailyDue = settings.spurs && (store.scheduleDay != today || store.westDay != today) &&
             t - store.dailyAskedAt >= SPURS_EVERY_MS
-        if (!weatherDue && !spursDue && !dailyDue) return
+        // The ecobee every three minutes, as ecobee asks; a failed ask tried again after a minute.
+        val ecobeeDue = (settings.on(HomeScreenSettings.Widget.ECOBEE) || ecobeeWatched) && ecobeeAuth.signedIn &&
+            t - store.ecobeeAt >= ECOBEE_EVERY_MS && t - store.ecobeeTriedAt >= RETRY_MS
+        val links = settings.calendarLinks
+        val calendarDue = settings.on(HomeScreenSettings.Widget.CALENDAR) && links.isNotEmpty() &&
+            (store.eventsLinks != links.joinToString("\n") || t - store.eventsAt >= CALENDAR_EVERY_MS || store.eventsDay != today) &&
+            t - store.eventsTriedAt >= RETRY_MS
+        if (!weatherDue && !spursDue && !dailyDue && !ecobeeDue && !calendarDue) return
         asking = true
         worker.execute {
             if (weatherDue) runCatching { askWeather() }
             if (spursDue) runCatching { askSpurs() }
             if (dailyDue) askDaily(t)
+            if (ecobeeDue) runCatching { askEcobee() }
+            if (calendarDue) runCatching { askCalendars(links) }
             main.execute {
                 asking = false
                 check()
             }
+        }
+    }
+
+    /** The ecobee's state now; what went wrong kept for the page ([ecobeeTrouble]) when it didn't come. */
+    private fun askEcobee() {
+        store.ecobeeTriedAt = now()
+        try {
+            val json = ecobeeAuth.api(Ecobee.readUrl())
+            if (Ecobee.parse(json) == null) throw java.io.IOException("ecobee lists no thermostat on this account")
+            store.ecobee = json
+            store.ecobeeAt = now()
+            ecobeeTrouble = null
+        } catch (e: Exception) {
+            ecobeeTrouble = when (e) {
+                is EcobeeAuth.SignedOut -> null
+                is java.net.UnknownHostException, is java.net.SocketTimeoutException, is java.net.ConnectException -> "Mango couldn't reach ecobee."
+                else -> e.message?.take(120) ?: "ecobee didn't answer."
+            }
+            throw e
+        }
+    }
+
+    /** Why the ecobee last didn't come, while it hasn't since. */
+    @Volatile var ecobeeTrouble: String? = null
+        private set
+
+    /** The ecobee's page is open: it's asked for even while its widget isn't on Home. */
+    var ecobeeWatched = false
+
+    /**
+     * Every calendar's events from a day ago to [CALENDAR_DAYS] ahead, repeats laid out, kept as their rows (a
+     * calendar's whole file can be megabytes). A calendar that doesn't answer leaves the others shown.
+     */
+    private fun askCalendars(links: List<String>) {
+        val t = now()
+        store.eventsTriedAt = t
+        val start = java.util.Calendar.getInstance(ZONE).apply {
+            timeInMillis = t
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis - Agenda.DAY_MS
+        val until = start + (CALENDAR_DAYS + 1) * Agenda.DAY_MS
+        var answered = 0
+        val events = links.flatMap { link ->
+            runCatching { Agenda.parse(get(Agenda.address(link)).decodeToString(), start, until, ZONE) }
+                .onSuccess { answered++ }.getOrNull().orEmpty()
+        }.sortedWith(compareBy({ it.start }, { !it.allDay }, { it.title }))
+        if (answered == 0) return
+        store.events = Agenda.toJson(events)
+        store.eventsAt = t
+        store.eventsDay = day(t)
+        store.eventsLinks = links.joinToString("\n")
+    }
+
+    /** The ecobee asked for at once: the page opening, or after a change (ecobee takes a moment to apply it). */
+    fun ecobeeNow(delayMs: Long = 0L) {
+        handler.postDelayed({
+            worker.execute {
+                runCatching { askEcobee() }
+                main.execute { check() }
+            }
+        }, delayMs)
+    }
+
+    /**
+     * A change to the ecobee ([Ecobee.holdBody] and the rest), sent; [done] is told on the main thread (null when it
+     * went, else why not), and the ecobee is asked again a few seconds later to show what it's doing now.
+     */
+    fun ecobeeChange(body: String, done: (String?) -> Unit) {
+        worker.execute {
+            val trouble = try {
+                Ecobee.checkAnswer(ecobeeAuth.api(Ecobee.WRITE_URL, body))
+                null
+            } catch (_: EcobeeAuth.SignedOut) {
+                "Mango's no longer signed in to ecobee."
+            } catch (e: Exception) {
+                "ecobee didn't take that (${e.message?.take(80) ?: "no answer"})."
+            }
+            main.execute {
+                done(trouble)
+                if (trouble == null) {
+                    ecobeeNow(ECOBEE_SETTLE_MS)
+                    ecobeeNow(ECOBEE_SETTLE_MS * 4)
+                }
+                check()
+            }
+        }
+    }
+
+    /** Signing in or out of ecobee, or a calendar link changed: what's shown is checked again, and asked for at once. */
+    fun accountsChanged() {
+        if (!ecobeeAuth.signedIn) store.ecobee = null
+        store.ecobeeTriedAt = 0L
+        store.eventsTriedAt = 0L
+        if (running) askIfDue()
+        check()
+    }
+
+    /** Runs [work] where WidgetData asks the web (signing in), then [done] on the main thread. */
+    fun <T> background(work: () -> T, done: (T) -> Unit) {
+        worker.execute {
+            val result = work()
+            main.execute { done(result) }
         }
     }
 
@@ -297,6 +455,20 @@ class WidgetData private constructor(private val app: Context) {
         const val LIVE_EVERY_MS = 30_000L
         const val STALE_MS = 3 * 60 * 60_000L
 
+        /** The ecobee every three minutes (ecobee's own advice), shown until it's half an hour old. */
+        const val ECOBEE_EVERY_MS = 3 * 60_000L
+        const val ECOBEE_STALE_MS = 30 * 60_000L
+
+        /** How long ecobee takes to show a change in what it answers. */
+        const val ECOBEE_SETTLE_MS = 4_000L
+
+        /** The calendars every quarter of an hour, their events from yesterday to five weeks ahead. */
+        const val CALENDAR_EVERY_MS = 15 * 60_000L
+        const val CALENDAR_DAYS = 35
+
+        /** A failed ecobee or calendar ask is tried again after a minute. */
+        const val RETRY_MS = 60_000L
+
         /** The games kept from the schedule: the five the Spurs page shows, and one for the game begun since. */
         const val SCHEDULE_KEPT = 6
 
@@ -374,6 +546,34 @@ internal class WidgetStore(context: Context) {
     var spursLive: Boolean
         get() = prefs.getBoolean("spurs_live", false)
         set(value) = prefs.edit().putBoolean("spurs_live", value).apply()
+
+    /** ecobee's last answer and when; and when it was last asked, answered or not. */
+    var ecobee: String?
+        get() = prefs.getString("ecobee", null)
+        set(value) = prefs.edit().putString("ecobee", value).apply()
+    var ecobeeAt: Long
+        get() = prefs.getLong("ecobee_at", 0L)
+        set(value) = prefs.edit().putLong("ecobee_at", value).apply()
+    var ecobeeTriedAt: Long
+        get() = prefs.getLong("ecobee_tried_at", 0L)
+        set(value) = prefs.edit().putLong("ecobee_tried_at", value).apply()
+
+    /** The calendars' events kept (Agenda's rows), when, the day, and the links they came from. */
+    var events: String?
+        get() = prefs.getString("events", null)
+        set(value) = prefs.edit().putString("events", value).apply()
+    var eventsAt: Long
+        get() = prefs.getLong("events_at", 0L)
+        set(value) = prefs.edit().putLong("events_at", value).apply()
+    var eventsTriedAt: Long
+        get() = prefs.getLong("events_tried_at", 0L)
+        set(value) = prefs.edit().putLong("events_tried_at", value).apply()
+    var eventsDay: String?
+        get() = prefs.getString("events_day", null)
+        set(value) = prefs.edit().putString("events_day", value).apply()
+    var eventsLinks: String?
+        get() = prefs.getString("events_links", null)
+        set(value) = prefs.edit().putString("events_links", value).apply()
 
     /** Today's game, to follow in its own feed once it begins; and the day today's scoreboard was looked at. */
     val watchId: String? get() = prefs.getString("watch_id", null)

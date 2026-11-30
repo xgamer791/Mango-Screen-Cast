@@ -54,7 +54,7 @@ class HomeScreenSettingsTest {
         assertEquals(Widget.SPURS, Widget.of("widget:SPURS"))
         assertNull(Widget.of("app:NETFLIX"))
         assertNull(Widget.of(null))
-        assertEquals(listOf("Weather", "Spurs"), Widget.entries.map { context.getString(it.label) })
+        assertEquals(listOf("Weather", "Spurs", "ecobee", "Calendar"), Widget.entries.map { context.getString(it.label) })
     }
 
     @Test

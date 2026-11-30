@@ -197,6 +197,20 @@
             android:exported="false"
             android:launchMode="singleTop" />
 
+        <!-- The ecobee's page signs in (its email, password and code fields) and sets the thermostat; the Calendar's
+             adds calendars by their iCal links. The keyboard only when a field is opened. -->
+        <activity
+            android:name=".ui.home.EcobeePageActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="stateHidden|adjustPan" />
+
+        <activity
+            android:name=".ui.home.CalendarPageActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="stateHidden|adjustPan" />
+
         <!-- The gear's panel (ui/SettingsMenuActivity.kt), a copy of the Hisense's: its own
              task, over the app the gear was pressed in, which it goes back to as it closes. -->
         <activity

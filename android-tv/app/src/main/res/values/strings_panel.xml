@@ -14,6 +14,14 @@
     <string name="panel_home_widgets">Widgets</string>
     <string name="panel_home_weather">Weather</string>
     <string name="panel_home_spurs">Spurs</string>
+    <string name="panel_home_ecobee">ecobee</string>
+    <string name="panel_home_calendar">Calendar</string>
+    <string name="panel_home_weather_about">San Antonio</string>
+    <string name="panel_home_spurs_about">Next Game</string>
+    <string name="panel_home_ecobee_about">Thermostat</string>
+    <string name="panel_home_calendar_about">Up Next</string>
+    <string name="panel_home_added">on Home</string>
+    <string name="panel_home_not_added">not on Home</string>
     <string name="panel_home_theme">Theme</string>
     <string name="panel_home_light">Light</string>
     <string name="panel_home_dark">Dark</string>

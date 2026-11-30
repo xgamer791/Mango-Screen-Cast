@@ -39,7 +39,7 @@ class HomeGridTest {
 
     @Test
     fun theFirstTimeTheWidgetsAreUnderTheTimeAndTheAppsFillTheDock() {
-        val widgets = HomeScreenSettings.Widget.entries.map { Placed(it.key, it.size, it.column, it.row) }
+        val widgets = HomeScreenSettings.Widget.entries.filter { it.onAtFirst }.map { Placed(it.key, it.size, it.column, it.row) }
         assertEquals(listOf(weather(MEDIUM, 0, -2), spurs(SMALL, 2, -2)), widgets)
         val layout = HomeGrid.place(widgets, apps.take(8))
         assertEquals(widgets, layout.widgets)

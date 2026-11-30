@@ -96,7 +96,7 @@ internal fun widgetIcon(context: Context, @DrawableRes res: Int, color: Int = WI
  * margins, rules, and a line cut to a CSS line-height (Inter's own line is 1.21 ems; the mockups' large numbers
  * sit on 0.95).
  */
-private class Lay(private val context: Context) {
+internal class Lay(private val context: Context) {
     val density = context.resources.displayMetrics.density
 
     fun px(dp: Float) = (dp * density).roundToInt()
@@ -167,11 +167,15 @@ private class Lay(private val context: Context) {
  * "Updating…" in the secondary grey where its words begin, in its own type, so it keeps its cell on Home and
  * nothing there jumps. Showing it hides the widget's own parts; clearing it gives them back as they were.
  */
-private class Updating(context: Context, private val glass: LiquidGlassLayout, lay: Lay, words: Float) {
+internal class Updating(context: Context, private val glass: LiquidGlassLayout, lay: Lay, words: Float) {
     private val name = widgetText(context, 11f, R.font.inter_display_semibold)
+    private val line = widgetText(context, words, color = WIDGET_SECONDARY).apply {
+        text = UPDATING
+        maxLines = 3
+    }
     private val column = lay.column().apply {
         addView(name, lay.at())
-        addView(widgetText(context, words, color = WIDGET_SECONDARY).apply { text = UPDATING }, lay.at(top = 3f))
+        addView(line, lay.at(top = 3f))
         visibility = View.GONE
     }
 
@@ -182,9 +186,11 @@ private class Updating(context: Context, private val glass: LiquidGlassLayout, l
         glass.addView(column, lay.at().apply { gravity = Gravity.START })
     }
 
-    fun show(title: String) {
+    /** Its name and "Updating…", or other [words] under it (the ecobee's "Sign in to ecobee"). */
+    fun show(title: String, words: String = UPDATING) {
         name.text = title
-        glass.contentDescription = "$title, $UPDATING"
+        line.text = words
+        glass.contentDescription = "$title, $words"
         if (column.visibility == View.VISIBLE) return
         for (i in 0 until glass.childCount) {
             val part = glass.getChildAt(i)

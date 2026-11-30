@@ -30,4 +30,13 @@ object GlassTheme {
 
     /** The veil over a widget's full-screen page. */
     fun pageShade(context: Context) = if (dark(context)) DARK_SHADE else LIGHT_PAGE_SHADE
+
+    /**
+     * A widget in the Home Screen page's gallery sits on the panel's glass, which is light over a light wallpaper:
+     * on Light it's smoked a little more than on Home (#141A26 at 50%) so its white words always read.
+     */
+    const val LIGHT_GALLERY_SHADE = 0x80141A26.toInt()
+
+    /** The veil over a widget in the gallery. */
+    fun galleryShade(context: Context) = if (dark(context)) DARK_SHADE else LIGHT_GALLERY_SHADE
 }
