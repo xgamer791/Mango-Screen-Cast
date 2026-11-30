@@ -67,6 +67,10 @@ class GearKeyService : AccessibilityService() {
     private var front: String? = null
 
     public override fun onKeyEvent(event: KeyEvent): Boolean {
+        // Which of the remote's keys opens which of the TV's menus is read in the log: its own keys, never one that types.
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && !typesOrMoves(event.keyCode)) {
+            Log.i(StockMenuSkin.TAG, "key ${KeyEvent.keyCodeToString(event.keyCode)} (scan ${event.scanCode}), in front: $front")
+        }
         if (event.keyCode == KeyEvent.KEYCODE_BACK && front == MOONLIGHT_GAMES) {
             if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) performGlobalAction(GLOBAL_ACTION_HOME)
             return true
@@ -202,8 +206,9 @@ class GearKeyService : AccessibilityService() {
      */
     private fun listen(): Boolean {
         val info = serviceInfo ?: return false
-        var types = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-        var flags = info.flags and (AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or SKIN_FLAGS).inv()
+        var types = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOWS_CHANGED
+        var flags = (info.flags and (AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or SKIN_FLAGS).inv()) or
+            AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         if (watching) {
             types = types or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
             flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
@@ -258,22 +263,47 @@ class GearKeyService : AccessibilityService() {
     private inner class SkinScreen : StockMenuSkin.Screen {
         override fun front(): String? = rootInActiveWindow?.packageName?.toString()
 
+        /** The windows on screen, which the system starts telling a moment after it's asked to. */
+        private fun onScreen(): List<AccessibilityWindowInfo> = try {
+            windows
+        } catch (_: RuntimeException) {
+            emptyList()
+        }
+
+        /** The topmost window of theirs among `all`, and its views' root. */
+        private fun theirs(all: List<AccessibilityWindowInfo>): Pair<AccessibilityWindowInfo, AccessibilityNodeInfo>? {
+            for (window in all.sortedByDescending { it.layer }) {
+                if (window.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY || window.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD) continue
+                val root = window.root ?: continue
+                if (StockMenuSkin.skinned(root.packageName?.toString())) return window to root
+            }
+            return null
+        }
+
+        override fun spot(): StockMenuSkin.Spot? {
+            val all = onScreen()
+            val (window, root) = theirs(all) ?: return null
+            val place = android.graphics.Rect()
+            window.getBoundsInScreen(place)
+            return StockMenuSkin.Spot(
+                root.packageName.toString(), window.id, SkinBounds(place.left, place.top, place.right, place.bottom),
+                window.isActive || window.isFocused, all.map { it.id }.toSet(),
+            )
+        }
+
         override fun look(afresh: Boolean): StockMenuSkin.Sight {
             // What the service read before is kept by the system and brought up to date as views say they changed.
             if (afresh && Build.VERSION.SDK_INT >= 33) clearCache()
-            val root = rootInActiveWindow ?: return StockMenuSkin.Sight(null, false, null)
-            val pkg = root.packageName?.toString()
-            if (!StockMenuSkin.skinned(pkg)) return StockMenuSkin.Sight(pkg, false, null)
-            // The windows on screen, which the system starts telling a moment after it's asked to.
-            val all = try {
-                windows
-            } catch (_: RuntimeException) {
-                emptyList()
-            }
-            if (all.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }) return StockMenuSkin.Sight(pkg, true, null)
+            val active = rootInActiveWindow
+            val pkg = active?.packageName?.toString()
+            val all = onScreen()
+            // Their window in front; or one of theirs that's on screen and hasn't the focus yet (the skin says whether that's waited for).
+            val inFront = active != null && StockMenuSkin.skinned(pkg)
+            val root = (if (inFront) active else theirs(all)?.second) ?: return StockMenuSkin.Sight(pkg, false, null)
+            if (all.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }) return StockMenuSkin.Sight(pkg, true, null, !inFront)
             val screen = resources.displayMetrics
-            val tree = SkinNodes.read(root, screen.widthPixels, screen.heightPixels) ?: return StockMenuSkin.Sight(pkg, false, null)
-            // Anything of theirs in a window of its own over the one in front (a box of words beside a panel) is part of the menu.
+            val tree = SkinNodes.read(root, screen.widthPixels, screen.heightPixels) ?: return StockMenuSkin.Sight(pkg, false, null, !inFront)
+            // Anything of theirs in a window of its own over that one (a box of words beside a panel) is part of the menu.
             val layer = root.window?.layer
             val over = if (layer == null) emptyList() else all
                 .filter { it.layer > layer && it.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }
@@ -281,11 +311,12 @@ class GearKeyService : AccessibilityService() {
                 .mapNotNull { it.root }
                 .filter { StockMenuSkin.skinned(it.packageName?.toString()) }
                 .mapNotNull { SkinNodes.read(it, screen.widthPixels, screen.heightPixels) }
-            if (over.isEmpty()) return StockMenuSkin.Sight(pkg, false, tree)
+            if (over.isEmpty()) return StockMenuSkin.Sight(pkg, false, tree, !inFront)
             val whole = SkinNode(
-                bounds = SkinBounds(0, 0, screen.widthPixels, screen.heightPixels), packageName = pkg, children = listOf(tree) + over,
+                bounds = SkinBounds(0, 0, screen.widthPixels, screen.heightPixels), packageName = root.packageName?.toString(),
+                children = listOf(tree) + over,
             )
-            return StockMenuSkin.Sight(pkg, false, whole)
+            return StockMenuSkin.Sight(pkg, false, whole, !inFront)
         }
 
         override fun listen(closely: Boolean) {
@@ -305,6 +336,12 @@ class GearKeyService : AccessibilityService() {
         override fun click() = info.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         override fun scrollForward() = info.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
     }
+
+    /** A key that types a letter, a number or a sign, or that moves the focus, chooses or goes back, or turns the sound up or down. */
+    private fun typesOrMoves(code: Int) = code in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 || code in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER ||
+        code in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_PLUS || code in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_RIGHT_PAREN ||
+        code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN ||
+        code == KeyEvent.KEYCODE_VOLUME_MUTE || code == KeyEvent.KEYCODE_STAR || code == KeyEvent.KEYCODE_POUND
 
     override fun onInterrupt() {}
 

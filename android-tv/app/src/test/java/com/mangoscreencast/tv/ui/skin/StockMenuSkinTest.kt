@@ -49,13 +49,19 @@ class StockMenuSkinTest {
         var looks = 0
         var afresh = 0
 
+        /** A window of theirs among the windows on screen. */
+        var spot: StockMenuSkin.Spot? = null
+
+        override fun spot() = spot
+
         override fun front() = front
 
         override fun look(afresh: Boolean): StockMenuSkin.Sight {
             looks++
             if (afresh) this.afresh++
             if (broken) throw IllegalStateException("the screen can't be read")
-            return StockMenuSkin.Sight(front, keyboard, tree.takeIf { StockMenuSkin.skinned(front) })
+            val inFront = StockMenuSkin.skinned(front)
+            return StockMenuSkin.Sight(front, keyboard, tree.takeIf { inFront || spot != null }, ahead = !inFront && spot != null)
         }
 
         override fun listen(closely: Boolean) {
@@ -76,6 +82,7 @@ class StockMenuSkinTest {
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         context.getSharedPreferences("mango", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences(StockMenuSkin.KEPT, Context.MODE_PRIVATE).edit().clear().commit()
         // The wallpaper is frosted, and the screen read, where the test is.
         frostWorker = PanelFrost.worker
         PanelFrost.worker = Executor { it.run() }
@@ -374,6 +381,212 @@ class StockMenuSkinTest {
         frames(60)
         assertFalse(skin.showing)
         assertFalse(screen.closely)
+    }
+
+    // ---- A menu the remote's own key opens ----
+
+    private val windows = AccessibilityEvent.TYPE_WINDOWS_CHANGED
+    private val five = arrayOf("Settings" to "", "Quick Tools" to "", "Sound Mode" to "Theater", "Sleep Timer" to "Off", "Help" to "")
+    private val quick = HisensePanel.quickMenu("Settings", *five)
+
+    /** Their quick menu's window is put on screen over an app, which still has the focus. */
+    private fun quickMenuAppears(tree: SkinNode = quick, id: Int = 7) {
+        screen.front = "com.netflix.ninja"
+        screen.tree = tree
+        screen.spot = StockMenuSkin.Spot(HisensePanel.PKG, id, HisensePanel.STRIP, false, setOf(1, id))
+        skin.onEvent(windows, "")
+    }
+
+    @Test
+    fun aWindowOfTheirsIsFollowedFromTheMomentItsPutOnScreen() {
+        quickMenuAppears()
+        frames(16)
+        assertTrue("the glass is up where their window is, before anything of it is read", skin.showing)
+        assertEquals(SkinMenu.Layout.STRIP, skin.shown?.layout)
+        assertTrue(screen.closely)
+        frames(60)
+        assertEquals("and its tiles are drawn before it has the focus", five.map { it.first }, skin.shown!!.rows.map { it.name })
+        // Another app's window saying something meanwhile takes nothing down.
+        skin.onEvent(window, "com.netflix.ninja")
+        assertTrue(skin.showing)
+        // Then it takes the focus, and is followed as any menu of theirs is.
+        screen.front = HisensePanel.PKG
+        skin.onEvent(window, HisensePanel.PKG)
+        frames(StockMenuSkin.EXPECT_MS + 500)
+        assertTrue(skin.showing)
+        assertEquals(SkinMenu.Layout.STRIP, skin.shown?.layout)
+    }
+
+    @Test
+    fun aWindowOfTheirsThatNeverTakesTheFocusIsGivenUpOn() {
+        quickMenuAppears(box(at(0, 0, SCREEN_W, SCREEN_H), pkg = HisensePanel.PKG))
+        frames(16)
+        assertTrue("the glass waits for it", skin.showing)
+        frames(StockMenuSkin.EXPECT_MS + 300)
+        assertFalse("glass with nothing to show comes down", skin.showing)
+        assertFalse(screen.closely)
+        // It's still there, and something else stirs: it isn't followed again while it lasts.
+        skin.onEvent(windows, "")
+        frames(60)
+        assertFalse(skin.showing)
+        assertFalse(screen.closely)
+        // Gone, and put on screen again another time, it's followed afresh.
+        screen.spot = null
+        skin.onEvent(windows, "")
+        frames(60)
+        quickMenuAppears()
+        frames(60)
+        assertTrue(skin.showing)
+    }
+
+    @Test
+    fun theTvsSettingsWindowGetsItsPageOfGlassBeforeItHasTheFocus() {
+        screen.front = context.packageName
+        screen.tree = TvSettingsViews.network()
+        screen.spot = StockMenuSkin.Spot(tv, 9, at(0, 0, SCREEN_W, SCREEN_H), false, setOf(1, 9))
+        skin.onEvent(windows, "")
+        frames(16)
+        assertTrue(skin.showing)
+        assertEquals(SkinMenu.Layout.PAGE, skin.shown?.layout)
+        frames(60)
+        assertEquals("Network & Internet", skin.shown?.title)
+    }
+
+    @Test
+    fun windowsComingAndGoingWithNoneOfTheirsAreNothing() {
+        screen.front = "com.netflix.ninja"
+        repeat(5) { skin.onEvent(windows, "") }
+        frames(60)
+        assertFalse(skin.showing)
+        assertFalse(screen.closely)
+        assertEquals("nothing is read", 0, screen.looks)
+    }
+
+    @Test
+    fun aMenuThatComesUpJustAfterTheServiceIsConnectedIsFound() {
+        // The system hasn't the screen to hand the moment the service is connected: it's looked at again.
+        screen.front = null
+        skin.wake()
+        frames(100)
+        assertFalse(skin.showing)
+        screen.front = tv
+        screen.tree = TvSettingsViews.network()
+        frames(StockMenuSkin.WAKE_MS + 100)
+        assertTrue(skin.showing)
+        assertEquals("Network & Internet", skin.shown?.title)
+    }
+
+    // ---- The quick menu, drawn at once as it was last time ----
+
+    private val nothingYet = box(at(0, 0, SCREEN_W, SCREEN_H), pkg = HisensePanel.PKG)
+
+    /** Their quick menu is opened, followed with the focus moved along it, and closed again. */
+    private fun quickMenuWasUp(with: StockMenuSkin = skin) {
+        screen.front = HisensePanel.PKG
+        screen.tree = quick
+        with.onEvent(window, HisensePanel.PKG)
+        frames(60)
+        screen.tree = HisensePanel.quickMenu("Sound Mode", *five)
+        with.onEvent(content, HisensePanel.PKG)
+        frames(60)
+        screen.front = "com.netflix.ninja"
+        with.onEvent(window, "com.netflix.ninja")
+        assertFalse(with.showing)
+    }
+
+    /** Their window takes the focus again, with nothing of it to be read yet. */
+    private fun quickMenuOpens(with: StockMenuSkin = skin) {
+        screen.front = HisensePanel.PKG
+        screen.tree = nothingYet
+        with.onEvent(window, HisensePanel.PKG)
+    }
+
+    @Test
+    fun theLastQuickMenuIsDrawnTheMomentItsWindowIsHeardOf() {
+        quickMenuWasUp()
+        quickMenuOpens()
+        assertTrue("with no frame and no reading between", skin.showing)
+        assertEquals(SkinMenu.Layout.STRIP, skin.shown?.layout)
+        assertEquals(five.map { it.first }, skin.shown!!.rows.map { it.name })
+        assertEquals("the focus where it was as the menu opened, not where it was left", "Settings", skin.shown?.focused?.name)
+        assertEquals("Theater", skin.shown!!.rows[2].value.ifEmpty { skin.shown!!.rows[2].second })
+        // Nothing read yet: it waits, and with nothing ever read it comes down.
+        frames(500)
+        assertTrue(skin.showing)
+        frames(StockMenuSkin.EXPECT_MS)
+        assertFalse(skin.showing)
+    }
+
+    @Test
+    fun theFirstReadingPutsTheRememberedStripRight() {
+        quickMenuWasUp()
+        quickMenuOpens()
+        val drawing = skin.drawing
+        changed(HisensePanel.quickMenu("Quick Tools", "Settings" to "", "Quick Tools" to "", "Sound Mode" to "Standard", "Sleep Timer" to "30 min", "Help" to ""))
+        assertSame("in the same drawing", drawing, skin.drawing)
+        assertEquals("Quick Tools", skin.shown?.focused?.name)
+        assertEquals("Standard", skin.shown!!.rows[2].second)
+        assertEquals("30 min", skin.shown!!.rows[3].second)
+    }
+
+    @Test
+    fun aReadingThatIsntAStripTakesTheRememberedStripsPlace() {
+        quickMenuWasUp()
+        quickMenuOpens()
+        assertEquals(SkinMenu.Layout.STRIP, skin.shown?.layout)
+        changed(HisensePanel.picture())
+        assertEquals(SkinMenu.Layout.PANEL, skin.shown?.layout)
+        assertEquals("Picture", skin.shown?.title)
+    }
+
+    @Test
+    fun theRememberedStripIsntDrawnForAMenuMangoOpens() {
+        quickMenuWasUp()
+        screen.front = context.packageName
+        skin.expect(SkinMenu.Layout.PANEL)
+        quickMenuOpens()
+        frames(60)
+        assertEquals("Mango's own glass for what it opened", SkinMenu.Layout.PANEL, skin.shown?.layout)
+        assertTrue(skin.shown!!.items.isEmpty())
+    }
+
+    @Test
+    fun aRememberedStripOlderThanADayIsntDrawn() {
+        var now = 1_000_000_000_000L
+        skin.today = { now }
+        quickMenuWasUp()
+        now += StockMenuSkin.STRIP_KEPT_MS + 60_000L
+        quickMenuOpens()
+        assertFalse("their menu is read first", skin.showing)
+        changed(quick)
+        assertTrue(skin.showing)
+    }
+
+    @Test
+    fun theRememberedStripOutlastsMango() {
+        quickMenuWasUp()
+        skin.stop()
+        // Mango's process is started again: the service, and its skin, are new.
+        val again = StockMenuSkin(context, screen).also { it.reader = Executor { run -> run.run() } }
+        try {
+            quickMenuOpens(again)
+            assertTrue(again.showing)
+            assertEquals(five.map { it.first }, again.shown!!.rows.map { it.name })
+            assertEquals(SkinMenu.Layout.STRIP, again.shown?.layout)
+        } finally {
+            again.stop()
+        }
+    }
+
+    @Test
+    fun noStripIsEverRememberedForTheTvsSettings() {
+        theirs()
+        screen.front = "com.netflix.ninja"
+        skin.onEvent(window, "com.netflix.ninja")
+        screen.front = tv
+        screen.tree = box(at(0, 0, SCREEN_W, SCREEN_H), pkg = tv)
+        skin.onEvent(window, tv)
+        assertFalse("its pages are read, each time", skin.showing)
     }
 
     // ---- A menu Mango opens itself ----
