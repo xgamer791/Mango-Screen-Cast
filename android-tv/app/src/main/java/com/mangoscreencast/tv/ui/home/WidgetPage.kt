@@ -92,8 +92,19 @@ abstract class WidgetPageActivity<T : Any> : Activity() {
         if (now == drawn) return
         drawn = now
         page.removeAllViews()
-        page.addView(if (now == null) updating() else make(now), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val view = if (now == null) updating() else make(now)
+        page.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         draws++
+        afterDraw(view)
+    }
+
+    /** The page was drawn again: a page with things to press (the ecobee's, the Calendar's) gives the focus back. */
+    protected open fun afterDraw(view: View) {}
+
+    /** Draws the page again though what WidgetData has is the same: something on it changed (what's typed, a press). */
+    protected fun drawAgain() {
+        drawn = NOTHING
+        redraw()
     }
 
     /** The page's name and "Updating…" under it, in the middle of the screen, at the page's own sizes. */

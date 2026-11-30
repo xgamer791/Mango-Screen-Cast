@@ -135,6 +135,16 @@ class LiquidGlassLayout @JvmOverloads constructor(
         }
 
     /**
+     * Glass on glass that's already frosted (a widget in the Home Screen page's gallery, on the gear's panel): no
+     * frost of its own, only its shade and wash over what's behind it, and its rim.
+     */
+    var flat = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    /**
      * Whether what's behind changes (a browse page's art, Home's wallpaper). After [refresh], a live
      * glass's page frosts it again off the main thread and the glass fades over to it, keeping the
      * old frost meanwhile; otherwise the frost is made again in place.
@@ -168,7 +178,7 @@ class LiquidGlassLayout @JvmOverloads constructor(
 
     /** Before each frame: moved by a scrolling or gliding ancestor, without being redrawn? Redraw. */
     private val moved = ViewTreeObserver.OnPreDrawListener {
-        val page = page()
+        val page = if (flat) null else page()
         if (page != null && placeOn(page) != placed) invalidate()
         true
     }
@@ -196,6 +206,16 @@ class LiquidGlassLayout @JvmOverloads constructor(
     }
 
     override fun draw(canvas: Canvas) {
+        if (flat) {
+            bounds.set(0f, 0f, width.toFloat(), height.toFloat())
+            val radii = continuousRadii
+            if (radii != null) ContinuousCorners.path(shape, 0f, 0f, width.toFloat(), height.toFloat(), radii)
+            if (shade != 0) fill(canvas, cornerRadius, shadePaint)
+            drawWash(canvas, cornerRadius)
+            if (rim && radii != null) drawRim(canvas, radii)
+            super.draw(canvas)
+            return
+        }
         val page = page()
         val at = page?.let { placeOn(it) }
         placed = at
