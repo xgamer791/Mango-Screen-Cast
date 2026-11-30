@@ -16,6 +16,7 @@ import org.json.JSONException
 import org.json.JSONObject
 import com.mangoscreencast.tv.Settings
 import com.mangoscreencast.tv.shell.Pairing
+import com.mangoscreencast.tv.ui.Canvas1440Layout
 import com.mangoscreencast.tv.ui.GearKeyService
 import com.mangoscreencast.tv.ui.PanelFrost
 import java.util.concurrent.Executor
@@ -103,6 +104,9 @@ class StockMenuSkin internal constructor(private val context: Context, private v
 
     /** The screen behind a panel, frosted, when one of Mango's screens opened the menu ([expect]). */
     private var behind: Bitmap? = null
+
+    /** The page of Mango's that's behind one of Hisense's menus (Home), as it is: what a strip hides theirs with. */
+    private var backdrop: Bitmap? = null
 
     /** Until when the glass waits for a menu that Mango opened; when a menu was last read. */
     private var expectUntil = 0L
@@ -289,12 +293,35 @@ class StockMenuSkin internal constructor(private val context: Context, private v
      */
     private fun drawRemembered(pkg: String) {
         if (view != null || !pkg.startsWith(HISENSE)) return
+        copyBehind()
         val menu = recall(pkg) ?: return
         expectUntil = clock() + EXPECT_MS
         main.removeCallbacks(expectEnd)
         main.postDelayed(expectEnd, EXPECT_MS)
         put { it.show(menu) }
         if (view != null) Log.i(TAG, "drew the remembered strip at once")
+    }
+
+    /**
+     * Where one of Mango's own pages is what's behind their menu (Home, where the quick menu is mostly opened),
+     * takes that page's own picture, which has nothing of theirs in it: a strip draws it over the TV's strip,
+     * and its glass is frosted from it, as the dock's is over Home. Behind another app there's none to be had.
+     */
+    private fun copyBehind() {
+        val page = Canvas1440Layout.onScreen() ?: return
+        val mine = session
+        val screen = context.resources.displayMetrics
+        try {
+            page.copy(screen.widthPixels / 2, screen.heightPixels / 2) { picture ->
+                if (mine == session && picture != null) {
+                    backdrop = picture
+                    view?.backdrop = picture
+                }
+            }
+            frostBehind()
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "couldn't copy the page behind their menu", e)
+        }
     }
 
     /** The strip last drawn for `pkg`, if it's less than a day old. */
@@ -394,6 +421,7 @@ class StockMenuSkin internal constructor(private val context: Context, private v
         expectUntil = 0L
         lastMenu = 0L
         behind = null
+        backdrop = null
         memory.forget()
         takeDown()
         if (watching) {
@@ -558,6 +586,7 @@ class StockMenuSkin internal constructor(private val context: Context, private v
             val skin = had ?: SkinView(context).also { made ->
                 // Its glass: the screen from before the menu opened, where Mango opened it, and Home's wallpaper.
                 made.behind = behind
+                made.backdrop = backdrop
                 PanelFrost.wallpaper(context) { frost -> made.wallpaper = frost }
             }
             draw(skin)

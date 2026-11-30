@@ -442,11 +442,18 @@ class SkinViewTest {
 
     private val eight = listOf("Settings", "Quick Tools", "DEVIALET Sound Mode", "Sleep Timer", "Audio Output", "Display & Picture", "Sound", "Help")
 
-    private fun tiles(count: Int, focus: Int, hint: String = "Long press [OK] to adjust the order") = SkinMenu(
-        hint,
-        (1..count).map { SkinItem.Row(eight.getOrElse(it - 1) { _ -> "Tile $it" }, second = if (it == 3) "Standard" else "", opens = true, focused = it == focus) },
-        "", SkinMenu.Layout.STRIP, at(0, 810, SCREEN_W, SCREEN_H),
-    )
+    /** A picture of Home, as it's copied when the quick menu opens over it. */
+    private val home by lazy { Bitmap.createBitmap(960, 540, Bitmap.Config.ARGB_8888) }
+
+    /** Their quick menu's tiles, over Home unless `overHome` is false. */
+    private fun tiles(count: Int, focus: Int, hint: String = "Long press [OK] to adjust the order", overHome: Boolean = true): SkinMenu {
+        view.backdrop = if (overHome) home else null
+        return SkinMenu(
+            hint,
+            (1..count).map { SkinItem.Row(eight.getOrElse(it - 1) { _ -> "Tile $it" }, second = if (it == 3) "Standard" else "", opens = true, focused = it == focus) },
+            "", SkinMenu.Layout.STRIP, at(0, 810, SCREEN_W, SCREEN_H),
+        )
+    }
 
     private val strip get() = scene.strip!!
 
@@ -463,6 +470,7 @@ class SkinViewTest {
         assertEquals("10 dp apart", 20, drawn(strip.tiles[1]).left - drawn(strip.tiles[0]).right)
         assertEquals("the last cell is 14 dp from the bar's other side", 1730 - 28, drawn(strip.tiles[7]).right)
         assertEquals("fewer tiles, a narrower bar", Rect(566, 749, 1354, 1036), SkinView(context).let { other ->
+            other.backdrop = home
             other.show(tiles(4, 1))
             other.measure(View.MeasureSpec.makeMeasureSpec(SCREEN_W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(SCREEN_H, View.MeasureSpec.EXACTLY))
             other.layout(0, 0, SCREEN_W, SCREEN_H)
@@ -492,14 +500,43 @@ class SkinViewTest {
     }
 
     @Test
-    fun theirOwnStripIsHiddenWhereItShowsRoundTheBar() {
+    fun overHomeTheirStripIsCoveredWithHomesOwnPictureAndNothingDark() {
         show(tiles(8, 1))
-        assertEquals(View.VISIBLE, scene.shade!!.visibility)
+        val under = scene.shade!!
+        assertEquals(View.VISIBLE, under.visibility)
+        assertEquals("exactly where theirs is", Rect(0, 810, SCREEN_W, SCREEN_H), place(under))
+        assertTrue("Home's picture of that piece of the screen", under.background != null)
+        assertEquals("and the dock floats on it", Rect(190, 749, 1730, 1036), place(scene.glassView))
+    }
+
+    @Test
+    fun overAnythingElseTheGlassIsOneSheetOverAllOfTheirStrip() {
+        show(tiles(8, 1, overHome = false))
+        val sheet = place(scene.glassView)
+        assertTrue("off the screen's sides and foot, as theirs reaches them: $sheet", sheet.left < 0 && sheet.right > SCREEN_W && sheet.bottom > SCREEN_H)
+        assertEquals("up as far as the tiles need, and 6 dp over", 781, sheet.top)
+        assertEquals("nothing is drawn under it", null, scene.shade!!.background)
         assertEquals(Rect(0, 810, SCREEN_W, SCREEN_H), place(scene.shade!!))
-        // Before theirs is known to be there, there's nothing to hide.
-        val other = SkinView(context)
-        other.expect(SkinMenu.Layout.STRIP)
-        assertEquals(View.GONE, other.scene!!.shade!!.visibility)
+        val cells = strip.tiles.map(::drawn)
+        assertEquals("the same tiles, in its middle", SCREEN_W, cells.first().left + cells.last().right)
+        assertEquals(168, cells[0].width())
+        assertTrue("on the sheet and on the screen: $cells", cells.all { it.top >= sheet.top && it.bottom <= SCREEN_H })
+        // Home's picture comes a moment later, when it's Home that's behind: then it's the dock on Home.
+        view.backdrop = home
+        lay()
+        assertEquals(Rect(190, 749, 1730, 1036), place(scene.glassView))
+        assertTrue(scene.shade!!.background != null)
+    }
+
+    @Test
+    fun beforeTheirStripIsKnownToBeThereNothingIsDrawnForIt() {
+        view.expect(SkinMenu.Layout.STRIP)
+        lay()
+        assertEquals(View.GONE, scene.shade!!.visibility)
+        assertEquals(null, scene.shade!!.background)
+        val dock = place(scene.glassView)
+        assertEquals("a dock in the middle, above the screen's foot", SCREEN_W, dock.left + dock.right)
+        assertEquals(1036, dock.bottom)
     }
 
     @Test
