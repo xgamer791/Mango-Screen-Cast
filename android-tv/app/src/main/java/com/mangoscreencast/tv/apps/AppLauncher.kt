@@ -83,7 +83,7 @@ class AppLauncher(private val packageManager: PackageManager, private val onFire
         return try {
             if (!apps.hasShortcutHostPermission()) return false
             val query = LauncherApps.ShortcutQuery()
-                .setPackage(MOONLIGHT_PACKAGES.first())
+                .setPackage(firstInstalled(MOONLIGHT_PACKAGES) ?: return false)
                 .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC)
             val computer = apps.getShortcuts(query, Process.myUserHandle())
                 ?.filter { it.isEnabled }
@@ -144,8 +144,14 @@ class AppLauncher(private val packageManager: PackageManager, private val onFire
         /** RetroArch: the 32-bit build (all this TV's apps can be), then the others. */
         val EMULATION_PACKAGES = listOf("com.retroarch.ra32", "com.retroarch", "com.retroarch.aarch64")
 
-        /** Moonlight (moonlight-stream.org), its own tile in Live TV's old place, so not again among the other apps. */
-        val MOONLIGHT_PACKAGES = listOf("com.limelight")
+        /**
+         * Moonlight (moonlight-stream.org), its own tile in Live TV's old place, so not again among the other apps.
+         * GOAT's own build first (com.limelight.unofficial: settings stay as set), then the official app.
+         */
+        val MOONLIGHT_PACKAGES = listOf("com.limelight.unofficial", "com.limelight")
+
+        /** Moonlight's screens are its own classes, whichever of MOONLIGHT_PACKAGES it is. */
+        const val MOONLIGHT_CLASSES = "com.limelight."
 
         /** The TV's own settings, kept off the wall: the remote's gear and its panel open them. */
         val NOT_ON_WALL = listOf("com.android.tv.settings")

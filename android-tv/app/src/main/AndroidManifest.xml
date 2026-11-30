@@ -84,7 +84,8 @@
         <package android:name="com.retroarch.ra32" />
         <package android:name="com.retroarch" />
         <package android:name="com.retroarch.aarch64" />
-        <!-- The home screen's Moonlight tile (AppLauncher.MOONLIGHT_PACKAGES). -->
+        <!-- The home screen's Moonlight tile (AppLauncher.MOONLIGHT_PACKAGES): GOAT's build, then the official app. -->
+        <package android:name="com.limelight.unofficial" />
         <package android:name="com.limelight" />
         <!-- The TV's other apps, which take their places on the home screen's wall after the streaming apps. -->
         <intent>
