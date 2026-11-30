@@ -54,6 +54,11 @@ class StockMenuSkinTest {
 
         override fun spot() = spot
 
+        /** A picture of the screen, when one is to be had. */
+        var shot: android.graphics.Bitmap? = null
+
+        override fun shoot(got: (android.graphics.Bitmap?) -> Unit) = got(shot)
+
         override fun front() = front
 
         override fun look(afresh: Boolean): StockMenuSkin.Sight {
@@ -587,6 +592,112 @@ class StockMenuSkinTest {
         screen.tree = box(at(0, 0, SCREEN_W, SCREEN_H), pkg = tv)
         skin.onEvent(window, tv)
         assertFalse("its pages are read, each time", skin.showing)
+    }
+
+    // ---- Their notice that a menu's coming ----
+
+    private val away = "com.netflix.ninja"
+
+    /** Their notice comes, with another app in front and nothing of theirs on screen yet. */
+    private fun theirNotice() {
+        screen.front = away
+        screen.tree = null
+        skin.onNotice(HisensePanel.PKG)
+    }
+
+    @Test
+    fun theirNoticePutsTheLastStripUpBeforeTheirWindowIsSeen() {
+        quickMenuWasUp()
+        theirNotice()
+        assertTrue("at once", skin.showing)
+        assertEquals(SkinMenu.Layout.STRIP, skin.shown?.layout)
+        assertEquals(five.map { it.first }, skin.shown!!.rows.map { it.name })
+        assertTrue("nothing of theirs on screen to cover yet", skin.shown!!.bounds.empty)
+        assertTrue(screen.closely)
+        frames(300)
+        assertTrue("their window is waited for", skin.showing)
+        // It comes, a third of a second later.
+        screen.front = HisensePanel.PKG
+        screen.tree = quick
+        skin.onEvent(window, HisensePanel.PKG)
+        frames(60)
+        assertTrue(skin.showing)
+        assertEquals(HisensePanel.STRIP, skin.shown?.bounds)
+        frames(StockMenuSkin.EXPECT_MS + 500)
+        assertTrue("and it's followed for as long as it's there", skin.showing)
+    }
+
+    @Test
+    fun withNoWindowOfTheirsAfterTheirNoticeItComesDown() {
+        quickMenuWasUp()
+        theirNotice()
+        assertTrue(skin.showing)
+        frames(StockMenuSkin.EXPECT_MS - 300)
+        assertTrue(skin.showing)
+        frames(600)
+        assertFalse(skin.showing)
+        assertFalse(screen.closely)
+    }
+
+    @Test
+    fun aNoticeWhileMangoIsOpeningAMenuItselfIsNothing() {
+        quickMenuWasUp()
+        screen.front = context.packageName
+        skin.expect(SkinMenu.Layout.PANEL)
+        skin.onNotice(HisensePanel.PKG)
+        assertEquals("Mango's own glass for what it opened", SkinMenu.Layout.PANEL, skin.shown?.layout)
+        assertTrue(skin.shown!!.items.isEmpty())
+    }
+
+    @Test
+    fun aNoticeWhileAMenuIsFollowedIsNothing() {
+        theirs()
+        val drawn = skin.shown
+        skin.onNotice(HisensePanel.PKG)
+        assertSame(drawn, skin.shown)
+    }
+
+    @Test
+    fun aNoticeWithNoStripRememberedWaitsForTheirWindowAndDrawsIt() {
+        theirNotice()
+        assertFalse(skin.showing)
+        assertTrue(screen.closely)
+        screen.front = HisensePanel.PKG
+        screen.tree = quick
+        skin.onEvent(window, HisensePanel.PKG)
+        frames(60)
+        assertTrue(skin.showing)
+        assertEquals(SkinMenu.Layout.STRIP, skin.shown?.layout)
+    }
+
+    @Test
+    fun overAnotherAppThePictureTakenOnTheNoticeIsWhatTheStripCoversAndIsOver() {
+        quickMenuWasUp()
+        screen.shot = android.graphics.Bitmap.createBitmap(SCREEN_W, SCREEN_H, android.graphics.Bitmap.Config.ARGB_8888)
+        theirNotice()
+        frames(60)
+        assertTrue(skin.drawing!!.backdrop != null)
+        assertTrue(skin.drawing!!.stripFrost != null)
+    }
+
+    @Test
+    fun turnedOffTheirNoticeIsNothing() {
+        quickMenuWasUp()
+        Settings(context).rebuiltTvMenus = false
+        theirNotice()
+        assertFalse(skin.showing)
+        assertFalse(screen.closely)
+    }
+
+    @Test
+    fun hisensesNoticeThatAMenuIsComingIsKnownFromTheirOthers() {
+        val running = android.app.Notification.FLAG_FOREGROUND_SERVICE
+        assertTrue(StockMenuSkin.heralds("com.vt.customsettings", "pageservice", 0))
+        assertTrue(StockMenuSkin.heralds("com.vt.customsettings", "anything", running))
+        assertFalse("one of theirs that says something else", StockMenuSkin.heralds("com.vt.customsettings", "news", 0))
+        assertFalse("live TV", StockMenuSkin.heralds("com.vt.tv.tvcenter", "pageservice", running))
+        assertFalse(StockMenuSkin.heralds("com.netflix.ninja", "pageservice", running))
+        assertFalse(StockMenuSkin.heralds(null, "pageservice", running))
     }
 
     // ---- A menu Mango opens itself ----

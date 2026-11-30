@@ -319,6 +319,8 @@ class GearKeyService : AccessibilityService() {
             return StockMenuSkin.Sight(pkg, false, whole, !inFront)
         }
 
+        override fun shoot(got: (Bitmap?) -> Unit) = screenshot(PanelFrost.worker, got)
+
         override fun listen(closely: Boolean) {
             skinning = closely
             this@GearKeyService.listen()

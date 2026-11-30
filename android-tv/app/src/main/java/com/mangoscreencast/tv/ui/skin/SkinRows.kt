@@ -78,7 +78,7 @@ internal class SkinStyle(
  * with the focus tvOS's focus material, out [grow] px beyond its row on every side, on a shadow ([shadow],
  * 0 to 1) that it draws itself.
  */
-internal class SkinPlatter(private val density: Float, private val corners: Float? = null) : Drawable() {
+internal class SkinPlatter(private val density: Float) : Drawable() {
     var color = 0
         set(value) {
             if (field == value) return
@@ -107,8 +107,8 @@ internal class SkinPlatter(private val density: Float, private val corners: Floa
 
     private fun reshape() {
         val b = bounds
-        // A one-line row is a capsule; a taller one keeps tvOS's 33 pt corners. A strip's square tile has its own.
-        val radius = corners ?: minOf(AppleTv.CELL_RADIUS * density, b.height() / 2f)
+        // A one-line row is a capsule; a taller one keeps tvOS's 33 pt corners.
+        val radius = minOf(AppleTv.CELL_RADIUS * density, b.height() / 2f)
         ContinuousCorners.path(shape, b.left - grow, b.top - grow, b.right + grow, b.bottom + grow, radius + grow)
     }
 

@@ -12,6 +12,9 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -23,6 +26,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
 import com.mangoscreencast.tv.R
+import com.mangoscreencast.tv.ui.AppGrid
 import com.mangoscreencast.tv.ui.AppleTv
 import com.mangoscreencast.tv.ui.ContinuousRectDrawable
 import com.mangoscreencast.tv.ui.GlassInk
@@ -89,8 +93,8 @@ internal object SkinPlace {
  * platter over what the TV's menu says beside its list. A panel is a panel of the gear's glass where
  * theirs is, at least as big, its name over its rows and what's said beside them small at its foot, or
  * in a box of glass where theirs has one. A bar with one slider is a bar of glass where theirs is, and a
- * menu whose things sit side by side is a dock of square tiles at the foot of the screen, so Left and
- * Right look as they do. A
+ * menu whose things sit side by side is Home's own dock, its things the dock's icons, so Left and Right
+ * look as they do. A
  * panel's and a bar's glass are Light or Dark as the gear panel's is (GlassTheme).
  *
  * A reading that's the same as the last changes nothing at all. Between two readings of one menu that
@@ -127,8 +131,20 @@ class SkinView(context: Context) : FrameLayout(context) {
         }
 
     /**
-     * A picture of the page of Mango's that's behind the TV's menu (Home, mostly), as it is, when one is: what
-     * a strip puts over the TV's own strip, so its dock floats on Home as if theirs weren't there.
+     * What a strip's glass is over when another app is behind the TV's menu: the screen as it was before their
+     * menu came, frosted. Over Home there's none, and the strip's glass is the wallpaper's, as Home's dock is.
+     */
+    var stripFrost: Bitmap? = null
+        set(value) {
+            if (field === value) return
+            field = value
+            scenes.forEach { it.frosted() }
+        }
+
+    /**
+     * A picture of what was behind the TV's menu before it came (the page of Mango's that's behind, Home mostly,
+     * or the screen as it was), as it is, when one is had: what a strip puts over the TV's own strip, so its
+     * dock floats on what was there as if theirs weren't.
      */
     var backdrop: Bitmap? = null
         set(value) {
@@ -446,37 +462,61 @@ class SkinView(context: Context) : FrameLayout(context) {
     }
 
     /**
-     * A menu whose things sit side by side (Hisense's quick menu): a bar of the dock's glass only as wide as
-     * its tiles, in the middle of the screen 22 dp above its foot, as Apple TV's dock sits; in it a square
-     * tile for each thing from left to right (SkinStrip), its glyph on it and its name under it. What the
-     * TV's menu says of itself (its hint) isn't drawn. With more tiles than fit between the screen's
-     * margins the bar stops growing and they scroll along in it.
+     * A menu whose things sit side by side (Hisense's quick menu): Home's own dock. The bar is the dock's place,
+     * size and glass to the dp (AppleTv's numbers, as AppGrid lays the dock out), so over Home it sits exactly
+     * on Home's dock and hides it, and its glass is the wallpaper frosted as the dock's is ([wallpaper]); over
+     * another app, the screen as it was before their menu came ([stripFrost]), or the wallpaper. Its tiles are
+     * the dock's icons: square, as tall as them, coloured by their glyphs, spread across the dock and lifting
+     * with the focus as an icon does (SkinStrip). Everything on it is white; only the focused tile has a name,
+     * under it where Home writes the focused app's, with what it's set to after it. What the TV's menu says of
+     * itself (its hint) isn't drawn.
      *
-     * The TV's own strip is under it, wider than the bar, and has to be hidden without anything dark being
-     * added. Over one of Mango's own pages (Home, where the quick menu is mostly opened) that page's own
-     * picture ([backdrop]) is drawn where theirs is, so the dock floats on Home as if theirs weren't there.
-     * Over anything else, where what's behind can't be had, the glass itself is one sheet over all of their
-     * strip, taller if the tiles need it, its rim along its top, with the same tiles in its middle.
+     * The TV's own strip is under it, and is hidden without anything dark being added: where it is, the page
+     * that's behind (Home, mostly) or the screen as it was before ([backdrop]), as it is, so the dock floats
+     * on what was there. With no picture to be had, the glass is one sheet over all of their strip, its rim
+     * along its top, with the same tiles where the dock's icons are.
      */
     private inner class Strip : Scene(SkinMenu.Layout.STRIP) {
-        private val bar = FrameLayout(context)
-        private val glass = PanelGlassDrawable(bar, STRIP_RADIUS * dp)
+        private val bar = View(context)
+        private val glass = PanelGlassDrawable(bar, AppleTv.DOCK_RADIUS * dp)
         override val strip = SkinStrip(context)
         private val under = View(context)
-        private var cells = -1
+        private val name = TextView(context).apply {
+            // As Home writes the focused app's name (AppGrid.title).
+            typeface = medium
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, AppleTv.CALLOUT)
+            setTextColor(NAME)
+            setShadowLayer(4 * dp, 0f, 1 * dp, NAME_SHADOW)
+            includeFontPadding = false
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER_HORIZONTAL
+            alpha = 0f
+        }
+        private var named: SkinItem.Row? = null
         private var theirs: SkinBounds? = null
         private var over: Bitmap? = null
-        private var place: SkinBounds? = null
+        override val heading: TextView get() = name
         override val glassView: View get() = bar
         override val shade: View get() = under
 
         init {
+            // A lit tile's growth and shadow, and the name, go beyond the dock.
+            root.clipChildren = false
             root.addView(under, FrameLayout.LayoutParams(0, 0))
             bar.background = glass
-            bar.clipToOutline = true
-            bar.elevation = resources.getDimension(R.dimen.panel_elevation)
-            bar.addView(strip, FrameLayout.LayoutParams(0, 0))
             root.addView(bar, FrameLayout.LayoutParams(0, 0))
+            root.addView(strip, FrameLayout.LayoutParams(0, 0))
+            root.addView(name, FrameLayout.LayoutParams((AppGrid.TITLE_WIDTH * dp).roundToInt(), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.LEFT))
+            strip.moved = ::placeName
+            ink = GlassInk.WHITE
+            // Where Home's dock's icons are: inside its padding, along its row.
+            strip.layoutParams = FrameLayout.LayoutParams(
+                screenWidth - 2 * (AppleTv.SIDE * dp).roundToInt(), (AppleTv.ICON_H * dp).roundToInt(), Gravity.TOP or Gravity.LEFT,
+            ).apply {
+                leftMargin = (AppleTv.SIDE * dp).roundToInt()
+                topMargin = (AppleTv.DOCK_ROW_TOP * dp).roundToInt()
+            }
         }
 
         /** A strip is a strip, whatever its hint says now: its tiles are followed in place. */
@@ -484,50 +524,35 @@ class SkinView(context: Context) : FrameLayout(context) {
 
         override fun laidAgain() {
             val shown = menu ?: return
-            cells = -1
+            theirs = null
             bind(shown, glide = false)
         }
 
         override fun bind(menu: SkinMenu, glide: Boolean) {
             this.menu = menu
-            val count = menu.rows.size
             val box = menu.bounds
             val picture = backdrop
-            val moved = count != cells || box != theirs || picture !== over
-            if (moved) {
-                cells = count
+            if (box != theirs || picture !== over) {
                 theirs = box
                 over = picture
-                val side = (STRIP_INSET * dp).roundToInt()
-                val foot = (STRIP_INSET_FOOT * dp).roundToInt()
-                // As wide as its tiles, and no wider than the screen less its margins.
-                val wide = minOf(strip.across(maxOf(count, 1)), screenWidth - 2 * (STRIP_MARGIN * dp).roundToInt() - 2 * side)
-                val tall = (SkinTileView.TALL * dp).roundToInt()
-                if (box.empty || picture != null) {
-                    // The dock: as wide as its tiles, in the middle, above the screen's foot.
-                    val up = (STRIP_FOOT * dp).roundToInt()
-                    bar.setPadding(side, side, side, foot)
-                    bar.layoutParams = FrameLayout.LayoutParams(wide + 2 * side, tall + side + foot, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = up }
-                    strip.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                    place = SkinBounds((screenWidth - wide) / 2 - side, screenHeight - up - tall - side - foot, (screenWidth + wide) / 2 + side, screenHeight - up)
+                val dock = dockPlace()
+                val place = if (box.empty || picture != null) {
+                    SkinPlace.Panel(dock, left = false, top = false, right = false, bottom = false)
                 } else {
-                    // One sheet of the glass over all of theirs, up as far as the tiles need, off the screen's edges it reaches.
-                    val all = SkinBounds(box.left, minOf(box.top, box.bottom - tall - side - foot).coerceAtLeast(0), box.right, box.bottom)
-                    val sheet = SkinPlace.panel(all, screenWidth, screenHeight, SkinBounds.NONE, (GROW * dp).roundToInt(), (SNAP * dp).roundToInt())
-                    val out = (STRIP_RADIUS * dp).roundToInt()
-                    val left = if (sheet.left) out else 0
-                    val top = if (sheet.top) out else 0
-                    val right = if (sheet.right) out else 0
-                    val bottom = if (sheet.bottom) out else 0
-                    bar.setPadding(left, top, right, bottom)
-                    bar.layoutParams = FrameLayout.LayoutParams(sheet.rect.width + left + right, sheet.rect.height + top + bottom, Gravity.TOP or Gravity.LEFT).apply {
-                        leftMargin = sheet.rect.left - left
-                        topMargin = sheet.rect.top - top
-                    }
-                    strip.layoutParams = FrameLayout.LayoutParams(wide, tall, Gravity.CENTER)
-                    place = sheet.rect
+                    // One sheet of the glass over all of theirs and the dock, off the screen's edges it reaches.
+                    SkinPlace.panel(box.union(dock), screenWidth, screenHeight, SkinBounds.NONE, (GROW * dp).roundToInt(), (SNAP * dp).roundToInt())
                 }
-                // Where theirs is: Home's own picture of that piece of the screen, when Home's what's behind.
+                // A side that runs off the screen's edge runs off it by a corner, so no corner shows there.
+                val out = (AppleTv.DOCK_RADIUS * dp).roundToInt()
+                val left = if (place.left) out else 0
+                val top = if (place.top) out else 0
+                val right = if (place.right) out else 0
+                val bottom = if (place.bottom) out else 0
+                bar.layoutParams = FrameLayout.LayoutParams(place.rect.width + left + right, place.rect.height + top + bottom, Gravity.TOP or Gravity.LEFT).apply {
+                    leftMargin = place.rect.left - left
+                    topMargin = place.rect.top - top
+                }
+                // Where theirs is: what was there before it came, when that's known.
                 under.visibility = if (box.empty) View.GONE else View.VISIBLE
                 under.background = if (picture != null && !box.empty) ScreenPiece(picture, box, screenWidth, screenHeight) else null
                 if (!box.empty) {
@@ -538,14 +563,57 @@ class SkinView(context: Context) : FrameLayout(context) {
                 }
             }
             frosted()
-            strip.show(menu.rows, glide && !moved)
+            strip.show(menu.rows, glide)
+            nameFocused(glide)
+        }
+
+        /** The dock's place on the screen, as AppGrid lays Home's dock out at rest. */
+        private fun dockPlace(): SkinBounds {
+            val side = ((AppleTv.SIDE - AppleTv.DOCK_PADDING) * dp).roundToInt()
+            val top = ((AppleTv.DOCK_ROW_TOP - AppleTv.DOCK_PADDING) * dp).roundToInt()
+            return SkinBounds(side, top, screenWidth - side, top + ((AppleTv.ICON_H + 2 * AppleTv.DOCK_PADDING) * dp).roundToInt())
+        }
+
+        /** The focused tile's name, and what it's set to after it; faded in as Home fades in an app's. */
+        private fun nameFocused(glide: Boolean) {
+            val row = strip.focused?.row
+            if (row?.name == named?.name && row?.value == named?.value && row?.second == named?.second) return placeName()
+            named = row
+            name.animate().cancel()
+            if (row == null) {
+                name.alpha = 0f
+                return
+            }
+            val set = row.value.ifEmpty { row.second }
+            name.text = if (set.isEmpty()) row.name else SpannableString(row.name + "  " + set).apply {
+                setSpan(ForegroundColorSpan(VALUE), row.name.length + 2, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            placeName()
+            if (!glide) {
+                name.alpha = 1f
+                return
+            }
+            name.alpha = 0f
+            name.animate().alpha(1f).setStartDelay(AppGrid.TITLE_DELAY_MS).setDuration(AppleTv.FOCUS_IN_MS).start()
+        }
+
+        /** Puts the name under the focused tile, where Home puts the focused app's: 9 dp under its focused size. */
+        private fun placeName() {
+            val tile = strip.focused ?: return
+            val params = name.layoutParams as FrameLayout.LayoutParams
+            val cx = strip.left + (tile.left + tile.right) / 2f + tile.translationX
+            val left = (cx - AppGrid.TITLE_WIDTH * dp / 2f).roundToInt()
+            val top = (strip.top + tile.top + tile.height / 2f + (AppleTv.ICON_FOCUSED_H / 2f + AppGrid.TITLE_GAP) * dp).roundToInt()
+            if (params.leftMargin == left && params.topMargin == top) return
+            params.leftMargin = left
+            params.topMargin = top
+            name.layoutParams = params
         }
 
         override fun frosted() {
-            val frost = behind ?: wallpaper
-            glass.frost = frost
-            ink = panelInk(frost, place)
-            strip.ink = ink
+            glass.frost = stripFrost ?: wallpaper
+            // White, always: the dock's icons and names are, whatever's behind.
+            ink = GlassInk.WHITE
             bar.invalidate()
         }
     }
@@ -670,16 +738,10 @@ class SkinView(context: Context) : FrameLayout(context) {
         /** The box of what's said beside a panel's rows: a module's corners (tvOS's 33 pt). */
         const val CARD_RADIUS = AppleTv.CELL_RADIUS
 
-        /**
-         * A strip's bar: 22 dp above the screen's foot and never nearer its sides than 48 dp, its tiles
-         * 14 dp in from its sides and top and 11 dp from its foot, and its corners concentric with theirs: a
-         * tile's radius and the 14 dp between.
-         */
-        const val STRIP_FOOT = 22f
-        const val STRIP_MARGIN = 48f
-        const val STRIP_INSET = 14f
-        const val STRIP_RADIUS = SkinTileView.TILE_RADIUS + STRIP_INSET
-        const val STRIP_INSET_FOOT = 11f
+        /** A strip's focused tile's name: white, on the shadow Home's names have (black at 35%), what it's set to white at 72%. */
+        const val NAME = 0xFFFFFFFF.toInt()
+        const val NAME_SHADOW = 0x59000000
+        const val VALUE = 0xB8FFFFFF.toInt()
 
         /** A bar: never smaller than 280 by 44 dp, its words 18 dp in from its ends. */
         const val BAR_MIN_W = 280f
