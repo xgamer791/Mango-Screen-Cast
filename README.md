@@ -31,12 +31,15 @@ iPad: put your Mac's screen on it, or use it as a second display. See
   then Mango's own pages as icons (What to Watch, Featured Free, Live TV,
   Sports, Search, Streaming Store, Settings), then the TV's other apps.
   **OK** on a tile opens the app. **Asus ROG** opens the Moonlight page: the
-  gaming PC's games in the same look, in a dark and a light theme. A thin side
-  bar (Home, Library, Game Pass, Steam, and Settings at its foot); the game
-  last played across the screen with the ones before it; every game as a
-  cover; and the two stores' own lists to look through. **OK** on a game
-  starts it on the PC and streams it in Moonlight, and quitting it comes back
-  to the page. (The page is `tv-dashboard/`: a web page the app carries, and
+  gaming PC's games on clean black glass (a near-black tint the color behind
+  glows through, a hairline edge, white words, one blue for what's chosen),
+  in a dark and a light theme. A thin side bar (Home, Library, Game Pass,
+  Steam, and Settings at its foot); the game last played across the screen
+  with the ones before it; every game as a cover; and the two stores' own
+  lists, each a row. **OK** on a game starts it on the PC and streams it in
+  Moonlight, and quitting it comes back to the page. **OK** on a store's
+  game opens its card: one that's on the PC plays, and any other opens in
+  the PC's own store, streamed, to install or buy with the controller. (The page is `tv-dashboard/`: a web page the app carries, and
   a sample of it is at /tv-dashboard/ on this repository's Pages.) One the TV
   doesn't have opens its page in Google Play (the Amazon Appstore on a Fire
   TV) to install it, and opens on the next press after that. **Holding OK**

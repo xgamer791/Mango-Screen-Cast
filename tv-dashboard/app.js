@@ -142,14 +142,14 @@
     gamepass() { return shop('gamepass'); },
     steam() { return shop('steam'); },
     settings() {
-      const cats = [['video', 'monitor', 'Video', 't-blue', ''], ['goat', 'laptop', esc(S.lib && S.lib.host || 'GOAT'), 't-graphite', S.goat === 'ready' ? 'Ready' : ''],
-        ['appearance', 'sun-moon', 'Appearance', 't-teal', { dark: 'Dark', light: 'Light', auto: 'Automatic' }[S.theme]], ['about', 'info', 'About', 't-gray', '']];
+      const cats = [['video', 'monitor', 'Video', ''], ['goat', 'laptop', esc(S.lib && S.lib.host || 'GOAT'), S.goat === 'ready' ? 'Ready' : ''],
+        ['appearance', 'sun-moon', 'Appearance', { dark: 'Dark', light: 'Light', auto: 'Automatic' }[S.theme]], ['about', 'info', 'About', '']];
       const status = { ready: 'Ready · on this network', away: 'Not answering', looking: 'Looking for it' }[S.goat];
       const D = {
         video: `<div class="label">The stream</div><div class="group lg card">
             ${row('Resolution, frame rate and bitrate', "They're Moonlight's own settings: the gear at its top left", val('Open Moonlight'), 'data-first data-id="ml" data-act="moonlight"')}</div>
           <div class="note">What you set there holds for every game started from here.</div>`,
-        goat: `<div class="group lg card"><div class="host"><div class="big t-graphite">${icon('laptop', 38, 1.8)}</div><div style="flex:1"><h2>${esc(S.lib && S.lib.host || 'GOAT')}</h2>
+        goat: `<div class="group lg card"><div class="host"><div class="big">${icon('laptop', 38, 1.8)}</div><div style="flex:1"><h2>${esc(S.lib && S.lib.host || 'GOAT')}</h2>
             <div class="sub"><span class="dot ${S.goat}" style="width:9px;height:9px;border-radius:50%;background:${S.goat === 'ready' ? 'var(--green)' : S.goat === 'away' ? '#ff9f0a' : 'var(--ink3)'}"></span>${status}</div></div></div></div>
           <div class="label" style="margin-top:30px">Library</div><div class="group lg card">
             ${row('Look for new games', `${LIB.length} ${LIB.length === 1 ? 'game' : 'games'} here now`, val(S.goat === 'looking' ? 'Looking' : 'Look now'), 'data-first data-id="look" data-act="refresh"')}</div>
@@ -164,7 +164,7 @@
             ${row('Moonlight page', '', val(esc(S.version || ''), false), 'data-first data-id="ver"')}${TV ? row('Mango Screen Cast', '', val(esc(window.Mango.version()), false), 'data-id="mango"') : ''}${row('Streaming', '', val('Moonlight', false), 'data-id="by"')}${row('On ' + esc(S.lib && S.lib.host || 'GOAT'), '', val('Sunshine', false), 'data-id="on"')}</div>`,
       };
       return `<div class="page"><div class="title">Settings</div>
-        <div class="cats lg card" data-zone>${cats.map(([id, ic, label, tint, v]) => `<div class="cat f ${S.tab === id ? 'on' : ''}" data-id="cat-${id}" data-tab="${id}"><div class="tile ${tint}">${icon(ic, 22, 2)}</div>${label}<div class="v">${v}</div></div>`).join('')}</div>
+        <div class="cats lg card" data-zone>${cats.map(([id, ic, label, v]) => `<div class="cat f ${S.tab === id ? 'on' : ''}" data-id="cat-${id}" data-tab="${id}"><div class="tile">${icon(ic, 22, 2)}</div>${label}<div class="v">${v}</div></div>`).join('')}</div>
         <div class="detail" data-zone>${D[S.tab] || D.video}</div></div>`;
     },
   };
@@ -343,8 +343,8 @@
   // A little picture of the page for the theme picker.
   function preview(k) {
     const one = (dark, clip = '') => {
-      const bg = dark ? 'linear-gradient(135deg,#1b2036,#0a0b10 60%,#221a2c)' : 'linear-gradient(135deg,#dfe9ff,#f3f4f8 55%,#ffe6ee)';
-      const glass = dark ? 'rgba(255,255,255,.16)' : 'rgba(255,255,255,.85)', ink = dark ? 'rgba(255,255,255,.75)' : 'rgba(20,24,40,.6)';
+      const bg = dark ? 'linear-gradient(135deg,#1c3fc4,#0a1238 55%,#05060b)' : 'linear-gradient(135deg,#dfe9ff,#f3f4f8 55%,#ffe6ee)';
+      const glass = 'rgba(12,14,22,.86)', ink = dark ? 'rgba(255,255,255,.75)' : 'rgba(20,24,40,.6)';
       return `<div style="position:absolute;inset:0;background:${bg};${clip}"><i style="left:10px;top:10px;bottom:10px;width:16px;border-radius:8px;background:${glass}"></i><i style="left:38px;top:16px;width:64px;height:8px;border-radius:4px;background:${ink}"></i>${
         ['#e2574c', '#3d9bff', '#f2b233', '#45d6c8', '#8583ff'].map((c, i) => `<i style="left:${38 + i * 50}px;top:38px;width:40px;height:60px;border-radius:7px;background:${c};opacity:.9"></i>`).join('')}<i style="left:38px;top:110px;width:150px;height:22px;border-radius:11px;background:${glass}"></i></div>`;
     };
@@ -373,11 +373,12 @@
 
   // The page behind: the game in focus, far out of focus. Changed a moment after the focus rests, not on every step.
   let ambOn = 0, ambWait = 0;
+  // The page behind takes the colors of the game in focus; with none (`src` empty), it shows its own.
   function ambient(src, now) {
-    if (!src) return;
     clearTimeout(ambWait);
     ambWait = setTimeout(() => {
       const imgs = [$('#ambA'), $('#ambB')];
+      if (!src) { for (const i of imgs) { i.classList.remove('show'); delete i.dataset.src; } return; }
       if (imgs[ambOn].dataset.src === src) return;
       ambOn = 1 - ambOn;
       const img = imgs[ambOn];
@@ -387,8 +388,8 @@
     }, now ? 0 : 260);
   }
 
-  // Glass over a picture answers to the picture. In the dark theme the words are always white, so glass over bright art
-  // is smoked deeper; in the light theme glass over dark art turns dark with white words.
+  // What's over a picture answers to the picture: glass over bright art is smoked deeper (its words are always white),
+  // and in the light theme words straight on dark art turn white.
   async function adaptAll() {
     for (const el of $$('[data-adapt]')) {
       const [sel, box] = el.dataset.adapt.split('|'), img = $(sel), [x0, y0, x1, y1] = box.split(',').map(Number);
@@ -406,11 +407,11 @@
         for (let i = 0; i < d.length; i += 4) sum += (.299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2]) / 255;
         const bright = sum / (d.length / 4) > .56, light = stage.dataset.theme === 'light';
         el.classList.toggle('on-dark', light && !bright);
-        el.classList.toggle('on-bright', !light && bright);
+        el.classList.toggle('on-bright', bright);
       } catch {
-        // A picture that can't be read: dark glass and white words, which read over anything.
+        // A picture that can't be read: the deeper glass and white words, which read over anything.
         el.classList.toggle('on-dark', stage.dataset.theme === 'light');
-        el.classList.toggle('on-bright', stage.dataset.theme !== 'light');
+        el.classList.add('on-bright');
       }
     }
   }
@@ -467,7 +468,7 @@
     if (!target && S.rail) target = $(`#rail .ri[data-go="${S.screen}"]`) || $('#rail .ri');
     target = target || own || $(`#rail .ri[data-go="${S.screen}"]`);
     const first = $('[data-amb]', scr);
-    if (S.screen === 'settings' || !first) ambient(SORTED[0] ? art(SORTED[0].amb) : '', true);
+    if (S.screen === 'settings' || !first) ambient('', true);
     else ambient(first.dataset.amb, true);
     setFocus(target);
     requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove('still')));
