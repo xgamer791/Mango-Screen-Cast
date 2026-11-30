@@ -88,7 +88,7 @@ class AppGridWidgetsTest {
     fun withoutWidgetsTheDockIsAsItWas() {
         val grid = grid(8)
         assertEquals(listOf(45f, 412f, 125f, 75f), box(grid.tiles[0]))
-        assertEquals(listOf(x(1), 542f, 125f, 75f), box(grid.tiles[7]))
+        assertEquals(listOf(x(1), 528f, 125f, 75f), box(grid.tiles[7]))
         assertEquals(listOf(392f, 115f), dock(grid))
     }
 
@@ -96,12 +96,12 @@ class AppGridWidgetsTest {
     fun widgetsInTheRowsSitOnTheirRowsTop() {
         val grid = grid(14, widget("widget:WEATHER", LARGE, 0, 1), widget("widget:SPURS", MEDIUM, 2, 2))
         assertEquals(listOf(392f, 115f), dock(grid))
-        assertEquals(listOf(x(0), 542f, 274f, 255f), box(item(grid, "widget:WEATHER")))
-        assertEquals(listOf(x(2), 672f, 274f, 125f), box(item(grid, "widget:SPURS")))
+        assertEquals(listOf(x(0), 528f, 274f, 255f), box(item(grid, "widget:WEATHER")))
+        assertEquals(listOf(x(2), 658f, 274f, 125f), box(item(grid, "widget:SPURS")))
         // The mockup's rows: YouTube beside Weather, RetroArch beside the Spurs, then News under them all.
-        assertEquals(listOf(x(2), 542f), box(item(grid, "t6")).take(2))
-        assertEquals(listOf(x(4), 672f), box(item(grid, "t10")).take(2))
-        assertEquals(listOf(x(0), 802f), box(item(grid, "t12")).take(2))
+        assertEquals(listOf(x(2), 528f), box(item(grid, "t6")).take(2))
+        assertEquals(listOf(x(4), 658f), box(item(grid, "t10")).take(2))
+        assertEquals(listOf(x(0), 788f), box(item(grid, "t12")).take(2))
     }
 
     @Test
@@ -135,7 +135,7 @@ class AppGridWidgetsTest {
         assertEquals(listOf(x(0), 64f, 274f, 125f), box(item(grid, "widget:WEATHER")))
         assertEquals(listOf(x(2), 64f, 125f, 125f), box(item(grid, "widget:SPURS")))
         assertEquals((0..5).map { listOf(x(it), 412f) }, (0..5).map { box(item(grid, "t$it")).take(2) })
-        assertEquals(listOf(x(0), 542f), box(item(grid, "t6")).take(2))
+        assertEquals(listOf(x(0), 528f), box(item(grid, "t6")).take(2))
         // Reading order: the widgets first, as they're highest.
         assertEquals(listOf("widget:WEATHER", "widget:SPURS", "t0", "t1"), grid.items.take(4).map { HomeTiles.keyOf(it) })
         assertEquals((0 until 14).map { "t$it" }, grid.tiles.map { HomeTiles.keyOf(it) })
@@ -230,7 +230,7 @@ class AppGridWidgetsTest {
         frames(16)
         // Over the dock into row 1: the apps there flow round it and spring to their new cells.
         assertEquals(Placed("widget:SPURS", SMALL, 3, 1), grid.widgets[1].placed)
-        assertEquals(listOf(x(4), 542f), box(item(grid, "t9")).take(2))
+        assertEquals(listOf(x(4), 528f), box(item(grid, "t9")).take(2))
         assertNotEquals(0f, item(grid, "t9").translationX)
         frames(AppGrid.MOVE_MS + 100)
         assertEquals(0f, item(grid, "t9").translationX, 0f)

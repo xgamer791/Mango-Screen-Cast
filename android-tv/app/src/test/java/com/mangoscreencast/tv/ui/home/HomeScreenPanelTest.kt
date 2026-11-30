@@ -65,26 +65,38 @@ class HomeScreenPanelTest {
     private fun says() = rows().map { it.contentDescription.toString() }
     private fun row(name: String) = rows().first { it.contentDescription.toString().startsWith(name) }
 
+    /** The widget gallery's widgets, two by two, in reading order. */
+    private fun gallery(): List<View> {
+        val grid = menu.findViewById<ViewGroup>(R.id.panel_home_gallery)
+        return (0 until grid.childCount).map { grid.getChildAt(it) as ViewGroup }
+            .flatMap { line -> (0 until line.childCount).map { line.getChildAt(it) } }
+            .filter { it.isFocusable }
+    }
+    private fun widgets() = gallery().map { it.contentDescription.toString() }
+    private fun widget(name: String) = gallery().first { it.contentDescription.toString().startsWith(name) }
+
     @Test
     fun homeScreenOpensItsOwnPageNotTheSleepTimers() {
         open()
         homeTile().performClick()
         assertEquals(View.VISIBLE, page().visibility)
         assertEquals(View.GONE, menu.findViewById<View>(R.id.panel_sleep_page).visibility)
-        assertEquals(listOf("Weather, On", "Spurs, On", "Light, chosen", "Dark", "Remove Apps"), says())
-        assertTrue("the focus on its first row", rows()[0].hasFocus() || rows()[0].isFocused)
+        assertEquals(listOf("Weather, On", "Spurs, On", "ecobee, Off", "Calendar, Off"), widgets())
+        assertEquals(listOf("Light, chosen", "Dark", "Remove Apps"), says())
+        assertTrue("the focus on the gallery's first widget", gallery()[0].hasFocus() || gallery()[0].isFocused)
     }
 
     @Test
     fun okTurnsAWidgetOffAndPicksTheTheme() {
         open()
         homeTile().performClick()
-        row("Weather").performClick()
+        widget("Weather").performClick()
         assertFalse(HomeScreenSettings(menu).weather)
         row("Dark").performClick()
         assertTrue(HomeScreenSettings(menu).dark)
-        assertEquals(listOf("Weather, Off", "Spurs, On", "Light", "Dark, chosen", "Remove Apps"), says())
-        row("Weather").performClick()
+        assertEquals(listOf("Weather, Off", "Spurs, On", "ecobee, Off", "Calendar, Off"), widgets())
+        assertEquals(listOf("Light", "Dark, chosen", "Remove Apps"), says())
+        widget("Weather").performClick()
         assertTrue(HomeScreenSettings(menu).weather)
     }
 
@@ -112,7 +124,7 @@ class HomeScreenPanelTest {
         assertEquals(listOf("Sports, picked", "Search", "News, picked", "Remove 2 Apps"), says())
         menu.onBackPressed()
         assertEquals(View.VISIBLE, page().visibility)
-        assertEquals("Weather, On", says()[0])
+        assertEquals("Weather, On", widgets()[0])
     }
 
     @Test
@@ -133,6 +145,6 @@ class HomeScreenPanelTest {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         frames(100)
         assertEquals(listOf("page:SPORTS", "page:SEARCH"), deleted)
-        assertEquals("back on the Home Screen page", "Weather, On", says()[0])
+        assertEquals("back on the Home Screen page", "Weather, On", widgets()[0])
     }
 }

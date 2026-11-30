@@ -6,19 +6,31 @@ import com.mangoscreencast.tv.R
 
 /**
  * The gear panel's Home Screen choices (HomeScreenPage): the Weather and Spurs widgets, each on until turned
- * off, and Light or Dark glass (Light until changed). And where each widget is on Home's grid and its size,
- * as Edit Home Screen and its options leave them. Kept in a preferences file of their own, each as it's made.
+ * off, the ecobee and Calendar widgets, each off until added, and Light or Dark glass (Light until changed). And
+ * where each widget is on Home's grid and its size, as Edit Home Screen and its options leave them. Kept in a
+ * preferences file of their own, each as it's made.
  */
 class HomeScreenSettings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /**
-     * Home's widgets: their names, and where a Home that's never moved them has them: under the time (never in
-     * the dock), Weather Medium at the left, the Spurs Small beside it.
+     * Home's widgets: their names and what each is about (under it in the Home Screen page's gallery), whether a
+     * new Home has it, and where a Home that's never moved it has it: under the time (never in the dock), Weather
+     * Medium at the left, the Spurs Small beside it. The ecobee and Calendar are added from the gallery, to the
+     * first place they fit.
      */
-    enum class Widget(@StringRes val label: Int, val size: WidgetSize, val column: Int, val row: Int) {
-        WEATHER(R.string.panel_home_weather, WidgetSize.MEDIUM, 0, HomeGrid.TOP_ROW),
-        SPURS(R.string.panel_home_spurs, WidgetSize.SMALL, 2, HomeGrid.TOP_ROW);
+    enum class Widget(
+        @StringRes val label: Int,
+        @StringRes val about: Int,
+        val size: WidgetSize,
+        val column: Int,
+        val row: Int,
+        val onAtFirst: Boolean = true,
+    ) {
+        WEATHER(R.string.panel_home_weather, R.string.panel_home_weather_about, WidgetSize.MEDIUM, 0, HomeGrid.TOP_ROW),
+        SPURS(R.string.panel_home_spurs, R.string.panel_home_spurs_about, WidgetSize.SMALL, 2, HomeGrid.TOP_ROW),
+        ECOBEE(R.string.panel_home_ecobee, R.string.panel_home_ecobee_about, WidgetSize.SMALL, 3, HomeGrid.TOP_ROW, onAtFirst = false),
+        CALENDAR(R.string.panel_home_calendar, R.string.panel_home_calendar_about, WidgetSize.SMALL, 4, HomeGrid.TOP_ROW, onAtFirst = false);
 
         /** Its key among Home's items: what it is, never where it is. */
         val key: String get() = "$KEY_PREFIX$name"
@@ -44,7 +56,12 @@ class HomeScreenSettings(context: Context) {
         get() = prefs.getBoolean(DARK, false)
         set(value) = prefs.edit().putBoolean(DARK, value).apply()
 
-    fun on(widget: Widget): Boolean = prefs.getBoolean(widget.pref, true)
+    fun on(widget: Widget): Boolean = prefs.getBoolean(widget.pref, widget.onAtFirst)
+
+    /** The calendars the Calendar widget shows: their iCal addresses (Google Calendar's secret address, iCloud's public one). */
+    var calendarLinks: List<String>
+        get() = prefs.getString(CALENDAR_LINKS, null).orEmpty().split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+        set(value) = prefs.edit().putString(CALENDAR_LINKS, value.joinToString("\n")).apply()
 
     /**
      * Turns [widget] on or off. Turned on, it's a new widget on Home: at its last size, in the first place it
@@ -81,6 +98,7 @@ class HomeScreenSettings(context: Context) {
     private companion object {
         const val PREFS = "home_screen"
         const val DARK = "dark"
+        const val CALENDAR_LINKS = "calendar_links"
         const val SIZE = "_size"
         const val COLUMN = "_column"
         const val ROW = "_row"

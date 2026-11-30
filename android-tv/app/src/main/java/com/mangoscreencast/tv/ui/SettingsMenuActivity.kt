@@ -34,6 +34,12 @@ import com.mangoscreencast.tv.R
 import com.mangoscreencast.tv.ui.home.GlassTheme
 import com.mangoscreencast.tv.ui.home.HomeDeletion
 import com.mangoscreencast.tv.ui.home.HomeScreenSettings
+import com.mangoscreencast.tv.ui.home.WIDGET_RADIUS_DP
+import com.mangoscreencast.tv.ui.home.WidgetCard
+import com.mangoscreencast.tv.ui.home.WidgetData
+import com.mangoscreencast.tv.ui.home.WidgetFace
+import com.mangoscreencast.tv.ui.home.WidgetPages
+import com.mangoscreencast.tv.ui.home.WidgetSize
 import com.mangoscreencast.tv.ui.skin.StockMenuSkin
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -598,16 +604,14 @@ class SettingsMenuActivity : Activity() {
 
     // ---- The Home Screen page ----
 
-    /** The Home Screen page: the widgets (each On or Off), Light or Dark, and Remove Apps. */
+    /** The Home Screen page: the widgets' gallery (each on Home or not), Light or Dark, and Remove Apps. */
     private fun showHomePage() {
         removing = false
         picked.clear()
-        val settings = HomeScreenSettings(this)
         val rows = homeRows()
         findViewById<TextView>(R.id.panel_home_title).setText(R.string.panel_home_screen)
         heading(rows, R.string.panel_home_widgets)
-        switchRow(rows, R.string.panel_home_weather, settings.weather) { settings.weather = !settings.weather }
-        switchRow(rows, R.string.panel_home_spurs, settings.spurs) { settings.spurs = !settings.spurs }
+        gallery(rows)
         heading(rows, R.string.panel_home_theme)
         themeRow(rows, R.string.panel_home_light, dark = false)
         themeRow(rows, R.string.panel_home_dark, dark = true)
@@ -676,7 +680,136 @@ class SettingsMenuActivity : Activity() {
         findViewById<View>(R.id.panel_footer).visibility = View.INVISIBLE
         homePage.visibility = View.VISIBLE
         findViewById<android.widget.ScrollView>(R.id.panel_home_scroll).scrollTo(0, 0)
-        (0 until rows.childCount).map(rows::getChildAt).firstOrNull { it.isFocusable && it.visibility == View.VISIBLE }?.requestFocus()
+        firstFocusable(rows)?.requestFocus()
+    }
+
+    /** The first thing [view] holds that takes the focus (a gallery's first widget, or a row). */
+    private fun firstFocusable(view: View): View? {
+        if (view.visibility != View.VISIBLE) return null
+        if (view.isFocusable && view !== findViewById<View>(R.id.panel_home_rows)) return view
+        if (view is ViewGroup) for (i in 0 until view.childCount) firstFocusable(view.getChildAt(i))?.let { return it }
+        return null
+    }
+
+    /**
+     * The widgets as Apple's widget gallery shows them: two by two, each as it looks on Home (Small, with what it
+     * shows now) over its name and what it's about, a badge at its corner: a check on a white disc while it's on
+     * Home, a plus while it isn't. OK puts it on Home or takes it off. The ecobee put on Home while Mango isn't signed
+     * in to it, or the Calendar while it has no calendars, opens its page to set it up.
+     */
+    private fun gallery(rows: LinearLayout) {
+        val settings = HomeScreenSettings(this)
+        val data = WidgetData.of(this)
+        val grid = LinearLayout(this).apply {
+            id = R.id.panel_home_gallery
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+        }
+        HomeScreenSettings.Widget.entries.chunked(2).forEachIndexed { r, pair ->
+            val line = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                clipChildren = false
+            }
+            pair.forEachIndexed { i, widget ->
+                line.addView(galleryItem(widget, settings, data), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (i > 0) marginStart = (GALLERY_GAP_DP * dp).roundToInt()
+                })
+            }
+            if (pair.size == 1) line.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f).apply { marginStart = (GALLERY_GAP_DP * dp).roundToInt() })
+            grid.addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                if (r > 0) topMargin = (GALLERY_ROW_GAP_DP * dp).roundToInt()
+            })
+        }
+        rows.addView(grid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = (4 * dp).roundToInt()
+            bottomMargin = (6 * dp).roundToInt()
+        })
+    }
+
+    /** One widget of the gallery: its preview (Home's Small, scaled to the column), badge, name and what it's about. */
+    private fun galleryItem(widget: HomeScreenSettings.Widget, settings: HomeScreenSettings, data: WidgetData): View {
+        val title = getString(widget.label)
+        val small = WidgetSize.SMALL
+        val preview = (GALLERY_PREVIEW_DP * dp).roundToInt()
+        val scale = GALLERY_PREVIEW_DP / small.widthDp
+        val face = WidgetFace.of(this, widget, small)
+        face.view.flat = true
+        face.view.shade = GlassTheme.galleryShade(this)
+        face.bind(data)
+        face.view.pivotX = 0f
+        face.view.pivotY = 0f
+        face.view.scaleX = scale
+        face.view.scaleY = scale
+        val outline = ContinuousRectDrawable(android.graphics.Color.TRANSPARENT, WIDGET_RADIUS_DP * scale * dp).apply {
+            rimWidth = WidgetCard.OUTLINE_DP * dp
+            rimColor = 0
+        }
+        val badge = ImageView(this).apply {
+            val pad = (4 * dp).roundToInt()
+            setPadding(pad, pad, pad, pad)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        val holder = FrameLayout(this).apply {
+            clipChildren = false
+            addView(face.view, FrameLayout.LayoutParams((small.widthDp * dp).roundToInt(), (small.heightDp * dp).roundToInt()))
+            addView(View(this@SettingsMenuActivity).apply { background = outline }, FrameLayout.LayoutParams(preview, preview))
+            addView(badge, FrameLayout.LayoutParams((GALLERY_BADGE_DP * dp).roundToInt(), (GALLERY_BADGE_DP * dp).roundToInt()).apply {
+                leftMargin = (-GALLERY_BADGE_OUT_DP * dp).roundToInt()
+                topMargin = (-GALLERY_BADGE_OUT_DP * dp).roundToInt()
+            })
+        }
+        val name = label(title, size = 12f).apply {
+            typeface = ResourcesCompat.getFont(this@SettingsMenuActivity, R.font.inter_display_semibold)
+            gravity = Gravity.CENTER_HORIZONTAL
+            ink.shade(this)
+        }
+        val about = label(getString(widget.about), size = 10.5f).apply {
+            setTextColor(ink.secondary)
+            gravity = Gravity.CENTER_HORIZONTAL
+            ink.shade(this)
+        }
+        val item = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            clipChildren = false
+            isFocusable = true
+            addView(holder, LinearLayout.LayoutParams(preview, preview))
+            addView(name, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (7 * dp).roundToInt() })
+            addView(about, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (2 * dp).roundToInt() })
+        }
+        fun show(on: Boolean) {
+            badge.setImageResource(if (on) R.drawable.ic_lucide_check else R.drawable.ic_lucide_plus)
+            badge.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(if (on) GlassInk.FOCUSED else GALLERY_BADGE_OFF)
+            }
+            badge.imageTintList = ColorStateList.valueOf(if (on) GlassInk.ON_FOCUSED else 0xFFFFFFFF.toInt())
+            face.view.alpha = if (on) 1f else GALLERY_OFF_ALPHA
+            val state = getString(if (on) R.string.panel_home_on else R.string.panel_home_off)
+            item.contentDescription = "$title, $state"
+        }
+        show(settings.on(widget))
+        focusMotion(item) { f ->
+            outline.rimColor = (((f * WidgetCard.OUTLINE_ALPHA) * 255).roundToInt() shl 24) or 0xFFFFFF
+            outline.invalidateSelf()
+        }
+        item.setOnClickListener {
+            val on = !settings.on(widget)
+            settings.turn(widget, on)
+            show(on)
+            val setUp = on && when (widget) {
+                HomeScreenSettings.Widget.ECOBEE -> !data.ecobeeAuth.signedIn
+                HomeScreenSettings.Widget.CALENDAR -> settings.calendarLinks.isEmpty()
+                else -> false
+            }
+            if (setUp) {
+                startActivity(WidgetPages.intent(this, widget.key).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                motion?.cancel()
+                finishNow()
+            }
+        }
+        return item
     }
 
     private fun leaveHomePage() {
@@ -704,25 +837,6 @@ class SettingsMenuActivity : Activity() {
             bottomMargin = (8 * dp).roundToInt()
             marginStart = (12 * dp).roundToInt()
         })
-    }
-
-    /** A widget's row: its name, On or Off at its end; OK turns it the other way. */
-    private fun switchRow(rows: LinearLayout, name: Int, on: Boolean, flip: () -> Unit) {
-        val title = getString(name)
-        var now = on
-        lateinit var row: View
-        fun say() {
-            val state = getString(if (now) R.string.panel_home_on else R.string.panel_home_off)
-            (row.getTag(R.id.panel_home_title) as TextView).text = state
-            row.contentDescription = "$title, $state"
-        }
-        row = pageRow(title, value = "") {
-            flip()
-            now = !now
-            say()
-        }
-        say()
-        rows.addView(row, rowParams())
     }
 
     /** Light or Dark: a check at the end of the one in use; OK picks it, and the glass turns at once. */
@@ -950,6 +1064,21 @@ class SettingsMenuActivity : Activity() {
 
         /** A Sleep timer row's height: a capsule. */
         const val SLEEP_ROW_DP = 50f
+
+        /**
+         * The widget gallery: two columns of the page's width (the panel's 272 dp less its 12 dp insets) 12 dp
+         * apart, so each widget is Home's Small (125 dp) scaled to 118 dp; rows 14 dp apart; the badge 20 dp, 6 dp
+         * out past the widget's corner, as iOS's; a widget that isn't on Home at 55%.
+         */
+        const val GALLERY_PREVIEW_DP = 118f
+        const val GALLERY_GAP_DP = 12f
+        const val GALLERY_ROW_GAP_DP = 14f
+        const val GALLERY_BADGE_DP = 20f
+        const val GALLERY_BADGE_OUT_DP = 6f
+        const val GALLERY_OFF_ALPHA = 0.55f
+
+        /** The badge of a widget that isn't on Home: #3A3F4B at 85%, a plus in white. */
+        const val GALLERY_BADGE_OFF = 0xD93A3F4B.toInt()
 
         /**
          * Something with the focus grows to 1.025 and lights up in 300 ms (decelerating), and

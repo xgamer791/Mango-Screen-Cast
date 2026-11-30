@@ -61,6 +61,14 @@ object AppleTv {
     const val DOCK_ROW_TOP = 412f
     const val BOTTOM = 89f
 
+    /**
+     * The first row under the dock starts 1056 pt down, 82 pt under the dock's icons, so its top 24 pt (16% of its
+     * icons) shows at the foot of the screen, as on Apple's Home in its photos of tvOS 26 (measured on two: the
+     * dock's icons at 412 dp there too, the row under them from 527.7 and 528.2 dp). The rows after it are the
+     * grid's [ROW_PITCH] apart.
+     */
+    const val UNDER_DOCK_TOP = 528f
+
     /** The dock's glass reaches 40 pt round its icons, its corners 70 pt: the icons' 30 and its 40, concentric. */
     const val DOCK_PADDING = 20f
     const val DOCK_RADIUS = 35f

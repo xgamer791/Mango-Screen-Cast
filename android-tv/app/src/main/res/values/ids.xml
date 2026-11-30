@@ -2,4 +2,6 @@
 <resources>
     <!-- A Home tile's key in Home's saved order (ui/HomeTiles.kt, ui/HomeOrder.kt). -->
     <item name="home_tile_key" type="id" />
+    <!-- The Home Screen page's widget gallery, two by two (ui/SettingsMenuActivity.kt). -->
+    <item name="panel_home_gallery" type="id" />
 </resources>
