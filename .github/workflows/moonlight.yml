@@ -1,0 +1,66 @@
+name: Moonlight (GOAT build)
+
+# GOAT's own Moonlight for the TV (moonlight/): Moonlight 12.2 with its streaming
+# settings kept as set. It never publishes anything; the APK is the
+# moonlight-goat-apk artifact, installed on the TV over adb.
+on:
+  push:
+    paths: ["moonlight/**", ".github/workflows/moonlight.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      # Moonlight's streaming core, at the commit Moonlight 12.2 was released with.
+      - name: moonlight-common-c
+        run: |
+          dir=moonlight/app/src/main/jni/moonlight-core/moonlight-common-c
+          git clone -q https://github.com/moonlight-stream/moonlight-common-c "$dir"
+          git -C "$dir" checkout -q 874ac9548f1bd6f095ef2b435c42cdde460e7821
+          git -C "$dir" submodule update -q --init --recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install NDK and SDK platform
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865" "platforms;android-37" > /dev/null
+
+      # Signed with Mango's permanent key, so each build installs over the last.
+      - name: Signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.MANGO_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.MANGO_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.MANGO_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.MANGO_KEY_PASSWORD }}
+        run: |
+          printf '%s' "$KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/mango.keystore"
+          {
+            echo "MANGO_KEYSTORE_FILE=$RUNNER_TEMP/mango.keystore"
+            echo "MANGO_KEYSTORE_PASSWORD=${KEYSTORE_PASSWORD:-android}"
+            echo "MANGO_KEY_ALIAS=${KEY_ALIAS:-androiddebugkey}"
+            echo "MANGO_KEY_PASSWORD=${KEY_PASSWORD:-android}"
+          } >> "$GITHUB_ENV"
+
+      - name: Build APK
+        working-directory: moonlight
+        run: ./gradlew --no-daemon assembleNonRootRelease
+
+      - name: Collect APK
+        run: |
+          mkdir -p dist
+          cp moonlight/app/build/outputs/apk/nonRoot/release/*.apk dist/MoonlightGoat.apk
+          ls "$ANDROID_HOME/build-tools" | tail -1 | xargs -I{} "$ANDROID_HOME/build-tools/{}/apksigner" verify --print-certs dist/MoonlightGoat.apk | grep -i "sha-256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moonlight-goat-apk
+          path: dist/MoonlightGoat.apk
+          retention-days: 30
