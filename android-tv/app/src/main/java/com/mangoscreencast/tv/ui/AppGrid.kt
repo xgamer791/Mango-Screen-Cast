@@ -223,10 +223,13 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         val y = when {
             cell.row == 0 -> dockTop(tallest) + AppleTv.DOCK_PADDING + (tallest - heightOf(item)) / 2f
             cell.row < 0 -> HomeGrid.aboveDockTop(cell.row)
-            else -> AppleTv.DOCK_ROW_TOP + cell.row * AppleTv.ROW_PITCH
+            else -> rowTop(cell.row)
         }
         return PointF((x * dp).roundToInt().toFloat(), (y * dp).roundToInt().toFloat())
     }
+
+    /** A row under the dock's top in dp: the first just peeking at the foot of the screen (AppleTv.UNDER_DOCK_TOP). */
+    private fun rowTop(row: Int) = AppleTv.UNDER_DOCK_TOP + (row - 1) * AppleTv.ROW_PITCH
 
     private fun spots(): Map<AppleTvCard, PointF> {
         val tallest = dockTallest()
@@ -280,7 +283,7 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     private fun scrollBelow(row: Int, below: Float): Int {
         if (row <= 0) return 0
         val page = (if (height > 0) height else resources.displayMetrics.heightPixels) / dp
-        val bottom = AppleTv.DOCK_ROW_TOP + row * AppleTv.ROW_PITCH + below + BOTTOM_SAFE
+        val bottom = rowTop(row) + below + BOTTOM_SAFE
         val rows = max(0f, ceil((bottom - gridScroll() - page) / AppleTv.ROW_PITCH))
         return ((gridScroll() + rows * AppleTv.ROW_PITCH) * dp).roundToInt()
     }

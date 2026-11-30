@@ -85,7 +85,7 @@ class HomeTilesWidgetsTest {
         assertEquals(Widget.WEATHER, weather.widget)
         grid.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY))
         grid.layout(0, 0, 1920, 1080)
-        assertEquals(listOf(45f, 542f, 274f, 255f), listOf(weather.left / dp, weather.top / dp, weather.width / dp, weather.height / dp))
+        assertEquals(listOf(45f, 528f, 274f, 255f), listOf(weather.left / dp, weather.top / dp, weather.width / dp, weather.height / dp))
         assertEquals(WidgetSize.MEDIUM, (grid.widgets[1].card as WidgetCard).size)
     }
 
