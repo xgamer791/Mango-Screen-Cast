@@ -13,6 +13,7 @@ import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import com.mangoscreencast.tv.apps.AppLauncher
 import com.mangoscreencast.tv.shell.Pairing
 import com.mangoscreencast.tv.ui.skin.SkinBounds
 import com.mangoscreencast.tv.ui.skin.SkinNode
@@ -71,7 +72,7 @@ class GearKeyService : AccessibilityService() {
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && !typesOrMoves(event.keyCode)) {
             Log.i(StockMenuSkin.TAG, "key ${KeyEvent.keyCodeToString(event.keyCode)} (scan ${event.scanCode}), in front: $front")
         }
-        if (event.keyCode == KeyEvent.KEYCODE_BACK && front == MOONLIGHT_GAMES) {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && front in MOONLIGHT_GAMES) {
             if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) performGlobalAction(GLOBAL_ACTION_HOME)
             return true
         }
@@ -139,7 +140,7 @@ class GearKeyService : AccessibilityService() {
             } catch (_: RuntimeException) {
                 null
             } ?: return
-            val active = pkg == MOONLIGHT
+            val active = pkg in AppLauncher.MOONLIGHT_PACKAGES
             val was = moonlightActive
             moonlightActive = active
             if (was == active) return
@@ -459,8 +460,7 @@ class GearKeyService : AccessibilityService() {
         private const val POLL_MS = 700L
 
         /** Moonlight's games for one computer (its AppView), with its list of computers behind. */
-        private const val MOONLIGHT_GAMES = "com.limelight/com.limelight.AppView"
-        private const val MOONLIGHT = "com.limelight"
+        private val MOONLIGHT_GAMES = AppLauncher.MOONLIGHT_PACKAGES.map { "$it/${AppLauncher.MOONLIGHT_CLASSES}AppView" }
 
         /** How long after a window comes to the front the active app is looked at, for the windows to settle. */
         private const val SETTLE_MS = 700L
@@ -513,8 +513,7 @@ internal object FrontSettings {
  * on, it's never known, and nothing waits. On the main thread.
  */
 object FrontWindow {
-    private const val MOONLIGHT = "com.limelight"
-    private const val STREAM = "com.limelight.Game"
+    private const val STREAM = "${AppLauncher.MOONLIGHT_CLASSES}Game"
 
     private var pkg = ""
     private var moonlightScreen = ""
@@ -523,11 +522,13 @@ object FrontWindow {
     fun seen(pkg: String, cls: String) {
         val was = gaming()
         this.pkg = pkg
-        if (pkg == MOONLIGHT && cls.startsWith("$MOONLIGHT.")) moonlightScreen = cls
+        if (moonlight() && cls.startsWith(AppLauncher.MOONLIGHT_CLASSES)) moonlightScreen = cls
         if (gaming() != was) listeners.toList().forEach { it() }
     }
 
-    fun gaming(): Boolean = pkg == MOONLIGHT && moonlightScreen == STREAM
+    private fun moonlight(): Boolean = pkg in AppLauncher.MOONLIGHT_PACKAGES
+
+    fun gaming(): Boolean = moonlight() && moonlightScreen == STREAM
 
     /** `listener` each time a game's stream comes to the front or goes. */
     fun onChange(listener: () -> Unit) {
