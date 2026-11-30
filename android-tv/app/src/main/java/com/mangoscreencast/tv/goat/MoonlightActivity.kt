@@ -48,7 +48,8 @@ import java.security.MessageDigest
  *  - /proxy?u=… and /img?u=…: a store's public list or picture, fetched here for the page (LISTS, PICTURES only)
  *  - any …/font/….ttf: Inter Display, the app's own (res/font); everything else: the page's own files
  *
- * and, as window.Mango, starts a game, opens Moonlight itself (for its settings), and closes the page.
+ * and, as window.Mango, starts a game, opens Moonlight itself (for its settings), closes the page, and says how
+ * many of the screen's pixels the page has (window.fit too, when that changes).
  */
 class MoonlightActivity : Activity() {
     private lateinit var web: WebView
@@ -72,6 +73,9 @@ class MoonlightActivity : Activity() {
         web.webViewClient = Host()
         web.addJavascriptInterface(Bridge(), "Mango")
         setContentView(web, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        web.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) fit()
+        }
         // Lists and pictures fetched for the page a day or more ago: gone.
         File(cacheDir, FETCHED).listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 24 * 3600_000L }?.forEach { it.delete() }
         web.loadUrl("https://$HOST/index.html")
@@ -206,6 +210,32 @@ class MoonlightActivity : Activity() {
 
         @JavascriptInterface
         fun version(): String = BuildConfig.VERSION_NAME
+
+        /** How many of the screen's pixels the page has: it fits itself to these (see `size`). */
+        @JavascriptInterface
+        fun width(): Int = size().first
+
+        @JavascriptInterface
+        fun height(): Int = size().second
+    }
+
+    /**
+     * The page's room on the screen, in the screen's pixels. The page can't count them itself: the WebView's own
+     * innerWidth was the screen's pixels where the page's units were wanted, which drew it at twice the size.
+     * The screen's own size bounds it, for a view that says it's larger than the screen it's on.
+     */
+    private fun size(): Pair<Int, Int> {
+        val screen = resources.displayMetrics
+        val w = if (web.width > 0) minOf(web.width, screen.widthPixels) else screen.widthPixels
+        val h = if (web.height > 0) minOf(web.height, screen.heightPixels) else screen.heightPixels
+        return w to h
+    }
+
+    /** Tells the page its room, once it has loaded and whenever that changes. */
+    private fun fit() {
+        val (w, h) = size()
+        Log.i(TAG, "the page has ${w}x$h px (the view ${web.width}x${web.height}, the screen ${resources.displayMetrics.widthPixels}x${resources.displayMetrics.heightPixels} at ${resources.displayMetrics.density})")
+        web.evaluateJavascript("window.fit&&window.fit($w,$h)", null)
     }
 
     private fun launcher() = AppLauncher(packageManager, AppLauncher.isFireTv(this))
@@ -226,6 +256,8 @@ class MoonlightActivity : Activity() {
 
         /** The page is the only page: it goes nowhere else. */
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
+
+        override fun onPageFinished(view: WebView, url: String) = fit()
     }
 
     /** On one of the WebView's own threads, so it may take its time (GOAT, a store). */
