@@ -608,13 +608,14 @@ class SkinView(context: Context) : FrameLayout(context) {
         const val CARD_RADIUS = AppleTv.CELL_RADIUS
 
         /**
-         * A strip's bar: 22 dp above the screen's foot and never nearer its sides than 48 dp, its corners 32 dp,
-         * its tiles 14 dp in from its sides and top and 11 dp from its foot.
+         * A strip's bar: 22 dp above the screen's foot and never nearer its sides than 48 dp, its tiles
+         * 14 dp in from its sides and top and 11 dp from its foot, and its corners concentric with theirs: a
+         * tile's radius and the 14 dp between.
          */
         const val STRIP_FOOT = 22f
         const val STRIP_MARGIN = 48f
-        const val STRIP_RADIUS = 32f
         const val STRIP_INSET = 14f
+        const val STRIP_RADIUS = SkinTileView.TILE_RADIUS + STRIP_INSET
         const val STRIP_INSET_FOOT = 11f
 
         /** What hides the TV's own strip round the bar: near black, as theirs is, its top edge softened over 20 dp. */

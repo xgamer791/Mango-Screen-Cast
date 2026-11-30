@@ -152,9 +152,12 @@ internal class SkinTileView(context: Context) : LinearLayout(context) {
     }
 
     companion object {
-        /** The square tile: 72 dp, its corners 19 dp, its glyph 30 dp; 1.08 times as big with the focus. */
+        /**
+         * The square tile: 72 dp, its corners those of Home's app icons for its width (AppleTv.ICON_RADIUS_PER_WIDTH,
+         * about 8.6 dp), its glyph 30 dp; 1.08 times as big with the focus.
+         */
         const val TILE = 72f
-        const val TILE_RADIUS = 19f
+        const val TILE_RADIUS = AppleTv.ICON_RADIUS_PER_WIDTH * TILE
         const val GLYPH = 30f
         const val FOCUS_SCALE = 1.08f
 
