@@ -634,7 +634,6 @@ class SkinViewTest {
     // ---- A bar ----
 
     @Test
-    fun aBarIsABarOfGlassWhereTheirsIs() {    @Test
     fun aBarIsABarOfGlassWhereTheirsIs() {
         val strip = at(460, 900, 1460, 1000)
         val menu = SkinMenu(
