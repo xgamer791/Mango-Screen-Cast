@@ -110,10 +110,11 @@
       if (!LIB.length) return noGames();
       const g = SORTED[0], rest = SORTED.slice(1, 6);
       const bits = [g.store, played(g), hours(g)].filter(Boolean);
-      return `<div class="hero" data-amb="${art(g.amb)}"><img class="art" src="${art(g.hero)}" alt=""></div><div class="shade"></div>
+      // Its picture is the page's own (the layer under every page), framed for this: the shade is for the words on it.
+      return `<div class="shade"></div>
         <div class="copy"><div class="eyebrow">${g.last ? 'Continue playing' : 'Ready to play'}</div><h1>${esc(g.name)}</h1>
           <div class="meta">${STORE_ICON[g.store] ? icon(STORE_ICON[g.store], 20) : ''}${bits.map(esc).join('<i></i>')}</div>
-          <div class="actions"><div class="btn lg f" data-first data-id="play" data-play="${g.key}">${icon('play', 22, 2, true)}Play</div></div></div>
+          <div class="actions"><div class="btn lg f" data-first data-id="play" data-play="${g.key}" data-amb="${art(g.hero)}">${icon('play', 22, 2, true)}Play</div></div></div>
         ${rest.length ? `<div class="tray lg"><h2>Jump back in</h2><div class="rowx">${rest.map(x =>
           `<div class="wide f" data-id="w-${x.key}" data-play="${x.key}"><div class="ph"><img src="${art(x.wide || x.hero)}" alt=""></div><div class="cap"><div class="n">${esc(x.name)}</div><div class="m">${libMeta(x)}</div></div></div>`).join('')}</div></div>` : ''}`;
     },
@@ -128,7 +129,7 @@
       return `<div class="page"><div class="scroll" data-scroll="y"><div class="title">Library</div>
         <div class="bar">${seg('filter', [['all', 'All', counts.all], ...stores.map(k => [k, k, counts[k]])], S.filter, 'lg f', 'data-id="filter"')}
           <div class="chip lg f" data-id="sort" data-act="sort">${icon('arrow-up-down', 20, 2)}<span>Sort</span>${S.sort === 'name' ? 'A to Z' : 'Recently played'}</div></div>
-        <div class="grid">${list.map((g, i) => posterCard(art(g.cover), g.name, libMeta(g), `data-id="g-${g.key}" data-play="${g.key}" data-amb="${art(g.amb)}" ${i === 0 ? 'data-first' : ''}`)).join('')}</div></div></div>`;
+        <div class="grid">${list.map((g, i) => posterCard(art(g.cover), g.name, libMeta(g), `data-id="g-${g.key}" data-play="${g.key}" data-amb="${art(g.hero)}" ${i === 0 ? 'data-first' : ''}`)).join('')}</div></div></div>`;
     },
     launch() {
       const o = !S.game && S.opening, g = o ? null : LIB.find(x => x.key === S.game) || SORTED[0];
@@ -158,7 +159,7 @@
             `<div class="th f ${S.theme === k ? 'on' : ''}" data-id="th-${k}" data-theme-pick="${k}" ${S.theme === k ? 'data-first' : ''}><div class="pv">${preview(k)}</div>${label}</div>`).join('')}</div></div>
           <div class="note">Automatic is light by day and dark from seven in the evening.</div>
           <div class="label">Glass</div><div class="group lg card">
-            ${row('Tint with the game in focus', 'The page behind takes its colors from the game', tog('tint', S.tint), 'data-id="tint"')}
+            ${row('Game art behind the page', 'The picture of the game in focus, behind everything', tog('tint', S.tint), 'data-id="tint"')}
             ${row('Reduce transparency', 'Makes the glass solid and easier to read', tog('solid', S.solid), 'data-id="solid"')}</div>`,
         about: `<div class="label">This page</div><div class="group lg card">
             ${row('Moonlight page', '', val(esc(S.version || ''), false), 'data-first data-id="ver"')}${TV ? row('Mango Screen Cast', '', val(esc(window.Mango.version()), false), 'data-id="mango"') : ''}${row('Streaming', '', val('Moonlight', false), 'data-id="by"')}${row('On ' + esc(S.lib && S.lib.host || 'GOAT'), '', val('Sunshine', false), 'data-id="on"')}</div>`,
@@ -289,7 +290,7 @@
     const rows = def.rows.map(([title], r) => {
       const sh = shelves[id + ':' + r] || {};
       const cards = sh.items
-        ? (sh.items.length ? sh.items.map((g, i) => posterCard(g.poster, g.name, owned(g.name) ? `${icon('check', 15, 2.6)}On ${host}` : g.line, `data-id="s-${r}-${g.id}" data-open="${id}:${r}:${i}"`)).join('')
+        ? (sh.items.length ? sh.items.map((g, i) => posterCard(g.poster, g.name, owned(g.name) ? `${icon('check', 15, 2.6)}On ${host}` : g.line, `data-id="s-${r}-${g.id}" data-open="${id}:${r}:${i}" ${g.hero ? `data-amb="${esc(g.hero)}"` : ''}`)).join('')
           : `<div class="gone">Nothing on this list right now.</div>`)
         : sh.error ? `<div class="gone">${esc(def.title)} isn't answering. <span class="btn lg f" data-id="again-${r}" data-act="shelf-again" data-row="${r}">${icon('refresh-cw', 22, 2.2)}Try again</span></div>`
         : Array.from({ length: 8 }, () => `<div class="poster sk"></div>`).join('');
@@ -364,7 +365,7 @@
     const say = { ready: 'Ready', away: 'Not answering', looking: 'Looking' }[S.goat];
     // Over Home's picture, the pill and the time take their ink from the corner of it they sit on.
     const st = $('#status');
-    if (S.screen === 'home' && LIB.length) st.dataset.adapt = '#home .art|.80,.03,.97,.09';
+    if (S.screen === 'home' && LIB.length) st.dataset.adapt = '#ambient img.show|.80,.03,.97,.09';
     else { delete st.dataset.adapt; st.classList.remove('on-dark', 'on-bright'); }
     st.innerHTML = `<div class="pill lg"><div class="dot ${S.goat === 'ready' ? '' : S.goat}"></div>${esc(S.lib && S.lib.host || 'GOAT')}<span>${say}</span></div><div class="time">${t}</div>`;
     adaptAll();
@@ -373,20 +374,23 @@
 
   // The page behind: the game in focus, far out of focus. Changed a moment after the focus rests, not on every step.
   let ambOn = 0, ambWait = 0;
-  // The page behind takes the colors of the game in focus; with none (`src` empty), it shows its own.
+  // The page sits on the picture of the game in focus; with none (`src` empty), it shows its own color.
   function ambient(src, now) {
     clearTimeout(ambWait);
     ambWait = setTimeout(() => {
       const imgs = [$('#ambA'), $('#ambB')];
+      stage.classList.toggle('plain', !src);
       if (!src) { for (const i of imgs) { i.classList.remove('show'); delete i.dataset.src; } return; }
       if (imgs[ambOn].dataset.src === src) return;
       ambOn = 1 - ambOn;
       const img = imgs[ambOn];
       img.dataset.src = src; img.src = src;
-      img.classList.toggle('pre', /-amb\.jpg$/.test(src));
       img.classList.add('show'); imgs[1 - ambOn].classList.remove('show');
+      img.decode().then(adaptAll, () => {});   // what's over it answers to the new picture
     }, now ? 0 : 260);
   }
+  // Home is its game's picture; the other pages show one unless Settings' "Game art behind the page" is off.
+  const pictured = () => S.tint || S.screen === 'home';
 
   // What's over a picture answers to the picture: glass over bright art is smoked deeper (its words are always white),
   // and in the light theme words straight on dark art turn white.
@@ -444,14 +448,13 @@
     S.rail = inRail;
     reveal(el);
     const amb = el.dataset.amb;
-    if (amb) ambient(amb);
+    if (amb && pictured()) ambient(amb);
   }
 
   const effective = () => S.theme === 'auto' ? ((h => h >= 19 || h < 7)(new Date().getHours()) ? 'dark' : 'light') : S.theme;
   function mount(keep) {
     stage.dataset.theme = effective();
     stage.dataset.screen = S.screen;
-    stage.classList.toggle('notint', !S.tint);
     stage.classList.toggle('solid', S.solid);
     const html = (VIEWS[S.screen] || VIEWS.home)();
     document.documentElement.classList.add('still');
@@ -467,9 +470,9 @@
     S.fell = !own;
     if (!target && S.rail) target = $(`#rail .ri[data-go="${S.screen}"]`) || $('#rail .ri');
     target = target || own || $(`#rail .ri[data-go="${S.screen}"]`);
-    const first = $('[data-amb]', scr);
-    if (S.screen === 'settings' || !first) ambient('', true);
-    else ambient(first.dataset.amb, true);
+    // A page with no game of its own (Settings) sits on the last one played.
+    const first = $('[data-amb]', scr), pic = first ? first.dataset.amb : SORTED[0] ? art(SORTED[0].hero) : '';
+    ambient(pictured() ? pic : '', true);
     setFocus(target);
     requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove('still')));
   }

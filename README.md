@@ -32,8 +32,9 @@ iPad: put your Mac's screen on it, or use it as a second display. See
   Sports, Search, Streaming Store, Settings), then the TV's other apps.
   **OK** on a tile opens the app. **Asus ROG** opens the Moonlight page: the
   gaming PC's games on clean black glass (a near-black tint the color behind
-  glows through, a hairline edge, white words, one blue for what's chosen),
-  in a dark and a light theme. A thin side bar (Home, Library, Game Pass,
+  glows through, a hairline edge, white words, one blue for what's chosen)
+  over the picture of the game in focus, in a dark and a light theme. A thin
+  side bar (Home, Library, Game Pass,
   Steam, and Settings at its foot); the game last played across the screen
   with the ones before it; every game as a cover; and the two stores' own
   lists, each a row. **OK** on a game starts it on the PC and streams it in
