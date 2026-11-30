@@ -42,7 +42,8 @@ import kotlin.math.roundToInt
 /**
  * The home screen, laid out as Apple TV's (tvOS 26): the wallpaper as its top shelf, and the app grid
  * (AppGrid) six across, its first row on the dock's Liquid Glass, gliding up into the rest; the focused
- * icon's name under it; the time top right. The tiles are the shortcuts (News, Emulation, Asus ROG), the
+ * icon's name under it; the time and the profile's disc top right, on a pill of the dock's glass (Profile),
+ * the disc reached with Up from the dock and opening Settings' Profile page. The tiles are the shortcuts (News, Emulation, Asus ROG), the
  * streaming apps, Mango's own pages (as tvOS has its own apps on Home) and the TV's other apps. Holding
  * OK on a tile opens its options (AppOptionsActivity): Edit Home Screen, then for an app Open, App info,
  * Uninstall. Edit Home Screen, or OK held 1.5 s, lifts the tile; the arrows move it, in or out of the dock's
@@ -63,6 +64,9 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
     private lateinit var wallpaperBlur: ImageView
     private lateinit var grid: AppGrid
     private lateinit var widgets: GridWidgets
+    private lateinit var pill: LiquidGlassLayout
+    private lateinit var clock: ClockView
+    private lateinit var face: ProfileFaceView
 
     private val receiver get() = MangoApp.receiver
     private val updater get() = MangoApp.instance.updater
@@ -134,17 +138,25 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         wallpaperBlur = findViewById(R.id.wallpaper_blur)
         grid = findViewById(R.id.app_grid)
         widgets = GridWidgets(grid)
+        pill = findViewById(R.id.profile_pill)
+        clock = findViewById(R.id.clock)
+        face = findViewById(R.id.profile_face)
+        makePill()
         // A new wallpaper fades in; the dock's glass then frosts it, and the grid's blurred copy is made again.
         // Settings is a whole page of the dock's glass over it: frosted for that now, it's there as Settings opens.
         wallpaper = HomeWallpaper(findViewById(R.id.wallpaper), findViewById(R.id.wallpaper_next), changed = {
             grid.dock.refresh()
+            pill.refresh()
             widgets.refreshGlass()
             blurWallpaper()
             PanelFrost.wallpaper(this)
         })
         grid.onScrolled = { into ->
             intoRows = into
-            if (!wallpaperOnly) wallpaperBlur.alpha = into
+            if (!wallpaperOnly) {
+                wallpaperBlur.alpha = into
+                showPill()
+            }
         }
         // An item set down: Home keeps the order and the widgets' cells, as Apple TV keeps its Home screen's.
         grid.onDropped = {
@@ -404,13 +416,57 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         if (wallpaperOnly) showWallpaperOnly(false)
     }
 
+    // ---- The pill at the top right: the time and the profile's disc (Profile) ----
+
+    /** The pill: the dock's Liquid Glass (AppGrid.DOCK_*), as round as it's tall; OK on the disc opens the profile's page. */
+    private fun makePill() {
+        pill.live = true
+        pill.scale = 0.5f
+        pill.blur1440 = AppGrid.DOCK_BLUR_1440
+        pill.saturation = AppGrid.DOCK_SATURATION
+        pill.brightness = AppGrid.DOCK_BRIGHTNESS
+        pill.tint = AppGrid.DOCK_TINT
+        pill.rim = true
+        // A capsule: its ends semicircles (ContinuousCorners gives up smoothing where there's no room), rim and all.
+        val round = Profile.PILL_H / 2f * resources.displayMetrics.density
+        pill.cornerRadius = round
+        pill.continuousRadii = floatArrayOf(round, round, round, round)
+        face.setOnClickListener { openProfileSettings(this) }
+    }
+
+    /** The profile as it's kept: the disc's emoji and colour, the time's way, and the disc's name for TalkBack. */
+    private fun showProfile() {
+        val settings = MangoApp.settings
+        face.show(settings.profileEmoji, Profile.colour(settings.profileColour).argb)
+        face.contentDescription = settings.profileName.takeIf { it.isNotEmpty() }?.let { getString(R.string.profile_face_of, it) }
+            ?: getString(R.string.profile)
+        clock.appleClock = settings.profileClock
+    }
+
+    /**
+     * How much of the pill shows: all of it with the grid on its dock, nothing once it's glided up into its rows,
+     * as tvOS shows its Home status bar only while the focus is in the dock or the top shelf (HeadBoardHome,
+     * -[HBStatusBarController _updateOutputState]: wantsVisible from the focus being in the dock or the top shelf).
+     */
+    private fun pillAlpha() = (1f - intoRows * PILL_FADE).coerceIn(0f, 1f)
+
+    /** The pill as the grid is now; out of reach of the focus while it's hidden. */
+    private fun showPill() {
+        pill.alpha = pillAlpha()
+        face.isFocusable = pill.alpha > 0.5f
+    }
+
     /** Fades everything but the wallpaper out (`only`) or back in; at once if not `fade`. */
     private fun showWallpaperOnly(only: Boolean, fade: Boolean = true) {
         wallpaperOnly = only
         val alpha = if (only) 0f else 1f
         val blur = if (only) 0f else intoRows
         for (view in overWallpaper + wallpaperBlur) {
-            val to = if (view === wallpaperBlur) blur else alpha
+            val to = when {
+                view === wallpaperBlur -> blur
+                view === pill && !only -> pillAlpha()
+                else -> alpha
+            }
             view.animate().cancel()
             if (fade) view.animate().alpha(to).setDuration(WALLPAPER_ONLY_FADE_MS) else view.alpha = to
         }
@@ -441,6 +497,9 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         resumed = true
         // Back from the gear's panel: its Home Screen page may have turned a widget on or off, or the glass dark.
         grid.dock.shade = GlassTheme.shade(this)
+        pill.shade = grid.dock.shade
+        // Back from Settings' Profile page: the disc and the time as it left them.
+        showProfile()
         if (HomeScreenSettings(this).shown() != shown?.widgets) fillWall()
         widgets.applySettings()
         // Back from the TV's uninstaller: its app's tile goes if it went.
@@ -507,6 +566,9 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         /** How soon the second Back must follow the first to show the wallpaper alone. */
         const val BACK_TWICE_MS = 1500L
         const val WALLPAPER_ONLY_FADE_MS = 300L
+
+        /** The pill is gone by halfway into the grid's glide up into its rows. */
+        const val PILL_FADE = 2f
 
         /** The blurred wallpaper's frost, in px of its eighth-size copy (48 px of the 1440p page). */
         const val WALLPAPER_BLUR_PX = 6f

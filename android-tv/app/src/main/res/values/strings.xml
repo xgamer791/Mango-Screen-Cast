@@ -272,4 +272,51 @@
     <string name="games_action">Press OK to play</string>
     <string name="games_no_access">Mango can\u2019t read the TV\u2019s games yet. Allow it all files access in the TV\u2019s settings for apps.</string>
     <string name="games_none">There are no games in RetroArch\u2019s playlists yet.</string>
+
+    <!-- The profile: its disc in Home's pill, and Settings' Profile page (ui/Profile.kt). -->
+    <string name="profile">Profile</string>
+    <string name="profile_about">Your name, the emoji on your disc at the top right of Home, and how the time is told there.</string>
+    <string name="profile_name">Name</string>
+    <string name="profile_name_about">What Mango calls you.</string>
+    <string name="profile_name_none">Not set</string>
+    <string name="profile_emoji">Emoji</string>
+    <string name="profile_emoji_about">The face on your disc, beside the time at the top right of Home.</string>
+    <string name="profile_colour">Colour</string>
+    <string name="profile_colour_about">The colour of the disc behind your emoji.</string>
+    <string name="profile_clock">Clock</string>
+    <string name="profile_clock_about">How the time is told at the top right of Home.</string>
+    <string name="profile_clock_tv">Same as the TV</string>
+    <string name="profile_clock_12">12-hour (9:41 AM)</string>
+    <string name="profile_clock_24">24-hour (21:41)</string>
+    <string name="profile_face_of">%1$s\u2019s profile</string>
+    <string name="profile_colour_pink">Pink</string>
+    <string name="profile_colour_peach">Peach</string>
+    <string name="profile_colour_yellow">Yellow</string>
+    <string name="profile_colour_green">Green</string>
+    <string name="profile_colour_mint">Mint</string>
+    <string name="profile_colour_sky">Sky</string>
+    <string name="profile_colour_lavender">Lavender</string>
+    <string name="profile_colour_grey">Grey</string>
+    <!-- Profile.EMOJIS' names, in its order. -->
+    <string-array name="profile_emoji_names">
+        <item>Smile</item>
+        <item>Cool</item>
+        <item>Starstruck</item>
+        <item>Grin</item>
+        <item>Party</item>
+        <item>Nerd</item>
+        <item>Halo</item>
+        <item>Beard</item>
+        <item>Woman</item>
+        <item>Man</item>
+        <item>Fox</item>
+        <item>Dog</item>
+        <item>Cat</item>
+        <item>Panda</item>
+        <item>Lion</item>
+        <item>Frog</item>
+        <item>Robot</item>
+        <item>Alien</item>
+        <item>Gamer</item>
+    </string-array>
 </resources>

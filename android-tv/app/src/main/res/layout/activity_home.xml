@@ -4,7 +4,7 @@
   Android TV's 960 x 540 dp page, which is tvOS's 1920 x 1080 pt halved. The wallpaper fills it as tvOS's
   top shelf does; the app grid (ui/AppGrid.kt) lays its icons six across, the first row on the dock's
   Liquid Glass near the bottom, and glides up into the rest; the Home Screen page's widgets (Weather, the
-  Spurs) are items of the grid. Scrolled into the rows, the wallpaper blurs, as tvOS's does behind its grid. The time at the top right; an update, when there's one, at the top left.
+  Spurs) are items of the grid. Scrolled into the rows, the wallpaper blurs, as tvOS's does behind its grid. The time and the profile's disc on a pill of glass at the top right; an update, when there's one, at the top left.
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -39,27 +39,51 @@
         android:contentDescription="@null"
         android:scaleType="centerCrop" />
 
+    <!-- The time and the profile's disc on a pill of the dock's Liquid Glass, as Apple TV's Home has them at its
+         top right (ui/Profile.kt: sizes measured on the owner's photo), its right edge on the grid's (90 pt in).
+         The time is Callout; OK on the disc opens Settings' Profile page. Shown while the focus is in the dock or
+         on the disc, as tvOS shows its Home status bar (HBStatusBarController); it fades as the grid glides up
+         into its rows. Before the grid, so its glass frosts the wallpaper alone (LiquidGlassLayout frosts what's drawn before it). -->
+    <com.mangoscreencast.tv.ui.LiquidGlassLayout
+        android:id="@+id/profile_pill"
+        android:layout_width="wrap_content"
+        android:layout_height="42dp"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="24dp"
+        android:layout_marginEnd="45dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="18dp"
+        android:paddingEnd="1.75dp">
+
+        <com.mangoscreencast.tv.ui.ClockView
+            android:id="@+id/clock"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/inter_display_medium"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:shadowColor="#40000000"
+            android:shadowDy="1"
+            android:shadowRadius="4"
+            android:textColor="#F2FFFFFF"
+            android:textSize="15.5sp" />
+
+        <!-- 38.5 dp: the 35 dp disc grown by a tenth with the focus; 1.75 dp to the pill's end, so at rest the disc
+             is 3.5 dp in from its edge, and 12.5 dp from the time. -->
+        <com.mangoscreencast.tv.ui.ProfileFaceView
+            android:id="@+id/profile_face"
+            android:layout_width="38.5dp"
+            android:layout_height="38.5dp"
+            android:layout_marginStart="10.75dp"
+            android:contentDescription="@string/profile" />
+    </com.mangoscreencast.tv.ui.LiquidGlassLayout>
+
     <com.mangoscreencast.tv.ui.AppGrid
         android:id="@+id/app_grid"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <!-- The time, Callout, its right edge on the grid's (90 pt in). -->
-    <com.mangoscreencast.tv.ui.ClockView
-        android:id="@+id/clock"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|end"
-        android:layout_marginTop="30dp"
-        android:layout_marginEnd="45dp"
-        android:fontFamily="@font/inter_display_medium"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:shadowColor="#59000000"
-        android:shadowDy="1"
-        android:shadowRadius="6"
-        android:textColor="#F2FFFFFF"
-        android:textSize="15.5sp" />
 
     <!-- An update to tell about: on a capsule of dark glass at the top left, its button Up from the dock. -->
     <LinearLayout

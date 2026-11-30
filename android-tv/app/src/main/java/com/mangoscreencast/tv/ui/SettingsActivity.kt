@@ -98,6 +98,9 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
     /** The glyph beside the list for a row that has none of its own. */
     private var pageArt = 0
 
+    /** Beside the list, for a row with no glyph of its own: the profile's disc rather than [pageArt] (Page.face). */
+    private var pageFace = false
+
     /** What the page is written in: its glass's ink, known once the wallpaper is frosted. */
     private var ink = GlassInk.WHITE
 
@@ -109,9 +112,10 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
 
     /**
      * A page: its name, the glyph beside its list (0 for the one before it's), and its headers (String) and
-     * rows (Row) in order.
+     * rows (Row) in order. `face`: beside its list is the profile's disc instead (Profile), and on the pages
+     * under it too (a choice's).
      */
-    private class Page(val title: String, val art: Int, val items: List<Any>, val foot: String? = null)
+    private class Page(val title: String, val art: Int, val items: List<Any>, val foot: String? = null, val face: Boolean = false)
 
     /**
      * A row: its name, its value at its right end, what it's for (shown beside the list while it has the
@@ -144,7 +148,8 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
         about = findViewById(R.id.settings_about)
         findViewById<View>(R.id.settings_page).background = glass
         art.background = artPlatter
-        if (path.isEmpty()) path += Level(TV, ::tvPage)
+        // From Home's pill, the profile's disc: its page alone, so Back goes back to Home.
+        if (path.isEmpty()) path += if (intent?.getStringExtra(SETTINGS_PAGE) == PROFILE) Level(PROFILE, ::profilePage) else Level(TV, ::tvPage)
         writePage()
         // Its glass: Home's wallpaper frosted as the dock frosts it, and the ink that shows on that.
         PanelFrost.wallpaper(this) { frost ->
@@ -215,7 +220,10 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
         val level = path.last()
         val shown = level.make()
         heading.text = shown.title
-        if (shown.art != 0) pageArt = shown.art
+        if (shown.art != 0) {
+            pageArt = shown.art
+            pageFace = shown.face
+        }
         list.removeAllViews()
         dress.clear()
         rows.clear()
@@ -255,9 +263,16 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
         build()
     }
 
-    /** The TV's settings: its own screens and groups of them, Mango Screen Cast's page, and the TV's settings home. */
+    /**
+     * The TV's settings: the profile first (its disc is at the top right of Home), the TV's own screens and groups of
+     * them, Mango Screen Cast's page, and the TV's settings home.
+     */
     private fun tvPage(): Page {
         val items = ArrayList<Any>()
+        items += Row(
+            settings.profileName.ifEmpty { getString(R.string.profile) }, value = { settings.profileEmoji },
+            about = { getString(R.string.profile_about) }, icon = R.drawable.ic_lucide_circle_user_round, opens = true,
+        ) { turnTo(PROFILE, ::profilePage) }
         for (entry in TvSettings.top) {
             items += when (entry) {
                 is TvSettings.Group -> Row(
@@ -435,6 +450,63 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
                     }
                     if (answer !is TvShell.Answer.Said) runOnUiThread { if (!isDestroyed) openTv(screen.open(this)) }
                 }.start()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /**
+     * The profile (Profile; the owner's call, 2026-11-29: "their profile settings, which can easily be changed,
+     * mostly simple settings"): its name, the emoji on its disc and the disc's colour, and how Home's pill tells the
+     * time. Beside the list, the disc as it is.
+     */
+    private fun profilePage(): Page {
+        val names = resources.getStringArray(R.array.profile_emoji_names)
+        val items = listOf(
+            Row(
+                getString(R.string.profile_name), { settings.profileName.ifEmpty { getString(R.string.profile_name_none) } },
+                { getString(R.string.profile_name_about) }, opens = true,
+            ) { editProfileName() },
+            choice(
+                R.string.profile_emoji, R.string.profile_emoji_about,
+                Profile.EMOJIS.mapIndexed { i, emoji -> "$emoji  ${names.getOrElse(i) { "" }}".trimEnd() to emoji },
+                { settings.profileEmoji },
+            ) { settings.profileEmoji = it },
+            choice(
+                R.string.profile_colour, R.string.profile_colour_about,
+                Profile.COLOURS.map { getString(it.name) to it.key }, { settings.profileColour },
+            ) { settings.profileColour = it },
+            choice(
+                R.string.profile_clock, R.string.profile_clock_about,
+                listOf(
+                    getString(R.string.profile_clock_tv) to Profile.Clock.TV,
+                    getString(R.string.profile_clock_12) to Profile.Clock.TWELVE,
+                    getString(R.string.profile_clock_24) to Profile.Clock.TWENTY_FOUR,
+                ),
+                { settings.profileClock },
+            ) { settings.profileClock = it },
+        )
+        return Page(settings.profileName.ifEmpty { getString(R.string.profile) }, R.drawable.ic_lucide_circle_user_round, items, face = true)
+    }
+
+    /** The profile's name, typed on the TV's keyboard; empty, it has none. */
+    private fun editProfileName() {
+        val input = EditText(this).apply {
+            setText(settings.profileName)
+            setSelection(text.length)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_VARIATION_PERSON_NAME
+            setSingleLine()
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.profile_name)
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val name = input.text.toString().trim()
+                if (name != settings.profileName) {
+                    settings.profileName = name
+                    heading.text = name.ifEmpty { getString(R.string.profile) }
+                    refresh()
+                }
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
@@ -627,8 +699,16 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
         showArt()
     }
 
-    /** The glyph beside the list, one of Lucide's, in the ink: the focused row's, or the page's. */
+    /**
+     * The glyph beside the list, one of Lucide's, in the ink: the focused row's, or the page's; on the profile's
+     * pages, the profile's disc in its own colours.
+     */
     private fun showArt() {
+        if (pageFace && (focused?.icon ?: 0) == 0) {
+            artIcon.imageTintList = null
+            artIcon.setImageDrawable(ProfileFaceDrawable(settings.profileEmoji, Profile.colour(settings.profileColour).argb))
+            return
+        }
         val icon = focused?.icon?.takeIf { it != 0 } ?: pageArt
         if (icon == 0) return
         artIcon.setImageResource(icon)
@@ -833,9 +913,10 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
     )
 
     private companion object {
-        /** The keys of the first page, the TV's settings, and of Mango Screen Cast's own. */
+        /** The keys of the first page, the TV's settings, of Mango Screen Cast's own, and of the profile's. */
         const val TV = "tv"
         const val MANGO = "mango"
+        const val PROFILE = "profile"
 
         // tvOS's Settings list, in dp (a dp is two of Apple's points).
 
@@ -870,6 +951,14 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
         const val ART_RADIUS = 48f
         const val ART_RIM = 0x47FFFFFF
     }
+}
+
+/** The page Settings opens on, when it's not its first: SettingsActivity's PROFILE key ("profile"). */
+internal const val SETTINGS_PAGE = "page"
+
+/** Opens Settings on the profile's page alone (OK on the disc in Home's pill): Back from it is Home again. */
+internal fun openProfileSettings(from: Activity) {
+    from.startActivity(Intent(from, SettingsActivity::class.java).putExtra(SETTINGS_PAGE, "profile"))
 }
 
 /**

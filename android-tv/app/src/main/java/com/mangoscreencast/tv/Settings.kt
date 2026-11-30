@@ -4,6 +4,7 @@ import android.content.Context
 import com.mangoscreencast.tv.display.FrameRateSetting
 import com.mangoscreencast.tv.display.ResolutionSetting
 import com.mangoscreencast.tv.ui.HomeOrder
+import com.mangoscreencast.tv.ui.Profile
 import java.util.UUID
 
 enum class LatencyMode {
@@ -146,6 +147,26 @@ class Settings(private val context: Context) {
         get() = HomeOrder.parseDeleting(prefs.getString(KEY_HOME_DELETING, null))
         set(value) = prefs.edit().putString(KEY_HOME_DELETING, HomeOrder.formatDeleting(value)).apply()
 
+    /** The profile's name (Settings → Profile; ui/Profile.kt); empty until it's given one. */
+    var profileName: String
+        get() = prefs.getString(KEY_PROFILE_NAME, null).orEmpty()
+        set(value) = prefs.edit().putString(KEY_PROFILE_NAME, value.trim()).apply()
+
+    /** The emoji on the profile's disc, in the pill at the top right of Home: one of Profile.EMOJIS. */
+    var profileEmoji: String
+        get() = prefs.getString(KEY_PROFILE_EMOJI, null)?.takeIf { it in Profile.EMOJIS } ?: Profile.EMOJIS.first()
+        set(value) = prefs.edit().putString(KEY_PROFILE_EMOJI, value).apply()
+
+    /** The disc's colour behind the emoji: one of Profile.COLOURS, by its key. */
+    var profileColour: String
+        get() = prefs.getString(KEY_PROFILE_COLOUR, null)?.takeIf { key -> Profile.COLOURS.any { it.key == key } } ?: Profile.COLOURS.first().key
+        set(value) = prefs.edit().putString(KEY_PROFILE_COLOUR, value).apply()
+
+    /** How the pill tells the time: as the TV is set, or 12- or 24-hour whatever it says. */
+    var profileClock: Profile.Clock
+        get() = runCatching { Profile.Clock.valueOf(prefs.getString(KEY_PROFILE_CLOCK, null)!!) }.getOrDefault(Profile.Clock.TV)
+        set(value) = prefs.edit().putString(KEY_PROFILE_CLOCK, value.name).apply()
+
     private companion object {
         const val DEFAULT_NAME = "Mango Screen Cast For macOS/iOS"
         const val KEY_ID = "device_id"
@@ -166,5 +187,9 @@ class Settings(private val context: Context) {
         const val KEY_HOME_ORDER = "home_order"
         const val KEY_HOME_DELETED = "home_deleted"
         const val KEY_HOME_DELETING = "home_deleting"
+        const val KEY_PROFILE_NAME = "profile_name"
+        const val KEY_PROFILE_EMOJI = "profile_emoji"
+        const val KEY_PROFILE_COLOUR = "profile_colour"
+        const val KEY_PROFILE_CLOCK = "profile_clock"
     }
 }

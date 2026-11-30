@@ -35,8 +35,19 @@ class ClockView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         super.onDetachedFromWindow()
     }
 
+    /**
+     * Apple TV's way, for Home's pill (Profile): "9:41 AM", 12- or 24-hour as the profile says ([Profile.Clock]).
+     * Null, the Roku's (Browse, Games).
+     */
+    var appleClock: Profile.Clock? = null
+        set(value) {
+            field = value
+            show()
+        }
+
     fun show(now: Date = Date()) {
-        text = format(now, DateFormat.is24HourFormat(context))
+        val tvSays = DateFormat.is24HourFormat(context)
+        text = appleClock?.let { Profile.time(now, Profile.twentyFourHour(it, tvSays)) } ?: format(now, tvSays)
     }
 
     companion object {
