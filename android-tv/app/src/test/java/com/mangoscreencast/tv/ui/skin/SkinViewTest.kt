@@ -438,93 +438,178 @@ class SkinViewTest {
         assertSame(GlassInk.WHITE, scene.ink)
     }
 
-    // ---- A strip ----
+    // ---- A strip: Home's dock ----
 
     private val eight = listOf("Settings", "Quick Tools", "DEVIALET Sound Mode", "Sleep Timer", "Audio Output", "Display & Picture", "Sound", "Help")
 
-    /** A picture of Home, as it's copied when the quick menu opens over it. */
+    /** A picture of what was behind their menu, as it's copied when it opens. */
     private val home by lazy { Bitmap.createBitmap(960, 540, Bitmap.Config.ARGB_8888) }
 
-    /** Their quick menu's tiles, over Home unless `overHome` is false. */
-    private fun tiles(count: Int, focus: Int, hint: String = "Long press [OK] to adjust the order", overHome: Boolean = true): SkinMenu {
-        view.backdrop = if (overHome) home else null
+    /** Their quick menu's tiles, with a picture of what was behind it unless `pictured` is false. */
+    private fun tiles(count: Int, focus: Int, hint: String = "Long press [OK] to adjust the order", pictured: Boolean = true, theirs: SkinBounds = at(0, 810, SCREEN_W, SCREEN_H)): SkinMenu {
+        view.backdrop = if (pictured) home else null
         return SkinMenu(
             hint,
-            (1..count).map { SkinItem.Row(eight.getOrElse(it - 1) { _ -> "Tile $it" }, second = if (it == 3) "Standard" else "", opens = true, focused = it == focus) },
-            "", SkinMenu.Layout.STRIP, at(0, 810, SCREEN_W, SCREEN_H),
+            (1..count).map {
+                SkinItem.Row(eight.getOrElse(it - 1) { _ -> "Tile $it" }, second = if (it == 3) "Standard" else "", opens = true, focused = it == focus)
+            },
+            "", SkinMenu.Layout.STRIP, theirs,
         )
     }
 
     private val strip get() = scene.strip!!
 
-    /** Where a cell is drawn on the screen: its place, scrolled. */
+    /** Where a view is drawn on the screen: its place, moved as it's moved. */
     private fun drawn(tile: View) = place(tile).also { it.offset(tile.translationX.roundToInt(), 0) }
 
+    /** Every piece of text in the scene. */
+    private fun texts(at: View): List<android.widget.TextView> = when (at) {
+        is android.widget.TextView -> listOf(at)
+        is android.view.ViewGroup -> (0 until at.childCount).flatMap { texts(at.getChildAt(it)) }
+        else -> emptyList()
+    }
+
     @Test
-    fun aStripIsADockOnlyAsWideAsItsTilesInTheMiddleAtTheFootOfTheScreen() {
+    fun aStripIsHomesDockToThePx() {
         show(tiles(8, 1))
         assertEquals(SkinMenu.Layout.STRIP, scene.layout)
-        // Eight cells of 84 dp, 10 dp apart, 14 dp in from the bar's sides: 770 dp, 22 dp above the screen's foot.
-        assertEquals(Rect(190, 749, 1730, 1036), place(scene.glassView))
-        assertEquals("the first cell", Rect(218, 777, 386, 1014), drawn(strip.tiles[0]))
-        assertEquals("10 dp apart", 20, drawn(strip.tiles[1]).left - drawn(strip.tiles[0]).right)
-        assertEquals("the last cell is 14 dp from the bar's other side", 1730 - 28, drawn(strip.tiles[7]).right)
-        assertEquals("fewer tiles, a narrower bar", Rect(566, 749, 1354, 1036), SkinView(context).let { other ->
-            other.backdrop = home
-            other.show(tiles(4, 1))
-            other.measure(View.MeasureSpec.makeMeasureSpec(SCREEN_W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(SCREEN_H, View.MeasureSpec.EXACTLY))
-            other.layout(0, 0, SCREEN_W, SCREEN_H)
-            val bar = other.scene!!.glassView
-            Rect(bar.left, bar.top, bar.right, bar.bottom)
-        })
+        // AppGrid's dock at rest: 25 dp in from each side, 392 dp down, an icon and 20 dp round it tall.
+        assertEquals(Rect(50, 784, 1870, 1014), place(scene.glassView))
+        assertEquals("its tiles along the dock's row, inside its padding", Rect(90, 824, 1830, 974), place(strip))
     }
 
     @Test
-    fun itsTilesArePerfectSquaresWithAGlyphAndTheirNamesUnderThem() {
-        show(tiles(8, 2))
-        val squares = strip.tiles.map { place(it.square) }
-        assertTrue("72 dp squares: $squares", squares.all { it.width() == 144 && it.height() == 144 })
-        assertEquals("in the middle of its cell, at its top", Rect(230, 777, 374, 921), squares[0])
-        assertEquals(eight, strip.tiles.map { it.shownName.toString() })
-        assertEquals("what a tile is set to is under its name", "Standard", strip.tiles[2].shownValue.toString())
-        assertEquals("", strip.tiles[0].shownValue.toString())
-        assertEquals(eight.map(SkinGlyphs::of), strip.tiles.map { it.shownGlyph })
-        assertEquals(R.drawable.ic_lucide_music, strip.tiles[2].shownGlyph)
-    }
-
-    @Test
-    fun theirHintIsntDrawn() {
+    fun itsTilesAreSquaresAsTallAsTheDocksIconsSpreadAcrossIt() {
         show(tiles(8, 1))
-        assertEquals("no caption over the tiles", null, scene.heading)
-        assertEquals(null, scene.about)
+        val places = strip.tiles.map(::drawn)
+        assertTrue("75 dp squares: $places", places.all { it.width() == 150 && it.height() == 150 })
+        assertEquals("from one end of the dock's row", 90, places.first().left)
+        assertEquals("to the other", 1830, places.last().right)
+        val gaps = places.zipWithNext { a, b -> b.left - a.right }
+        assertTrue("spread evenly, 24 to 48 dp apart: $gaps", gaps.all { it in 76..78 })
+        // Fewer tiles are as far apart as they may be, and centred.
+        val few = SkinView(context)
+        few.show(tiles(4, 1))
+        few.measure(View.MeasureSpec.makeMeasureSpec(SCREEN_W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(SCREEN_H, View.MeasureSpec.EXACTLY))
+        few.layout(0, 0, SCREEN_W, SCREEN_H)
+        val four = few.scene!!.strip!!.tiles.map { Rect(90 + it.left, 824 + it.top, 90 + it.right, 824 + it.bottom) }
+        assertEquals(listOf(96, 96, 96), four.zipWithNext { a, b -> b.left - a.right })
+        assertEquals("centred", SCREEN_W, four.first().left + four.last().right)
     }
 
     @Test
-    fun overHomeTheirStripIsCoveredWithHomesOwnPictureAndNothingDark() {
+    fun eachTileIsGlassWithItsGlyph() {
+        show(tiles(8, 1))
+        assertEquals(eight.map(SkinGlyphs::of), strip.tiles.map { it.shownGlyph })
+        assertEquals("white at 16%, every one", List(8) { 0x29FFFFFF }, strip.tiles.map { it.shownFill })
+    }
+
+    @Test
+    fun onlyTheFocusedTileHasANameWhereHomeWritesTheFocusedApps() {
+        show(tiles(8, 3))
+        val texts = texts(scene.root)
+        assertEquals("one piece of text in all of it", 1, texts.size)
+        assertEquals("DEVIALET Sound Mode  Standard", texts[0].text.toString())
+        val tile = drawn(strip.tiles[2])
+        val name = place(texts[0])
+        assertEquals("320 dp wide, room for the value", 640, name.width())
+        assertEquals("centred under the tile", tile.centerX(), name.centerX())
+        assertEquals("9 dp under the tile at its focused size", 824 + 75 + 2 * (46 + 9), name.top)
+        assertEquals(1f, texts[0].alpha)
+        // What it's set to is white at 72%, after the name.
+        val spans = (texts[0].text as android.text.Spanned).getSpans(0, texts[0].text.length, android.text.style.ForegroundColorSpan::class.java)
+        assertEquals(listOf(SkinView.VALUE), spans.map { it.foregroundColor })
+    }
+
+    @Test
+    fun theNameFollowsTheFocusAndFadesInAsHomesDoes() {
+        show(tiles(8, 1))
+        assertEquals("Settings", scene.heading!!.text.toString())
+        show(tiles(8, 2))
+        assertEquals("Quick Tools", scene.heading!!.text.toString())
+        assertEquals("gone at once, to come again", 0f, scene.heading!!.alpha)
+        frames(400)
+        assertEquals(1f, scene.heading!!.alpha)
+        assertEquals(drawn(strip.tiles[1]).centerX(), place(scene.heading!!).centerX())
+    }
+
+    @Test
+    fun everythingOnItIsWhiteWhateverItsOver() {
+        // The glass over a white wallpaper is light; the dock's icons and names are white all the same.
+        view.wallpaper = Bitmap.createBitmap(32, 18, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        show(tiles(8, 1))
+        assertSame(GlassInk.WHITE, scene.ink)
+        assertEquals(Color.WHITE, scene.heading!!.currentTextColor)
+    }
+
+    @Test
+    fun theFocusedTileGrowsAndLiftsAsADockIconDoesAndNothingElseMoves() {
+        show(tiles(8, 1))
+        frames(400)
+        val grown = com.mangoscreencast.tv.ui.AppleTv.ICON_FOCUSED_H / com.mangoscreencast.tv.ui.AppleTv.ICON_H
+        assertEquals(1f, strip.tiles[0].light)
+        assertEquals(grown, strip.tiles[0].scaleX, 0.001f)
+        assertTrue(strip.tiles.drop(1).all { it.light == 0f && it.scaleX == 1f })
+        val first = scene
+        val views = strip.tiles.toList()
+        val places = views.map(::drawn)
+        show(tiles(8, 2))
+        assertSame(first, scene)
+        assertEquals("the same tiles", views, strip.tiles)
+        frames(100)
+        assertTrue("going: ${strip.tiles[0].light}", strip.tiles[0].light > 0f && strip.tiles[0].light < 1f)
+        assertTrue("coming: ${strip.tiles[1].light}", strip.tiles[1].light > 0f && strip.tiles[1].light < 1f)
+        frames(400)
+        assertEquals(0f, strip.tiles[0].light)
+        assertEquals(1f, strip.tiles[1].light)
+        assertEquals(1f, strip.tiles[0].scaleX, 0.001f)
+        assertEquals(grown, strip.tiles[1].scaleX, 0.001f)
+        assertEquals("nothing else moves", places, strip.tiles.map(::drawn))
+    }
+
+    @Test
+    fun moreTilesThanFitScrollAlongInTheDockWhichStaysPut() {
+        show(tiles(12, 1))
+        assertEquals(Rect(50, 784, 1870, 1014), place(scene.glassView))
+        assertEquals(0f, strip.scrolled)
+        show(tiles(12, 12))
+        frames(400)
+        lay()
+        assertTrue("scrolled along: ${strip.scrolled}", strip.scrolled > 0f)
+        val last = drawn(strip.tiles[11])
+        assertTrue("all of it, grown, is on the dock: $last", last.left - 17 >= 50 && last.right + 17 <= 1870)
+        assertEquals("at the end of the dock's row", 1830, last.right)
+        assertTrue("its name under it", kotlin.math.abs(last.centerX() - place(scene.heading!!).centerX()) <= 1)
+        assertEquals(Rect(50, 784, 1870, 1014), place(scene.glassView))
+        show(tiles(12, 1))
+        frames(400)
+        lay()
+        assertEquals("and back to the start", 0f, strip.scrolled)
+    }
+
+    @Test
+    fun withAPictureOfWhatWasBehindTheirStripIsCoveredWithItAndNothingElse() {
         show(tiles(8, 1))
         val under = scene.shade!!
         assertEquals(View.VISIBLE, under.visibility)
         assertEquals("exactly where theirs is", Rect(0, 810, SCREEN_W, SCREEN_H), place(under))
-        assertTrue("Home's picture of that piece of the screen", under.background != null)
-        assertEquals("and the dock floats on it", Rect(190, 749, 1730, 1036), place(scene.glassView))
+        assertTrue("what was behind it", under.background != null)
+        assertEquals("and the dock where it is", Rect(50, 784, 1870, 1014), place(scene.glassView))
     }
 
     @Test
-    fun overAnythingElseTheGlassIsOneSheetOverAllOfTheirStrip() {
-        show(tiles(8, 1, overHome = false))
+    fun withNoPictureTheGlassIsOneSheetOverAllOfTheirStrip() {
+        show(tiles(8, 1, pictured = false))
         val sheet = place(scene.glassView)
         assertTrue("off the screen's sides and foot, as theirs reaches them: $sheet", sheet.left < 0 && sheet.right > SCREEN_W && sheet.bottom > SCREEN_H)
-        assertEquals("up as far as the tiles need, and 6 dp over", 781, sheet.top)
+        assertEquals("from the dock's top, and 6 dp over", 784 - 12, sheet.top)
         assertEquals("nothing is drawn under it", null, scene.shade!!.background)
         assertEquals(Rect(0, 810, SCREEN_W, SCREEN_H), place(scene.shade!!))
-        val cells = strip.tiles.map(::drawn)
-        assertEquals("the same tiles, in its middle", SCREEN_W, cells.first().left + cells.last().right)
-        assertEquals(168, cells[0].width())
-        assertTrue("on the sheet and on the screen: $cells", cells.all { it.top >= sheet.top && it.bottom <= SCREEN_H })
-        // Home's picture comes a moment later, when it's Home that's behind: then it's the dock on Home.
+        assertEquals("the tiles where the dock's icons are", Rect(90, 824, 1830, 974), place(strip))
+        // The picture comes a moment later: then it's the dock.
         view.backdrop = home
         lay()
-        assertEquals(Rect(190, 749, 1730, 1036), place(scene.glassView))
+        assertEquals(Rect(50, 784, 1870, 1014), place(scene.glassView))
         assertTrue(scene.shade!!.background != null)
     }
 
@@ -533,52 +618,8 @@ class SkinViewTest {
         view.expect(SkinMenu.Layout.STRIP)
         lay()
         assertEquals(View.GONE, scene.shade!!.visibility)
-        assertEquals(null, scene.shade!!.background)
-        val dock = place(scene.glassView)
-        assertEquals("a dock in the middle, above the screen's foot", SCREEN_W, dock.left + dock.right)
-        assertEquals(1036, dock.bottom)
-    }
-
-    @Test
-    fun leftAndRightMoveTheFocusAlongTheTilesAndOnlyTheTileGrows() {
-        show(tiles(8, 1))
-        assertEquals(1f, strip.tiles[0].lit)
-        assertEquals(SkinTileView.FOCUS_SCALE, strip.tiles[0].square.scaleX)
-        assertTrue(strip.tiles.drop(1).all { it.lit == 0f && it.square.scaleX == 1f })
-        val first = scene
-        val views = strip.tiles.toList()
-        val places = views.map(::drawn)
-        show(tiles(8, 2))
-        assertSame(first, scene)
-        assertEquals("the same tiles", views, strip.tiles)
-        frames(100)
-        assertTrue("going: ${strip.tiles[0].lit}", strip.tiles[0].lit > 0f && strip.tiles[0].lit < 1f)
-        assertTrue("coming: ${strip.tiles[1].lit}", strip.tiles[1].lit > 0f && strip.tiles[1].lit < 1f)
-        frames(300)
-        assertEquals(0f, strip.tiles[0].lit)
-        assertEquals(1f, strip.tiles[1].lit)
-        assertEquals(1f, strip.tiles[0].square.scaleX)
-        assertEquals(SkinTileView.FOCUS_SCALE, strip.tiles[1].square.scaleX)
-        assertTrue(strip.tiles[1].focusedTile)
-        assertEquals("nothing else moves", places, strip.tiles.map(::drawn))
-    }
-
-    @Test
-    fun moreTilesThanFitScrollAlongInABarThatStopsGrowing() {
-        show(tiles(12, 1))
-        assertEquals("48 dp from each side of the screen", Rect(96, 749, 1824, 1036), place(scene.glassView))
-        assertEquals(0f, strip.scrolled)
-        show(tiles(12, 12))
-        frames(400)
-        lay()
-        assertTrue("scrolled along: ${strip.scrolled}", strip.scrolled > 0f)
-        val last = drawn(strip.tiles[11])
-        assertTrue("all of it is inside the bar: $last", last.left >= 96 + 28 && last.right <= 1824 - 28)
-        assertEquals(1f, strip.tiles[11].lit)
-        show(tiles(12, 1))
-        frames(400)
-        lay()
-        assertEquals("and back to the start", 0f, strip.scrolled)
+        assertEquals(Rect(50, 784, 1870, 1014), place(scene.glassView))
+        assertEquals(0f, scene.heading!!.alpha)
     }
 
     @Test
@@ -590,7 +631,6 @@ class SkinViewTest {
         assertEquals(1, view.sceneCount)
     }
 
-    // ---- A bar ----
     // ---- A bar ----
 
     @Test

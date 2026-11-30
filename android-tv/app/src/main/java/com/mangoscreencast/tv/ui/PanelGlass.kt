@@ -204,6 +204,9 @@ object PanelFrost {
         }
     }
 
+    /** `shot` (the screen, [WIDTH] px wide) frosted, as a panel's copy is; `shot` is used up. Off the main thread. */
+    internal fun frostOf(context: Context, shot: Bitmap): Bitmap = frost(context.applicationContext, shot)
+
     /** `shot` (the screen, small) frosted. The slow part: off the main thread. */
     private fun frost(context: Context, shot: Bitmap): Bitmap {
         val w = shot.width

@@ -16,6 +16,8 @@ import org.json.JSONException
 import org.json.JSONObject
 import com.mangoscreencast.tv.Settings
 import com.mangoscreencast.tv.shell.Pairing
+import com.mangoscreencast.tv.R
+import com.mangoscreencast.tv.ui.AppGrid
 import com.mangoscreencast.tv.ui.Canvas1440Layout
 import com.mangoscreencast.tv.ui.GearKeyService
 import com.mangoscreencast.tv.ui.PanelFrost
@@ -44,7 +46,8 @@ import java.util.concurrent.Executors
  * Mango's own screens that open one of these menus say so first ([expect]), and the glass is up before the
  * TV's menu is, so theirs is never seen opening. A menu the remote's own key opens (Hisense's quick menu) is
  * followed from the moment its window is put on screen, before it has the focus: that's heard at once, where
- * its taking the focus is heard late.
+ * its taking the focus is heard late. Hisense's own notice that one of its menus is coming (PanelNotifications)
+ * comes sooner still, before its window is seen at all, and the strip last drawn of it goes up on that.
  *
  * Mango Screen Cast's settings have Rebuilt TV menus to turn all this off (Settings.rebuiltTvMenus), and it's
  * left alone while Mango pairs with the TV (Pairing), which works the TV's settings itself.
@@ -66,6 +69,9 @@ class StockMenuSkin internal constructor(private val context: Context, private v
 
         /** A window of theirs among the windows on screen, in front or not yet; null for none. Off the main thread. */
         fun spot(): Spot?
+
+        /** A picture of the whole screen as it is, to `got` on any thread; null where there's none to be had. */
+        fun shoot(got: (Bitmap?) -> Unit)
     }
 
     /**
@@ -105,8 +111,20 @@ class StockMenuSkin internal constructor(private val context: Context, private v
     /** The screen behind a panel, frosted, when one of Mango's screens opened the menu ([expect]). */
     private var behind: Bitmap? = null
 
-    /** The page of Mango's that's behind one of Hisense's menus (Home), as it is: what a strip hides theirs with. */
+    /**
+     * What was behind one of Hisense's menus before it came, as it is: the page of Mango's behind it (Home), or the
+     * screen as it was when their notice came; what a strip hides theirs with. And that screen frosted: what
+     * the strip's glass is over when it isn't Home (over Home it's the wallpaper's, as the dock's is).
+     */
     private var backdrop: Bitmap? = null
+    private var stripFrost: Bitmap? = null
+
+    /** Home's app grid, its name and its dock's ends kept out of the way while the strip is drawn as its dock. */
+    private var quieted: java.lang.ref.WeakReference<AppGrid>? = null
+
+    /** When the remembered strip went up on their notice (0 when it didn't), and when their notice came. */
+    private var noticeDrawnAt = 0L
+    private var noticeAt = 0L
 
     /** Until when the glass waits for a menu that Mango opened; when a menu was last read. */
     private var expectUntil = 0L
@@ -293,7 +311,7 @@ class StockMenuSkin internal constructor(private val context: Context, private v
      */
     private fun drawRemembered(pkg: String) {
         if (view != null || !pkg.startsWith(HISENSE)) return
-        copyBehind()
+        copyBehind(clean = false)
         val menu = recall(pkg) ?: return
         expectUntil = clock() + EXPECT_MS
         main.removeCallbacks(expectEnd)
@@ -303,24 +321,95 @@ class StockMenuSkin internal constructor(private val context: Context, private v
     }
 
     /**
-     * Where one of Mango's own pages is what's behind their menu (Home, where the quick menu is mostly opened),
-     * takes that page's own picture, which has nothing of theirs in it: a strip draws it over the TV's strip,
-     * and its glass is frosted from it, as the dock's is over Home. Behind another app there's none to be had.
+     * One of Hisense's apps has said in a notification that one of its menus is coming (PanelNotifications): its
+     * window is seen about a third of a second later. So the strip last drawn for it goes up now, before their
+     * window can be seen, and what's behind is copied now, while nothing of theirs is in it; their window is
+     * waited for, over whatever app is in front, for [EXPECT_MS], and the drawing comes down if it doesn't come.
+     * Not when Mango is following a menu already or has opened one itself.
      */
-    private fun copyBehind() {
-        val page = Canvas1440Layout.onScreen() ?: return
+    fun onNotice(pkg: String) {
+        if (!wanted() || watching || view != null || expecting() || !pkg.startsWith(HISENSE) || pkg == HISENSE_LIVE_TV) return
+        try {
+            heard("their notice")
+            noticeAt = clock()
+            start()
+            spotted = true
+            theirApp = pkg
+            expectUntil = clock() + EXPECT_MS
+            main.removeCallbacks(expectEnd)
+            main.postDelayed(expectEnd, EXPECT_MS)
+            copyBehind(clean = true)
+            // Their strip isn't on screen yet, so there's none to cover: the dock alone, until it's read where it is.
+            val menu = recall(pkg)?.let { it.copy(bounds = SkinBounds.NONE) } ?: return
+            put { it.show(menu) }
+            if (view != null) noticeDrawnAt = clock()
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "couldn't answer their notice", e)
+            stop()
+        }
+    }
+
+    /**
+     * Copies what's behind their menu, to put round the strip's dock where their strip is. Over one of Mango's own
+     * pages (Home, where the quick menu is mostly opened) that's the page's own picture, which nothing of theirs is
+     * ever in: Home's name and dock's ends are put away first (AppGrid.quiet), and the copy taken once Home has
+     * been drawn without them. Over another app, a picture of the screen, only while their window can't be in it
+     * yet (`clean`: on their notice), and frosted for the strip's glass too.
+     */
+    private fun copyBehind(clean: Boolean) {
         val mine = session
         val screen = context.resources.displayMetrics
+        val page = Canvas1440Layout.onScreen()
+        if (page == null) {
+            if (clean) shootBehind(mine, screen.widthPixels, screen.heightPixels)
+            return
+        }
         try {
-            page.copy(screen.widthPixels / 2, screen.heightPixels / 2) { picture ->
-                if (mine == session && picture != null) {
-                    backdrop = picture
-                    view?.backdrop = picture
+            val grid = page.page?.findViewById<AppGrid>(R.id.app_grid)
+            if (grid != null) {
+                grid.quiet(true)
+                quieted = java.lang.ref.WeakReference(grid)
+            }
+            val copy = {
+                if (mine == session) {
+                    page.copy(screen.widthPixels / 2, screen.heightPixels / 2) { picture ->
+                        if (mine == session && picture != null) {
+                            backdrop = picture
+                            view?.backdrop = picture
+                        }
+                    }
                 }
             }
-            frostBehind()
+            // Once Home has drawn itself without them: the frame now, then the next.
+            if (grid == null) copy() else page.postOnAnimation { page.postOnAnimation { copy() } }
         } catch (e: RuntimeException) {
             Log.w(TAG, "couldn't copy the page behind their menu", e)
+        }
+    }
+
+    /** A picture of the screen as it is, before their window's in it: put round the strip's dock, and frosted for its glass. */
+    private fun shootBehind(mine: Int, width: Int, height: Int) {
+        val app = context.applicationContext
+        screen.shoot { full ->
+            if (full == null) return@shoot
+            var picture: Bitmap? = null
+            var frost: Bitmap? = null
+            try {
+                picture = Bitmap.createScaledBitmap(full, width / 2, height / 2, true)
+                val small = Bitmap.createScaledBitmap(full, PanelFrost.WIDTH, (PanelFrost.WIDTH.toFloat() * height / width).toInt().coerceAtLeast(1), true)
+                frost = PanelFrost.frostOf(app, if (small === full || small === picture) small.copy(Bitmap.Config.ARGB_8888, false) else small)
+                if (full !== picture) full.recycle()
+            } catch (t: Throwable) {
+                Log.w(TAG, "couldn't frost the screen behind their menu", t)
+            }
+            main.post {
+                if (mine == session) {
+                    backdrop = picture ?: backdrop
+                    stripFrost = frost ?: stripFrost
+                    view?.backdrop = backdrop
+                    view?.stripFrost = stripFrost
+                }
+            }
         }
     }
 
@@ -422,6 +511,12 @@ class StockMenuSkin internal constructor(private val context: Context, private v
         lastMenu = 0L
         behind = null
         backdrop = null
+        stripFrost = null
+        noticeAt = 0L
+        noticeDrawnAt = 0L
+        // Home's name and dock come back as they were.
+        quieted?.get()?.let { grid -> runCatching { grid.quiet(false) } }
+        quieted = null
         memory.forget()
         takeDown()
         if (watching) {
@@ -528,6 +623,13 @@ class StockMenuSkin internal constructor(private val context: Context, private v
         // Theirs is in front, or it's on screen and its turn to take the focus is waited for.
         val theirs = sight != null && (skinned(sight.front) || (sight.ahead && spotted && expecting(now)))
         val page = if (sight != null && theirs && !sight.keyboard && menu != null) memory.merge(menu) else null
+        // Their window has come: how long after their notice, and after the drawing that went up on it.
+        if (noticeAt != 0L && sight != null && (skinned(sight.front) || sight.ahead)) {
+            if (noticeDrawnAt != 0L) Log.i(TAG, "drew the remembered strip on their notice, ${now - noticeDrawnAt} ms before their window")
+            else Log.i(TAG, "their window came ${now - noticeAt} ms after their notice")
+            noticeAt = 0L
+            noticeDrawnAt = 0L
+        }
         say(
             "in front: ${sight?.front}, keyboard: ${sight?.keyboard}, tree: ${sight?.root != null}, menu: " +
                 (menu?.let { "${it.layout} '${it.title}' with ${it.items.size} items" } ?: "none") +
@@ -587,6 +689,7 @@ class StockMenuSkin internal constructor(private val context: Context, private v
                 // Its glass: the screen from before the menu opened, where Mango opened it, and Home's wallpaper.
                 made.behind = behind
                 made.backdrop = backdrop
+                made.stripFrost = stripFrost
                 PanelFrost.wallpaper(context) { frost -> made.wallpaper = frost }
             }
             draw(skin)
@@ -637,6 +740,17 @@ class StockMenuSkin internal constructor(private val context: Context, private v
 
     companion object {
         internal const val TAG = "StockMenuSkin"
+
+        /** The channel of the notification Hisense's menus' service puts up as one of them comes. */
+        const val HERALD_CHANNEL = "pageservice"
+
+        /**
+         * Whether a notification says one of Hisense's menus is coming: one of its apps' (not live TV's), from the
+         * service that puts its menus on screen (its own channel, or a running service's notice).
+         */
+        fun heralds(pkg: String?, channel: String?, flags: Int): Boolean =
+            pkg != null && pkg.startsWith(HISENSE) && pkg != HISENSE_LIVE_TV &&
+                (channel == HERALD_CHANNEL || flags and android.app.Notification.FLAG_FOREGROUND_SERVICE != 0)
 
         /** Where the last strip of each app is written down, and how long it's good for: a day. */
         const val KEPT = "skin"

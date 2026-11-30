@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.os.Process
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import com.mangoscreencast.tv.ui.skin.StockMenuSkin
 import java.lang.ref.WeakReference
 
 /**
@@ -26,6 +27,21 @@ class PanelNotifications : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         if (connected?.get() === this) connected = null
+    }
+
+    /**
+     * Hisense's menus (its quick menu, Picture, Sound) are put on screen by a service of theirs that says so in a
+     * notification a third of a second before its window is seen: Mango's drawing of the menu goes up on it
+     * (StockMenuSkin), so theirs isn't seen first. On the main thread, as every notification comes.
+     */
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        sbn ?: return
+        try {
+            if (!StockMenuSkin.heralds(sbn.packageName, sbn.notification?.channelId, sbn.notification?.flags ?: 0)) return
+            GearKeyService.connected()?.skin?.onNotice(sbn.packageName)
+        } catch (_: RuntimeException) {
+            // A notification is no reason for anything to fail.
+        }
     }
 
     class Item(val title: String, val text: String, private val intent: PendingIntent?) {
@@ -64,6 +80,8 @@ class PanelNotifications : NotificationListenerService() {
                 .filter { it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
                 .filter { importance(it) >= NotificationManager.IMPORTANCE_DEFAULT }
                 .filter { it.notification.flags and Notification.FLAG_FOREGROUND_SERVICE == 0 }
+                // Hisense's menus' own notice that one's coming (StockMenuSkin) is nothing to read.
+                .filter { it.notification.channelId != StockMenuSkin.HERALD_CHANNEL }
                 .sortedByDescending { it.postTime }
             val (system, others) = worth.partition { it.packageName == "android" }
             // The TV's own system services (uid 1000: Hisense's settings and the like) keep out of the list.
