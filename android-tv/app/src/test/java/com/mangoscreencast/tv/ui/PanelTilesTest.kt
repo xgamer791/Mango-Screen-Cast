@@ -84,9 +84,10 @@ class PanelTilesTest {
         uid: Int = 10_100,
         summary: Boolean = false,
         foreground: Boolean = false,
+        channel: String = "c",
     ): StatusBarNotification {
         val context = RuntimeEnvironment.getApplication()
-        val notification = Notification.Builder(context, "c").setSmallIcon(android.R.drawable.ic_dialog_info).apply {
+        val notification = Notification.Builder(context, channel).setSmallIcon(android.R.drawable.ic_dialog_info).apply {
             title?.let(::setContentTitle)
             text?.let(::setContentText)
             if (summary) setGroup("g").setGroupSummary(true)
@@ -110,6 +111,7 @@ class PanelTilesTest {
                 sbn(6, 500, "CustomSettings is running", "c", pkg = "com.vt.customsettings", uid = 1000),
                 sbn(7, 600, null, null),
                 sbn(8, 700, "Summary", "s", summary = true),
+                sbn(10, 800, "Quick menu", "q", pkg = "com.vt.customsettings", channel = "pageservice"),
             ),
         ) { if (it === low) android.app.NotificationManager.IMPORTANCE_LOW else android.app.NotificationManager.IMPORTANCE_DEFAULT }
         assertEquals(listOf("Wireless debugging connected", "Developer options enabled"), listed.cards.map { it.title })

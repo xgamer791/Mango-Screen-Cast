@@ -24,6 +24,9 @@ object SkinGlyphs {
         listOf("channel", "tv") to R.drawable.ic_lucide_tv_minimal,
     )
 
+    /** Every glyph a tile can have. */
+    val glyphs: List<Int> get() = GLYPHS.map { it.second } + R.drawable.ic_lucide_sliders_horizontal
+
     /** The glyph for a tile called `name`. */
     fun of(name: String): Int {
         val words = name.lowercase()

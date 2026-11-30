@@ -255,6 +255,35 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     private fun focusMoved(item: AppleTvCard) {
         focusedItem = item
         glideTo(scrollFor(item))
+        if (quiet) return
+        dockEnds(item)
+        name(item)
+    }
+
+    /** Whether Home's dock is covered by one of the TV's menus drawn as it ([quiet]). */
+    private var quiet = false
+
+    /**
+     * One of the TV's menus is drawn as Home's own dock over it (ui/skin/StockMenuSkin, Hisense's quick menu):
+     * the focused app's name goes, and the dock's ends come in, at once, so the copy Mango takes of Home to put
+     * round that dock has neither, and no name shows beside the menu's own. Given back (`on` false), the name
+     * and the ends come again as the focus has them.
+     */
+    fun quiet(on: Boolean) {
+        if (quiet == on) return
+        quiet = on
+        title.animate().cancel()
+        if (on) {
+            title.alpha = 0f
+            growing?.cancel()
+            growing = null
+            growLeft = 0f
+            growRight = 0f
+            layoutDock()
+            invalidate()
+            return
+        }
+        val item = focusedItem?.takeIf { it.isFocused } ?: return
         dockEnds(item)
         name(item)
     }
