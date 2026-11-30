@@ -93,6 +93,24 @@ class AppGridWidgetsTest {
     }
 
     @Test
+    fun rowsOfAppsAreAllAsFarApart() {
+        val grid = grid(24)
+        // The dock's icons end 41 dp over the first row's, and each row of apps is 41 dp over the next.
+        val tops = listOf(0, 6, 12, 18).map { box(grid.tiles[it])[1] }
+        assertEquals(listOf(412f, 528f, 644f, 760f), tops)
+        assertEquals(listOf(41f, 41f, 41f), tops.zipWithNext { above, under -> under - above - AppleTv.ICON_H })
+    }
+
+    @Test
+    fun onlyARowWithAWidgetKeepsMoreRoomUnderIt() {
+        val grid = grid(20, widget("widget:SPURS", MEDIUM, 0, 2))
+        // Row 1 is apps alone, so row 2 is 116 dp under it; row 2 holds a widget, 125 dp tall, so row 3 is 130 under.
+        assertEquals(listOf(x(0), 644f, 274f, 125f), box(item(grid, "widget:SPURS")))
+        assertEquals(listOf(x(2), 644f), box(item(grid, "t12")).take(2))
+        assertEquals(listOf(x(0), 774f), box(item(grid, "t16")).take(2))
+    }
+
+    @Test
     fun widgetsInTheRowsSitOnTheirRowsTop() {
         val grid = grid(14, widget("widget:WEATHER", LARGE, 0, 1), widget("widget:SPURS", MEDIUM, 2, 2))
         assertEquals(listOf(392f, 115f), dock(grid))
@@ -199,9 +217,9 @@ class AppGridWidgetsTest {
     fun aFocusedLargeIsScrolledWhollyOnScreen() {
         val grid = grid(20, widget("widget:WEATHER", LARGE, 0, 2))
         val large = item(grid, "widget:WEATHER")
-        // A tile in row 2 needs only the dock at the top; the Large's bottom needs a row more.
+        // A tile in row 2 needs only the dock at the top; the Large's bottom needs a row more: row 1, of apps alone.
         assertEquals((AppGrid.GRID_SCROLL * dp).roundToInt(), grid.scrollFor(2))
-        assertEquals(((AppGrid.GRID_SCROLL + AppleTv.ROW_PITCH) * dp).roundToInt(), grid.scrollFor(large))
+        assertEquals(((AppGrid.GRID_SCROLL + AppleTv.UNDER_DOCK_PITCH) * dp).roundToInt(), grid.scrollFor(large))
         large.requestFocus()
         frames(AppGrid.GLIDE_MS + 200)
         assertEquals(grid.scrollFor(large), grid.scrollY)

@@ -64,10 +64,19 @@ object AppleTv {
     /**
      * The first row under the dock starts 1056 pt down, 82 pt under the dock's icons, so its top 24 pt (16% of its
      * icons) shows at the foot of the screen, as on Apple's Home in its photos of tvOS 26 (measured on two: the
-     * dock's icons at 412 dp there too, the row under them from 527.7 and 528.2 dp). The rows after it are the
-     * grid's [ROW_PITCH] apart.
+     * dock's icons at 412 dp there too, the row under them from 527.7 and 528.2 dp).
      */
     const val UNDER_DOCK_TOP = 528f
+
+    /**
+     * The rows under the dock are as far apart as the first of them is under the dock's icons, 41 dp, so every gap
+     * between Home's rows of apps is the same (Chris, with a photo of Home, its last row 55 dp under the row
+     * before and that one 41 dp under the dock's: "make the gap between rows equal, the last row has a large gap").
+     * Only a row with a widget in it keeps the grid's [ROW_PITCH] to the next: a widget is 125 dp tall, taller
+     * than this gap leaves room for.
+     */
+    const val UNDER_DOCK_GAP = UNDER_DOCK_TOP - DOCK_ROW_TOP - ICON_H
+    const val UNDER_DOCK_PITCH = ICON_H + UNDER_DOCK_GAP
 
     /** The dock's glass reaches 40 pt round its icons, its corners 70 pt: the icons' 30 and its 40, concentric. */
     const val DOCK_PADDING = 20f

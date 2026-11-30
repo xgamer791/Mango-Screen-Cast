@@ -22,7 +22,6 @@ import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
 import com.mangoscreencast.tv.R
 import com.mangoscreencast.tv.ui.home.HomeGrid
-import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
@@ -89,6 +88,9 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     /** Every item in reading order, and the cells each takes (HomeGrid). */
     private var reading: List<AppleTvCard> = emptyList()
     private val cells = HashMap<AppleTvCard, HomeGrid.Item>()
+
+    /** The rows under the dock with a widget in them: the next row is further under one of these ([pitchAfter]). */
+    private var widgetRows: Set<Int> = emptySet()
 
     /** The grid's app tiles in Home's order: the dock's first. */
     val tiles: List<AppleTvCard> get() = apps
@@ -192,6 +194,7 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         val widgets = placedWidgets.map { it.placed }
         val layout = HomeGrid.place(widgets, apps.indices.map { "$APP$it" })
         layout.widgets.forEachIndexed { i, placed -> placedWidgets[i].placed = placed }
+        widgetRows = layout.widgets.flatMapTo(HashSet()) { it.row until it.row + it.rows }
         val byKey = placedWidgets.associateBy({ it.placed.key }, { it.card })
         cells.clear()
         reading = layout.items.map { item ->
@@ -228,8 +231,23 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         return PointF((x * dp).roundToInt().toFloat(), (y * dp).roundToInt().toFloat())
     }
 
-    /** A row under the dock's top in dp: the first just peeking at the foot of the screen (AppleTv.UNDER_DOCK_TOP). */
-    private fun rowTop(row: Int) = AppleTv.UNDER_DOCK_TOP + (row - 1) * AppleTv.ROW_PITCH
+    /**
+     * A row under the dock's top in dp: the first just peeking at the foot of the screen (AppleTv.UNDER_DOCK_TOP),
+     * each one after as far under the row before as that one's [pitchAfter].
+     */
+    private fun rowTop(row: Int): Float {
+        var top = AppleTv.UNDER_DOCK_TOP
+        for (above in 1 until row) top += pitchAfter(above)
+        return top
+    }
+
+    /**
+     * How far the row under row `row` starts under its top, in dp. Under a row of apps alone, as far as the first
+     * row is under the dock's (AppleTv.UNDER_DOCK_PITCH), so the gaps between Home's rows of apps are all the same.
+     * Under a row with a widget in it, the grid's whole pitch: a widget is taller than an icon, and a Large's
+     * second row has to be where its lower half is.
+     */
+    private fun pitchAfter(row: Int) = if (row in widgetRows) AppleTv.ROW_PITCH else AppleTv.UNDER_DOCK_PITCH
 
     private fun spots(): Map<AppleTvCard, PointF> {
         val tallest = dockTallest()
@@ -313,8 +331,11 @@ class AppGrid @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         if (row <= 0) return 0
         val page = (if (height > 0) height else resources.displayMetrics.heightPixels) / dp
         val bottom = rowTop(row) + below + BOTTOM_SAFE
-        val rows = max(0f, ceil((bottom - gridScroll() - page) / AppleTv.ROW_PITCH))
-        return ((gridScroll() + rows * AppleTv.ROW_PITCH) * dp).roundToInt()
+        // The rows under the dock go off the top one at a time, each by as much as the next one is under it.
+        var scroll = gridScroll()
+        var gone = 1
+        while (bottom - scroll > page) scroll += pitchAfter(gone++)
+        return (scroll * dp).roundToInt()
     }
 
     /**
