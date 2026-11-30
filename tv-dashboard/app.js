@@ -48,8 +48,8 @@
   const cap = w => w[0] + w.slice(1).toLowerCase();
   const KEEP = /^(NBA|NFL|NHL|MLB|WWE|UFC|PGA|GTA|RPG|MMO|FPS|RTS|DLC|USA|III|VII|VIII|XIII)$/;
   const pretty = n => {
-    n = String(n || '').replace(/[™®©]/g, '').replace(/\s+-\s+(Standard|Cross-Gen|Elite|Deluxe).*$/i, '').replace(/\s+Standard Edition$/i, '')
-      .replace(/\s+(for PC|PC)$/i, '').replace(/\s+\(PC\)$/i, '').trim();
+    n = String(n || '').replace(/[™®©]/g, '').replace(/\s+[-–—:]\s+(Standard|Cross-Gen|Elite|Deluxe|Phantom|Ultimate|Premium|Gold).*$/i, '').replace(/\s+Standard Edition$/i, '')
+      .replace(/\s+(for PC|PC)$/i, '').replace(/\s+\(PC\)$/i, '').replace(/\s*[-–—:]\s*$/, '').trim();
     return n === n.toUpperCase() ? n.replace(/[A-Z][A-Z']+/g, cap) : n.replace(/[A-Z][A-Z']{2,}/g, w => KEEP.test(w) ? w : cap(w));
   };
 
@@ -62,7 +62,7 @@
     try {
       const d = await getJson('demo.json'), now = Math.floor(Date.now() / 1000);
       for (const g of d.library.games) if (g.lastPlayed) g.lastPlayed = now - g.lastPlayed * 3600;
-      for (const k of Object.keys(d.stores)) d.stores[k].forEach((items, i) => { shelves[k + ':' + i] = { items }; });
+      for (const k of Object.keys(d.stores)) d.stores[k].forEach((items, i) => { shelves[k + ':' + i] = { items: items.map(g => ({ shop: k, ...g })) }; });
       DEMO = true;
       setLibrary(d.library);
       S.goat = 'ready';
@@ -131,11 +131,13 @@
         <div class="grid">${list.map((g, i) => posterCard(art(g.cover), g.name, libMeta(g), `data-id="g-${g.key}" data-play="${g.key}" data-amb="${art(g.amb)}" ${i === 0 ? 'data-first' : ''}`)).join('')}</div></div></div>`;
     },
     launch() {
-      const g = LIB.find(x => x.key === S.game) || SORTED[0];
-      if (!g) return '';
-      return `<img class="art" src="${art(g.hero)}" alt=""><div class="dim"></div>
-        <div class="center"><div class="poster"><div class="ph"><img src="${art(g.cover)}" alt=""></div></div><h1>${esc(g.name)}</h1>
-          <div class="starting lg on-dark">${S.note ? esc(S.note) : `<span class="spin"></span>Starting on ${esc(S.lib && S.lib.host || 'GOAT')}`}</div></div>`;
+      const o = !S.game && S.opening, g = o ? null : LIB.find(x => x.key === S.game) || SORTED[0];
+      if (!o && !g) return '';
+      const pic = o ? o.pic : art(g.hero), cover = o ? o.poster : art(g.cover), name = o ? o.name : g.name, host = esc(S.lib && S.lib.host || 'GOAT');
+      const doing = o ? (o.kind === 'xbox' ? 'Opening the Xbox app on ' + host : 'Opening Steam on ' + host) : 'Starting on ' + host;
+      return `<img class="art" src="${esc(pic)}" alt=""><div class="dim"></div>
+        <div class="center"><div class="poster"><div class="ph"><img src="${esc(cover)}" alt=""></div></div><h1>${esc(name)}</h1>
+          <div class="starting lg on-dark">${S.note ? esc(S.note) : `<span class="spin"></span>${doing}`}</div></div>`;
     },
     gamepass() { return shop('gamepass'); },
     steam() { return shop('steam'); },
@@ -167,15 +169,20 @@
     },
   };
 
-  // ---- the two stores: their own public lists, to look through from the couch ----
+  // ---- the two stores: their own public lists, every one a row, to look through from the couch ----
   const proxy = url => getJson('proxy?u=' + encodeURIComponent(url));
   const SHOPS = {
     gamepass: { title: 'Game Pass', mark: 'brand-xbox', rows: [['Most popular', 'a884932a-f02b-40c8-a903-a008c23b1df1'], ['Recently added', '163cdff5-442e-4957-97f5-1050a3546511'],
-      ['Coming soon', '4165f752-d702-49c8-886b-fb57936f6bae'], ['Leaving soon', '393f05bf-e596-4ef6-9487-6d4fa0eab987']] },
-    steam: { title: 'Steam', mark: 'brand-steam', rows: [['Top sellers', 'topsellers'], ['Specials', 'specials'], ['New and trending', 'popularnew'], ['Popular upcoming', 'popularcomingsoon']] },
+      ['Coming soon', '4165f752-d702-49c8-886b-fb57936f6bae'], ['EA Play', '1d33fbb9-b895-4732-a8ca-a55c8b99fa2c'], ['Bethesda', '79fe89cf-f6a3-48d4-af6c-de4482cf4a51'],
+      ['Leaving soon', '393f05bf-e596-4ef6-9487-6d4fa0eab987']] },
+    steam: { title: 'Steam', mark: 'brand-steam', rows: [['Top sellers', 'topsellers'], ['Specials', 'specials'], ['Most played', 'played'], ['Free to play', 'free'],
+      ['New releases', 'new_releases'], ['Coming soon', 'coming_soon']] },
   };
   const shelves = {};       // 'steam:0' → { items } | { error } | { loading }
   let pcGames = null;
+  // A store's release year; a placeholder date (the Microsoft Store's 9998) is none.
+  const year = t => { const d = t ? new Date(t) : null, y = d && !isNaN(d) ? d.getFullYear() : 0; return y > 1980 && y <= new Date().getFullYear() + 3 ? y : ''; };
+  const words = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, s.lastIndexOf(' ', n)) + '…' : s; };
 
   async function gamepassRow(list) {
     const ids = async id => (await proxy(`https://catalog.gamepass.com/sigls/v2?id=${id}&language=en-us&market=US`)).filter(x => x.id).map(x => x.id);
@@ -184,12 +191,12 @@
     let all = await ids(list);
     const onPc = all.filter(x => pc.has(x));
     if (onPc.length >= 6) all = onPc;
-    all = all.slice(0, 12);
+    all = all.slice(0, 14);
     if (!all.length) return [];
     const got = (await proxy(`https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=${all.join(',')}&market=US&languages=en-US`)).Products || [];
     const by = Object.fromEntries(got.map(p => [p.ProductId, p]));
     return all.map(id => by[id]).filter(Boolean).map(p => {
-      const lp = p.LocalizedProperties && p.LocalizedProperties[0] || {};
+      const lp = p.LocalizedProperties && p.LocalizedProperties[0] || {}, mp = p.MarketProperties && p.MarketProperties[0] || {};
       const img = (purposes, w, h) => {
         for (const want of purposes) {
           const hit = (lp.Images || []).find(i => i.ImagePurpose === want);
@@ -197,34 +204,48 @@
         }
         return '';
       };
-      return { id: p.ProductId, name: pretty(lp.ProductTitle), poster: img(['Poster', 'BoxArt'], 360, 540), hero: img(['SuperHeroArt', 'Hero'], 1920, 1080),
-        line: esc(p.Properties && p.Properties.Category || 'Game'), lead: 'Included', sub: 'with Game Pass' };
+      const category = p.Properties && p.Properties.Category || 'Game';
+      return { shop: 'gamepass', id: p.ProductId, name: pretty(lp.ProductTitle), poster: img(['Poster', 'BoxArt'], 360, 540), hero: img(['SuperHeroArt', 'Hero', 'TitledHeroArt'], 1920, 1080),
+        line: esc(category), lead: 'Included', sub: 'with Game Pass', dev: lp.DeveloperName || lp.PublisherName || '', kind: category,
+        year: year(mp.OriginalReleaseDate), blurb: words(lp.ShortDescription || lp.ProductDescription, 300) };
     }).filter(i => i.poster);
   }
 
+  // Steam's lists from its own charts and front page (its search page answers too few askings from one home).
+  let featured = null, charts = null;
   async function steamRow(list) {
     let ids;
-    if (list === 'specials') ids = (((await proxy('https://store.steampowered.com/api/featuredcategories?cc=us&l=en')).specials || {}).items || []).filter(x => x.type === 0).map(x => String(x.id));
-    else ids = [...((await proxy(`https://store.steampowered.com/search/results/?query&start=0&count=30&filter=${list}&category1=998&infinite=1&cc=us&l=english`)).results_html || '').matchAll(/data-ds-appid="(\d+)"/g)].map(m => m[1]);
-    ids = [...new Set(ids)].slice(0, 18);
+    if (list === 'topsellers') ids = ((await proxy('https://api.steampowered.com/IStoreTopSellersService/GetWeeklyTopSellers/v1/?input_json='
+      + encodeURIComponent(JSON.stringify({ context: { language: 'english', country_code: 'US' }, page_count: 40 })))).response || {}).ranks || [];
+    else if (list === 'played' || list === 'free') ids = ((await (charts = charts || proxy('https://api.steampowered.com/ISteamChartsService/GetMostPlayedGames/v1/'))).response || {}).ranks || [];
+    else ids = (((await (featured = featured || proxy('https://store.steampowered.com/api/featuredcategories?cc=us&l=en')))[list] || {}).items || []).filter(x => x.type === 0);
+    ids = [...new Set(ids.map(x => String(x.appid || x.id)))].slice(0, list === 'free' ? 60 : 24);
     if (!ids.length) return [];
-    const input = { ids: ids.map(a => ({ appid: Number(a) })), context: { language: 'english', country_code: 'US', steam_realm: 1 },
-      data_request: { include_assets: true, include_basic_info: true, include_release: true, include_reviews: true } };
-    const got = ((await proxy('https://api.steampowered.com/IStoreBrowseService/GetItems/v1?input_json=' + encodeURIComponent(JSON.stringify(input)))).response || {}).store_items || [];
+    const got = [];
+    for (let k = 0; k < ids.length; k += 30) {
+      const input = { ids: ids.slice(k, k + 30).map(a => ({ appid: Number(a) })), context: { language: 'english', country_code: 'US', steam_realm: 1 },
+        data_request: { include_assets: true, include_basic_info: true, include_release: true, include_reviews: true } };
+      got.push(...(((await proxy('https://api.steampowered.com/IStoreBrowseService/GetItems/v1?input_json=' + encodeURIComponent(JSON.stringify(input)))).response || {}).store_items || []));
+    }
     const by = Object.fromEntries(got.map(i => [String(i.appid), i]));
     const out = [];
     for (const id of ids) {
       const it = by[id], a = it && it.assets;
       if (!it || it.type !== 0 || it.is_adult_only || (it.content_descriptorids || []).some(d => d === 3 || d === 4)) continue;
       if (!a || !a.asset_url_format || !(a.library_capsule || a.library_capsule_2x)) continue;
+      if (list === 'free' && !it.is_free) continue;
       const url = f => f ? 'https://shared.akamai.steamstatic.com/store_item_assets/' + a.asset_url_format.replace('${FILENAME}', f) : '';
-      const buy = it.best_purchase_option || {}, off = buy.discount_pct || 0;
-      const soon = it.is_coming_soon || (it.release && it.release.is_coming_soon);
-      out.push({ id, name: pretty(it.name), poster: url(a.library_capsule || a.library_capsule_2x), hero: url(a.library_hero || a.library_hero_2x),
+      const buy = it.best_purchase_option || {}, off = buy.discount_pct || 0, rel = it.release || {};
+      const soon = !!(it.is_coming_soon || rel.is_coming_soon);
+      const info = it.basic_info || {};
+      out.push({ shop: 'steam', id, name: pretty(it.name), poster: url(a.library_capsule || a.library_capsule_2x), hero: url(a.library_hero || a.library_hero_2x),
         line: off ? `${esc(buy.formatted_final_price)}<span class="off">−${off}%</span>` : it.is_free ? 'Free to play' : buy.formatted_final_price ? esc(buy.formatted_final_price) : soon ? 'Coming soon' : 'On Steam',
         lead: off ? `Save ${off}%` : it.is_free ? 'Free to play' : buy.formatted_final_price || (soon ? 'Coming soon' : ''), sub: off ? `Now ${buy.formatted_final_price}` : 'on Steam', deal: !!off,
+        price: buy.formatted_final_price || '', was: off ? buy.formatted_original_price || '' : '', free: !!it.is_free, soon,
+        dev: (info.developers && info.developers[0] && info.developers[0].name) || (info.publishers && info.publishers[0] && info.publishers[0].name) || '',
+        year: rel.steam_release_date ? new Date(rel.steam_release_date * 1000).getFullYear() : '', blurb: words(info.short_description, 300),
         review: (label => /^No /.test(label) ? '' : label)(it.reviews && it.reviews.summary_filtered && it.reviews.summary_filtered.review_score_label || '') });
-      if (out.length >= 12) break;
+      if (out.length >= 14) break;
     }
     return out;
   }
@@ -237,27 +258,86 @@
       .then(() => { if (S.screen === id) remount(); });
   }
 
+  // What a store's game is to GOAT: already there (Play), in the Steam library or free (Install), or to be bought.
+  const steamOwns = id => !!(S.lib && (S.lib.steamOwned || []).map(String).includes(String(id)));
+  function verdict(g) {
+    const host = S.lib && S.lib.host || 'GOAT', mine = owned(g.name);
+    if (mine) return { act: 'play', key: mine.key, label: 'Play', note: 'On ' + host };
+    if (g.shop === 'gamepass') return g.year && g.year > new Date().getFullYear() ? { act: 'store', kind: 'xbox', label: 'View on ' + host, note: 'Coming to Game Pass' }
+      : { act: 'store', kind: 'xbox', label: 'Install on ' + host, note: 'Included with Game Pass' };
+    if (steamOwns(g.id)) return { act: 'store', kind: 'steam-install', label: 'Install on ' + host, note: 'In your Steam library' };
+    if (g.free) return { act: 'store', kind: 'steam-install', label: 'Install on ' + host, note: 'Free to play' };
+    if (g.soon) return { act: 'store', kind: 'steam-store', label: 'View on ' + host, note: 'Coming soon' };
+    return { act: 'store', kind: 'steam-store', label: 'Buy on ' + host, note: g.was ? g.price + ', was ' + g.was : g.price || 'On Steam' };
+  }
+  const gameAt = (shop, row, i) => ((shelves[shop + ':' + row] || {}).items || [])[i];
+
   function shop(id) {
-    const def = SHOPS[id], at = S.shelf[id], cur = shelves[id + ':' + at] || {}, first = shelves[id + ':0'] || {};
-    setTimeout(() => { loadShelf(id, 0); loadShelf(id, at); }, 0);
-    const f = (first.items || []).find(i => i.hero) || (first.items || [])[0];
-    const mine = i => owned(i.name);
+    const def = SHOPS[id];
+    setTimeout(() => def.rows.forEach((r, i) => loadShelf(id, i)), 0);
+    const first = shelves[id + ':0'] || {};
+    const fi = Math.max(0, (first.items || []).findIndex(i => i.hero)), f = (first.items || [])[fi];
     // The banner's picture comes through the host, so the page may read how bright it is (for the glass on it).
     const big = f && (DEMO ? f.hero || f.poster : 'img?u=' + encodeURIComponent(f.hero || f.poster));
+    const v = f && verdict(f);
     const banner = f
-      ? `<div class="feature" data-amb="${esc(big)}"><img src="${esc(big)}" alt="">
+      ? `<div class="feature f" data-first data-id="feat" data-open="${id}:0:${fi}" data-amb="${esc(big)}"><img src="${esc(big)}" alt="">
           <div class="foot lg tray" data-adapt=".feature > img|.01,.70,.99,.97"><div class="txt"><div class="eyebrow">${esc(def.rows[0][0])}${f.review ? ' · ' + esc(f.review) : ''}</div><h2>${esc(f.name)}</h2></div>
-            ${mine(f) ? `<div class="deal"><b>In your library</b>on ${esc(S.lib && S.lib.host || 'GOAT')}</div><div class="btn f" data-id="feat" data-play="${mine(f).key}">${icon('play', 22, 2, true)}Play</div>`
-              : `<div class="deal"><b class="${f.deal ? 'off' : ''}">${esc(f.lead)}</b>${esc(f.sub)}</div>`}</div></div>`
+            <div class="deal"><b class="${f.deal ? 'off' : ''}">${esc(v.note)}</b>${esc(f.dev)}</div><div class="go">${esc(v.label)}${icon('chevron-right', 22, 2.2)}</div></div></div>`
       : `<div class="feature sk"></div>`;
-    const cards = cur.items
-      ? (cur.items.length ? cur.items.slice(0, 12).map(i => posterCard(i.poster, i.name, mine(i) ? `${icon('check', 15, 2.6)}In your library` : i.line, `data-id="s-${i.id}" ${mine(i) ? `data-play="${mine(i).key}"` : ''}`)).join('')
-        : `<div class="gone">Nothing on this list right now.</div>`)
-      : cur.error ? `<div class="gone">${esc(def.title)} isn't answering. <span class="btn lg f" data-id="again" data-act="shelf-again" style="margin-left:18px">${icon('refresh-cw', 22, 2.2)}Try again</span></div>`
-      : Array.from({ length: 8 }, () => `<div class="poster sk"></div>`).join('');
-    return `<div class="page"><div class="title"><span class="brand">${icon(def.mark, 46)}</span>${def.title}</div>${banner}
-      <div class="shelf">${seg('shelf', def.rows.map((r, i) => [i, r[0]]), at, 'lg f', 'data-first data-id="shelf"')}
-        <div class="clip"><div class="rowx" data-scroll="x">${cards}</div></div></div></div>`;
+    const host = esc(S.lib && S.lib.host || 'GOAT');
+    const rows = def.rows.map(([title], r) => {
+      const sh = shelves[id + ':' + r] || {};
+      const cards = sh.items
+        ? (sh.items.length ? sh.items.map((g, i) => posterCard(g.poster, g.name, owned(g.name) ? `${icon('check', 15, 2.6)}On ${host}` : g.line, `data-id="s-${r}-${g.id}" data-open="${id}:${r}:${i}"`)).join('')
+          : `<div class="gone">Nothing on this list right now.</div>`)
+        : sh.error ? `<div class="gone">${esc(def.title)} isn't answering. <span class="btn lg f" data-id="again-${r}" data-act="shelf-again" data-row="${r}">${icon('refresh-cw', 22, 2.2)}Try again</span></div>`
+        : Array.from({ length: 8 }, () => `<div class="poster sk"></div>`).join('');
+      return `<section class="srow"><h3>${esc(title)}</h3><div class="clip"><div class="rowx" data-scroll="x">${cards}</div></div></section>`;
+    }).join('');
+    return `<div class="page shop"><div class="scroll" data-scroll="y" data-top="150"><div class="title"><span class="brand">${icon(def.mark, 46)}</span>${def.title}</div>${banner}
+      <div class="rows">${rows}</div></div></div>`;
+  }
+
+  // ---- a game's card, over the page: its picture, what it is, and the one thing to do with it ----
+  function sheet() {
+    const g = S.sheet && gameAt(S.sheet.shop, S.sheet.row, S.sheet.i);
+    if (!g) return '';
+    const v = verdict(g), host = S.lib && S.lib.host || 'GOAT';
+    const pic = g.hero || g.poster;
+    const bits = [g.shop === 'gamepass' ? 'Game Pass' : 'Steam', g.shop === 'gamepass' ? g.kind : g.review, g.dev, g.year].filter(Boolean);
+    const how = v.act === 'play' ? `It starts on ${host} and streams here.`
+      : v.kind === 'xbox' ? `Opens it in the Xbox app on ${host}, streamed here: press Install there with your controller. It keeps downloading after you leave.`
+      : v.kind === 'steam-install' ? `Opens Steam's install on ${host}, streamed here: press Install there with your controller. It keeps downloading after you leave.`
+      : `Opens its page in Steam on ${host}, streamed here, to buy it with your controller; it installs from there.`;
+    const button = v.act === 'play'
+      ? `<div class="btn f" data-first data-id="sheet-go" data-play="${v.key}">${icon('play', 22, 2, true)}Play</div>`
+      : `<div class="btn f" data-first data-id="sheet-go" data-act="store" data-kind="${v.kind}" data-sid="${esc(g.id)}">${icon(v.label.startsWith('View') ? 'arrow-up-right' : 'download', 22, 2.2)}${esc(v.label)}</div>`;
+    return `<div id="sheet"><div class="scrim"></div><div class="panel lg card">
+      <div class="art"><img src="${esc(pic)}" alt=""></div>
+      <div class="info"><div class="eyebrow">${bits.map(esc).join(' · ')}</div><h1>${esc(g.name)}</h1>
+        ${g.blurb ? `<p>${esc(g.blurb)}</p>` : ''}
+        ${S.note ? `<div class="say">${esc(S.note)}</div>` : ''}
+        <div class="acts">${button}<div class="btn lg f" data-id="sheet-close" data-act="close">Close</div><div class="state"><b>${esc(v.note)}</b>${esc(how)}</div></div></div></div></div>`;
+  }
+
+  // Opens a store's game on GOAT, in a stream of GOAT's own store (its Store app in Sunshine).
+  function storeOpen(kind, id) {
+    const g = S.sheet && gameAt(S.sheet.shop, S.sheet.row, S.sheet.i);
+    if (!g) return;
+    let said;
+    if (!TV) said = 'desk';
+    else if (typeof window.Mango.store !== 'function') said = 'old';
+    else said = window.Mango.store(kind, String(id), g.name);
+    trace('store ' + kind + ' ' + id + ': ' + said);
+    if (said === 'ok') {
+      S.opening = { name: g.name, pic: g.hero || g.poster, poster: g.poster, kind };
+      S.back = S.screen; S.screen = 'launch'; S.game = null; S.note = '';
+      return mount();
+    }
+    S.note = { desk: 'On the TV this opens it on GOAT.', old: 'Mango needs its update for this; it comes by itself in a few minutes.',
+      'no-store': "GOAT's store isn't set up for streaming yet.", 'no-moonlight': "Moonlight isn't on this TV." }[said] || "GOAT didn't take it: " + said;
+    mount('[data-id="sheet-go"]');
   }
 
   // A little picture of the page for the theme picker.
@@ -337,22 +417,22 @@
 
   // A list longer than the screen moves so that what has the focus is on it.
   function reveal(el) {
-    const sc = el.closest('[data-scroll]');
-    if (!sc) return;
-    let at = 0, shift = Number(sc.dataset.shift || 0);
-    const x = sc.dataset.scroll === 'x';
-    for (let n = el; n && n !== sc; n = n.offsetParent) at += x ? n.offsetLeft : n.offsetTop;
-    if (x) {
-      if (at + el.offsetWidth - shift > 1640) shift = at + el.offsetWidth - 1640;
-      if (at - shift < 0) shift = at;
-    } else {
-      const room = el.classList.contains('poster') ? 100 : 24;
-      if (at + el.offsetHeight + room - shift > 1066) shift = at + el.offsetHeight + room - 1066;
-      if (at - shift < 130) shift = Math.max(0, at - 226);
+    for (let sc = el.closest('[data-scroll]'); sc; sc = sc.parentElement && sc.parentElement.closest('[data-scroll]')) {
+      let at = 0, shift = Number(sc.dataset.shift || 0);
+      const x = sc.dataset.scroll === 'x';
+      for (let n = el; n && n !== sc; n = n.offsetParent) at += x ? n.offsetLeft : n.offsetTop;
+      if (x) {
+        if (at + el.offsetWidth - shift > 1640) shift = at + el.offsetWidth - 1640;
+        if (at - shift < 0) shift = at;
+      } else {
+        const room = el.classList.contains('poster') ? 100 : 24, top = Number(sc.dataset.top || 226);
+        if (at + el.offsetHeight + room - shift > 1066) shift = at + el.offsetHeight + room - 1066;
+        if (at - shift < 130) shift = Math.max(0, at - top);
+      }
+      sc.dataset.shift = shift;
+      sc.classList.toggle('scrolled', shift > 0);
+      sc.style.transform = x ? `translateX(${-shift}px)` : `translateY(${-shift}px)`;
     }
-    sc.dataset.shift = shift;
-    sc.classList.toggle('scrolled', shift > 0);
-    sc.style.transform = x ? `translateX(${-shift}px)` : `translateY(${-shift}px)`;
   }
 
   function setFocus(el) {
@@ -374,10 +454,12 @@
     stage.classList.toggle('solid', S.solid);
     const html = (VIEWS[S.screen] || VIEWS.home)();
     document.documentElement.classList.add('still');
-    $('#screens').innerHTML = `<section class="screen show" id="${S.screen}">${html}</section>`;
+    $('#screens').innerHTML = `<section class="screen show" id="${S.screen}">${html}</section>${S.sheet ? sheet() : ''}`;
+    stage.classList.toggle('sheeted', !!S.sheet);
     drawRail(); drawStatus();
     const scr = $('#screens');
     let target = keep ? $(keep) : null;
+    if (S.sheet && !(target && target.closest('#sheet'))) target = $('#sheet [data-first]') || $('#sheet .f');
     const own = $('[data-first]', scr) || $('.f', scr);
     // A page that had nothing to take the focus (GOAT still being looked for) left it on the side bar: now it has.
     if (S.fell && own) { target = own; S.rail = false; }
@@ -444,7 +526,7 @@
   }
   // Back on this page after a game, or after anything else that covered it.
   window.resumed = () => {
-    if (S.screen === 'launch') { S.screen = S.back || 'home'; mount(S.game ? `[data-play="${S.game}"]` : null); }
+    if (S.screen === 'launch') { S.screen = S.back || 'home'; S.opening = null; mount(S.game ? `[data-play="${S.game}"]` : null); }
     refresh();
   };
 
@@ -455,6 +537,13 @@
   // it, nor out of a column of Settings into the other.
   function move(dir) {
     const cur = $('.focus'), scr = $('#screens');
+    if (S.sheet) {
+      const btns = $$('#sheet .f'), i = btns.indexOf(cur);
+      if (dir === 'left' && i > 0) setFocus(btns[i - 1]);
+      else if (dir === 'right' && i >= 0 && i < btns.length - 1) setFocus(btns[i + 1]);
+      else if (i < 0) setFocus(btns[0]);
+      return;
+    }
     const all = $$('#screens .f, #rail .f').filter(e => e.offsetParent !== null);
     if (!cur || !all.includes(cur)) return setFocus($('[data-first]', scr) || all[0]);
     const inRail = !!cur.closest('#rail'), vertical = dir === 'up' || dir === 'down';
@@ -525,12 +614,20 @@
     const act = f.dataset.act;
     if (act === 'sort') { S.sort = S.sort === 'name' ? 'recent' : 'name'; saved.set('sort', S.sort); return mount('[data-id="sort"]'); }
     if (act === 'refresh') return refresh();
-    if (act === 'shelf-again') { delete shelves[S.screen + ':' + S.shelf[S.screen]]; delete shelves[S.screen + ':0']; return mount(); }
+    if (act === 'shelf-again') { delete shelves[S.screen + ':' + (f.dataset.row || 0)]; return mount(); }
+    if (act === 'close') return back();
+    if (act === 'store') return storeOpen(f.dataset.kind, f.dataset.sid);
+    if (f.dataset.open) {
+      const [shop, row, i] = f.dataset.open.split(':');
+      S.sheet = { shop, row: Number(row), i: Number(i), from: f.dataset.id }; S.note = '';
+      return mount();
+    }
     if (act === 'moonlight') return TV ? window.Mango.moonlight() : undefined;
-    if (f.dataset.play) play(f.dataset.play);
+    if (f.dataset.play) { if (S.sheet) { S.sheet = null; } play(f.dataset.play); }
   }
   function back() {
-    if (S.screen === 'launch') { clearTimeout(S.starting); S.screen = S.back || 'home'; return mount(S.game ? `[data-play="${S.game}"]` : null); }
+    if (S.sheet) { const was = S.sheet.from; S.sheet = null; S.note = ''; return mount(was ? `[data-id="${was}"]` : null); }
+    if (S.screen === 'launch') { clearTimeout(S.starting); S.screen = S.back || 'home'; S.opening = null; return mount(S.game ? `[data-play="${S.game}"]` : null); }
     const cur = $('.focus');
     if (!cur || !cur.closest('#rail')) {
       S.left = cur && cur.dataset.id || '';
@@ -594,6 +691,7 @@
     if (q.get('tab')) S.tab = q.get('tab');
     mount();
     await refresh();
+    if (q.get('wait')) await new Promise(r => setTimeout(r, Number(q.get('wait'))));   // tests: let the lists arrive first
     for (const k of (q.get('keys') || '').split(',').filter(Boolean)) { window.remote(k); await new Promise(r => setTimeout(r, 60)); }
   })();
 })();

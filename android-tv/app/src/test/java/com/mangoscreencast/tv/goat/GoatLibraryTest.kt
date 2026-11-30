@@ -26,6 +26,15 @@ class GoatLibraryTest {
     }
 
     @Test
+    fun goatsStoreAppIsKnownByItsSunshineId() {
+        val with = GoatLibrary.parse("""{"host": "GOAT", "uuid": "01234567-89AB-4CDE-8F01-23456789ABCD", "store": {"appId": "1395617846", "name": "Store"}, "games": []}""")
+        assertEquals("1395617846", with.storeAppId)
+        // A library from before the Store app, or a bad ID: none.
+        assertEquals(null, GoatLibrary.parse(library()).storeAppId)
+        assertEquals(null, GoatLibrary.parse("""{"host": "GOAT", "uuid": "u", "store": {"appId": "12; rm"}, "games": []}""").storeAppId)
+    }
+
+    @Test
     fun aPictureNamedOutOfTheLibrarysFolderIsRefused() {
         for (name in listOf("../library.json", "covers/a.jpg", ".hidden", "a b.jpg")) {
             assertThrows(Exception::class.java) {

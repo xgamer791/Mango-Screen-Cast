@@ -42,7 +42,8 @@ object GoatLibrary {
         val pictures: List<String>,
     )
 
-    data class Library(val host: String, val uuid: String, val games: List<Game>)
+    /** `storeAppId`: Sunshine's ID for GOAT's Store app, which opens a store's game there (StoreRequest), if GOAT has it. */
+    data class Library(val host: String, val uuid: String, val games: List<Game>, val storeAppId: String? = null)
 
     private const val TAG = "MangoGoat"
     private const val SERVICE_TYPE = "_nvstream._tcp"
@@ -81,7 +82,8 @@ object GoatLibrary {
                 pictures = PICTURES.mapNotNull { g.optString(it).ifEmpty { null } }.map(::safe),
             )
         }
-        return Library(o.getString("host"), o.getString("uuid"), games)
+        val store = o.optJSONObject("store")?.optString("appId")?.takeIf { it.matches(Regex("[0-9]{1,10}")) }
+        return Library(o.getString("host"), o.getString("uuid"), games, store)
     }
 
     /** Only a name, so it never leaves the library's folder. */
@@ -282,19 +284,25 @@ object GoatLibrary {
      * own HDR setting decides. False if the TV has no Moonlight.
      */
     fun play(context: Context, library: Library, game: Game): Boolean {
+        if (!launch(context, library, game.appId, game.name)) return false
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong(PLAYED + game.key, System.currentTimeMillis() / 1000).apply()
+        return true
+    }
+
+    /** Starts Sunshine's app `appId` on GOAT in Moonlight, straight into the stream (a game, or GOAT's Store). */
+    fun launch(context: Context, library: Library, appId: String, appName: String): Boolean {
         for (moonlight in AppLauncher.MOONLIGHT_PACKAGES) {
             val intent = Intent(Intent.ACTION_DEFAULT)
                 .setClassName(moonlight, TRAMPOLINE)
                 .putExtra("UUID", library.uuid)
                 .putExtra("Name", library.host)
-                .putExtra("AppId", game.appId)
-                .putExtra("AppName", game.name)
+                .putExtra("AppId", appId)
+                .putExtra("AppName", appName)
                 .putExtra("HDR", true)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             try {
                 context.startActivity(intent)
-                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                    .putLong(PLAYED + game.key, System.currentTimeMillis() / 1000).apply()
                 return true
             } catch (_: ActivityNotFoundException) {
                 // Not this build of Moonlight: the next.

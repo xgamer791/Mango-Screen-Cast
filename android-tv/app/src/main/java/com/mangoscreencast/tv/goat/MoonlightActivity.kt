@@ -49,7 +49,7 @@ import kotlin.concurrent.thread
  *  - /proxy?u=… and /img?u=…: a store's public list or picture, fetched here for the page (LISTS, PICTURES only)
  *  - any …/font/….ttf: Inter Display, the app's own (res/font); everything else: the page's own files
  *
- * and, as window.Mango, starts a game, opens Moonlight itself (for its settings), closes the page, and says how
+ * and, as window.Mango, starts a game, opens a store's game on GOAT (store, StoreRequest), opens Moonlight itself (for its settings), closes the page, and says how
  * many of the screen's pixels the page has (window.fit too, when that changes).
  *
  * The page the app carries is the one from its build. Its copy on the web (this repository's GitHub Pages, the
@@ -166,6 +166,28 @@ class MoonlightActivity : Activity() {
             if (launcher().moonlight() == null) return false
             main.post { if (!isFinishing) GoatLibrary.play(this@MoonlightActivity, library, game) }
             return true
+        }
+
+        /**
+         * Opens a store's game on GOAT: its install (or buying) page in the Xbox app or Steam, streamed here by GOAT's
+         * Store app, which collects the request from the TV (StoreRequest). `kind`: xbox, steam-install or
+         * steam-store; `id`: the Microsoft Store's product ID, or Steam's app ID. "ok", or why not.
+         */
+        @JavascriptInterface
+        fun store(kind: String, id: String, name: String): String {
+            val pattern = when (kind) {
+                "xbox" -> Regex("[A-Z0-9]{12}")
+                "steam-install", "steam-store" -> Regex("[0-9]{1,10}")
+                else -> return "bad-kind"
+            }
+            if (!id.matches(pattern)) return "bad-id"
+            val library = GoatLibrary.cached(applicationContext) ?: return "no-store"
+            val app = library.storeAppId ?: return "no-store"
+            if (launcher().moonlight() == null) return "no-moonlight"
+            StoreRequest.put(kind, id, name.take(120))
+            Log.i(TAG, "store: $kind $id ($name)")
+            main.post { if (!isFinishing) GoatLibrary.launch(this@MoonlightActivity, library, app, "Store") }
+            return "ok"
         }
 
         /** Moonlight itself, for its own settings (the gear at its top left). */
