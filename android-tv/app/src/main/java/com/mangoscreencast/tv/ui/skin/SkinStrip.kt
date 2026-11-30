@@ -3,11 +3,15 @@ package com.mangoscreencast.tv.ui.skin
 import android.animation.ArgbEvaluator
 import android.animation.ValueAnimator
 import android.content.Context
+import android.content.res.ColorStateList
+import android.os.Build
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
@@ -17,18 +21,21 @@ import com.mangoscreencast.tv.ui.GlassInk
 import kotlin.math.roundToInt
 
 /**
- * One tile of a strip: its name in it, on two lines if it needs them, and under that what it's set to. A
- * platter of lighter glass at rest; with the focus tvOS's focus material, white with dark words, as a row
- * of a list is (SkinRowView), on the same timing.
+ * One thing of a strip: a square tile of lighter glass, 72 dp, with its glyph (SkinGlyphs) in the middle;
+ * under it its name, on two lines if it needs them; and under that what it's set to. With the focus the
+ * tile is tvOS's focus material, white with a dark glyph, a little bigger and on a shadow, and the name
+ * semibold; nothing else moves.
  */
 internal class SkinTileView(context: Context) : LinearLayout(context) {
     private val dp = resources.displayMetrics.density
     private val semibold = ResourcesCompat.getFont(context, R.font.inter_display_semibold)
     private val medium = ResourcesCompat.getFont(context, R.font.inter_display_medium)
-    private val platter = SkinPlatter(dp)
+    private val platter = SkinPlatter(dp, TILE_RADIUS * dp)
     private val evaluator = ArgbEvaluator()
-    private val name = words(AppleTv.CAPTION_1, 2)
-    private val value = words(AppleTv.CAPTION_2, 1).apply { typeface = medium }
+    private val glyph = ImageView(context)
+    private val tile = FrameLayout(context)
+    private val name = words(NAME_SP, 2)
+    private val value = words(VALUE_SP, 1)
     private var lighting: ValueAnimator? = null
     private var faded = false
 
@@ -40,9 +47,16 @@ internal class SkinTileView(context: Context) : LinearLayout(context) {
     var focusedTile = false
         private set
 
+    /** The glyph on its tile (a drawable). */
+    var shownGlyph = 0
+        private set
+
     /** What it says: its name, and under it what it's set to. */
     val shownName: CharSequence get() = name.text
-    val shownValue: CharSequence get() = if (value.visibility == View.VISIBLE) value.text else ""
+    val shownValue: CharSequence get() = value.text
+
+    /** Its square tile. */
+    val square: View get() = tile
 
     /** The glass's ink it's written in. */
     var ink = GlassInk.WHITE
@@ -54,21 +68,24 @@ internal class SkinTileView(context: Context) : LinearLayout(context) {
 
     init {
         orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER
-        val pad = (TILE_INSET * dp).roundToInt()
-        setPadding(pad, pad, pad, pad)
-        background = platter
-        // The platter draws its own shadow.
-        outlineProvider = null
-        addView(name, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        addView(value, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = (3 * dp).roundToInt()
+        gravity = Gravity.CENTER_HORIZONTAL
+        // The tile grows and casts its shadow beyond itself.
+        clipChildren = false
+        clipToPadding = false
+        tile.background = platter
+        tile.outlineProvider = null
+        tile.addView(glyph, FrameLayout.LayoutParams((GLYPH * dp).roundToInt(), (GLYPH * dp).roundToInt(), Gravity.CENTER))
+        addView(tile, LinearLayout.LayoutParams((TILE * dp).roundToInt(), (TILE * dp).roundToInt()))
+        addView(name, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = (NAME_UNDER * dp).roundToInt()
         })
+        addView(value, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (VALUE_LINE * dp).roundToInt()))
+        if (Build.VERSION.SDK_INT >= 28) name.lineHeight = (NAME_LINE * dp).roundToInt()
         paint()
     }
 
     private fun words(size: Float, lines: Int) = TextView(context).apply {
-        typeface = semibold
+        typeface = medium
         setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
         includeFontPadding = false
         maxLines = lines
@@ -79,13 +96,14 @@ internal class SkinTileView(context: Context) : LinearLayout(context) {
     /** Makes it `row`. With `glide` the focus comes or goes on tvOS's timing; without, it's drawn as it is at once. */
     fun bind(row: SkinItem.Row, glide: Boolean) {
         name.text = row.name
-        val set = when {
+        // A line is kept for what it's set to even when there's nothing, so the tiles' names line up.
+        value.text = when {
             row.kind == SkinItem.Kind.SWITCH -> context.getString(if (row.on) R.string.on else R.string.off)
             row.value.isNotEmpty() -> row.value
             else -> row.second
         }
-        value.text = set
-        value.visibility = if (set.isEmpty()) View.GONE else View.VISIBLE
+        shownGlyph = SkinGlyphs.of(row.name)
+        glyph.setImageResource(shownGlyph)
         faded = !row.enabled
         focusedTile = row.focused
         val to = if (row.focused) 1f else 0f
@@ -106,18 +124,24 @@ internal class SkinTileView(context: Context) : LinearLayout(context) {
         }
     }
 
-    /** Draws it as lit as it is, in its ink: as a row of a list is drawn. */
+    /** Draws it as lit as it is, in its ink. */
     private fun paint() {
         val f = lit
-        platter.color = evaluator.evaluate(f, ink.platter, GlassInk.FOCUSED) as Int
-        platter.grow = SkinRowView.GROW * dp * f
-        platter.shadow = f
-        val turned = ((f - SkinRowView.TURN_FROM) / SkinRowView.TURN_OVER).coerceIn(0f, 1f)
         val dim = if (faded) SkinRowView.FADED else 1f
-        name.setTextColor(faint(evaluator.evaluate(turned, ink.content, GlassInk.ON_FOCUSED) as Int, dim))
-        value.setTextColor(faint(evaluator.evaluate(turned, ink.secondary, GlassInk.ON_FOCUSED_SECONDARY) as Int, dim))
-        for (text in listOf(name, value)) ink.shade(text, turned)
-        translationZ = f
+        platter.color = evaluator.evaluate(f, ink.platter, GlassInk.FOCUSED) as Int
+        platter.shadow = f
+        val scale = 1f + (FOCUS_SCALE - 1f) * f
+        tile.scaleX = scale
+        tile.scaleY = scale
+        // The glyph turns over quickly, about the tile's half way, as a row's words do.
+        val turned = ((f - SkinRowView.TURN_FROM) / SkinRowView.TURN_OVER).coerceIn(0f, 1f)
+        glyph.imageTintList = ColorStateList.valueOf(faint(evaluator.evaluate(turned, ink.content, GlassInk.ON_FOCUSED) as Int, dim))
+        name.setTextColor(faint(ink.content, dim))
+        name.typeface = if (f < 0.5f) medium else semibold
+        value.setTextColor(faint(ink.secondary, dim))
+        ink.shade(name)
+        ink.shade(value)
+        tile.translationZ = f
     }
 
     private fun faint(colour: Int, by: Float) = (colour and 0x00FFFFFF) or (((colour ushr 24) * by).roundToInt() shl 24)
@@ -128,17 +152,33 @@ internal class SkinTileView(context: Context) : LinearLayout(context) {
     }
 
     companion object {
-        /** A tile's words are 6 dp in from its edges. */
-        const val TILE_INSET = 6f
+        /**
+         * The square tile: 72 dp, its corners those of Home's app icons for its width (AppleTv.ICON_RADIUS_PER_WIDTH,
+         * about 8.6 dp), its glyph 30 dp; 1.08 times as big with the focus.
+         */
+        const val TILE = 72f
+        const val TILE_RADIUS = AppleTv.ICON_RADIUS_PER_WIDTH * TILE
+        const val GLYPH = 30f
+        const val FOCUS_SCALE = 1.08f
+
+        /** The name: 11 sp, 7 dp under the tile, its lines 13.5 dp; what it's set to: 10 sp, on a line of 12.5 dp. */
+        const val NAME_SP = 11f
+        const val NAME_UNDER = 7f
+        const val NAME_LINE = 13.5f
+        const val VALUE_SP = 10f
+        const val VALUE_LINE = 12.5f
+
+        /** A cell: the tile, its name on two lines, and what it's set to. */
+        const val TALL = TILE + NAME_UNDER + 2 * NAME_LINE + VALUE_LINE
     }
 }
 
 /**
- * A menu whose things sit side by side, as Hisense's quick menu's tiles do along the foot of the screen:
- * a tile each, in the TV's order from left to right, eight across the screen, so that Left and Right on
- * the remote move the way they look. When there are more than fit, the strip is scrolled so the tile with
- * the focus is in view. Given the menu again as it changes ([show]) it touches only the tiles that changed,
- * as a list does (SkinList).
+ * A menu whose things sit side by side, as Hisense's quick menu's do along the foot of the screen: a cell
+ * each (SkinTileView), 84 dp wide and 10 dp apart, in the TV's order from left to right, so that Left and
+ * Right on the remote move the way they look. With more cells than its width holds, they're scrolled along
+ * so the one with the focus is whole. Given the menu again as it changes ([show]) it touches only the cells
+ * that changed, as a list does (SkinList).
  */
 internal class SkinStrip(context: Context) : ViewGroup(context) {
     private val dp = resources.displayMetrics.density
@@ -152,11 +192,11 @@ internal class SkinStrip(context: Context) : ViewGroup(context) {
     private var aim = 0f
     private var glides = false
 
-    /** How far along the strip is scrolled, in px. */
+    /** How far along the cells are scrolled, in px. */
     var scrolled = 0f
         private set
 
-    /** The glass's ink its tiles are written in. */
+    /** The glass's ink its cells are written in. */
     var ink = GlassInk.WHITE
         set(value) {
             if (field === value) return
@@ -164,15 +204,18 @@ internal class SkinStrip(context: Context) : ViewGroup(context) {
             for (entry in entries) entry.view.ink = value
         }
 
-    /** Its tiles' views, from left to right. */
+    /** Its cells' views, from left to right. */
     val tiles: List<SkinTileView> get() = entries.map { it.view }
 
     init {
-        // Tiles draw their platters and shadows beyond their own edges.
+        // A tile with the focus is drawn beyond its own edges.
         clipChildren = false
     }
 
-    /** Shows `rows` as its tiles. Only the tiles that changed are drawn again; with `glide`, as they change. */
+    /** How wide `count` cells are, in px. */
+    fun across(count: Int): Int = if (count <= 0) 0 else count * (CELL * dp).roundToInt() + (count - 1) * (GAP * dp).roundToInt()
+
+    /** Shows `rows` as its cells. Only the cells that changed are drawn again; with `glide`, as they change. */
     fun show(rows: List<SkinItem.Row>, glide: Boolean) {
         val moving = glide && isLaidOut && entries.isNotEmpty()
         val before = HashMap<String, Entry>()
@@ -181,7 +224,7 @@ internal class SkinStrip(context: Context) : ViewGroup(context) {
         val seen = HashMap<String, Int>()
         var changed = false
         for (row in rows) {
-            // Two tiles of one name are told apart by which of them comes first.
+            // Two things of one name are told apart by which of them comes first.
             val count = seen[row.name] ?: 0
             seen[row.name] = count + 1
             val key = row.name + "#" + count
@@ -206,29 +249,22 @@ internal class SkinStrip(context: Context) : ViewGroup(context) {
         entries = next
         glides = moving
         requestLayout()
-        // Its width is known once it's been laid out: then the tile with the focus is brought into view at once.
+        // Its width is known once it's been laid out: then the cell with the focus is brought into view at once.
         if (isLaidOut) glideTo(scrollFor(), moving)
     }
 
-    /** A tile's width: eight of them across the strip, and never so narrow that a word won't fit. */
-    private fun tileWidth(): Int {
-        val room = width - 2 * (SIDE * dp).roundToInt() - (ACROSS - 1) * (GAP * dp).roundToInt()
-        return maxOf(room / ACROSS, (MIN_TILE * dp).roundToInt())
-    }
+    private fun pitch() = (CELL * dp).roundToInt() + (GAP * dp).roundToInt()
 
-    private fun pitch() = tileWidth() + (GAP * dp).roundToInt()
-
-    /** How far to scroll so the tile with the focus is in view, with the next one showing where there is one. */
+    /** How far to scroll so the cell with the focus is whole. */
     private fun scrollFor(): Float {
         val at = entries.indexOfFirst { it.item?.focused == true }
-        val content = 2 * (SIDE * dp).roundToInt() + entries.size * pitch() - (GAP * dp).roundToInt()
-        val most = (content - width).coerceAtLeast(0).toFloat()
+        val most = (across(entries.size) - width).coerceAtLeast(0).toFloat()
         if (at < 0 || width <= 0) return aim.coerceIn(0f, most)
-        val left = (SIDE * dp) + at * pitch()
-        val right = left + tileWidth()
+        val left = (at * pitch()).toFloat()
+        val right = left + CELL * dp
         var scroll = aim
-        if (right + pitch() / 2 > scroll + width) scroll = right + pitch() / 2 - width
-        if (left - pitch() / 2 < scroll) scroll = left - pitch() / 2
+        if (right > scroll + width) scroll = right - width
+        if (left < scroll) scroll = left
         return scroll.coerceIn(0f, most)
     }
 
@@ -261,13 +297,12 @@ internal class SkinStrip(context: Context) : ViewGroup(context) {
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val wide = tileWidth()
-        val tall = (height - 2 * (EDGE * dp).roundToInt()).coerceAtLeast(0)
-        val top = (EDGE * dp).roundToInt()
+        val wide = (CELL * dp).roundToInt()
+        val tall = (SkinTileView.TALL * dp).roundToInt()
         entries.forEachIndexed { at, entry ->
             entry.view.measure(MeasureSpec.makeMeasureSpec(wide, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(tall, MeasureSpec.EXACTLY))
-            val left = (SIDE * dp).roundToInt() + at * pitch()
-            entry.view.layout(left, top, left + wide, top + tall)
+            val left = at * pitch()
+            entry.view.layout(left, 0, left + wide, tall)
         }
         glideTo(scrollFor(), glides)
         move()
@@ -279,13 +314,8 @@ internal class SkinStrip(context: Context) : ViewGroup(context) {
     }
 
     companion object {
-        /** Eight tiles across the strip, 6 dp apart, 12 dp in from its ends and 8 dp from its top and foot. */
-        const val ACROSS = 8
-        const val GAP = 6f
-        const val SIDE = 12f
-        const val EDGE = 8f
-
-        /** A tile is never narrower than this, however narrow the strip. */
-        const val MIN_TILE = 84f
+        /** A cell is 84 dp wide, 10 dp from the next. */
+        const val CELL = 84f
+        const val GAP = 10f
     }
 }

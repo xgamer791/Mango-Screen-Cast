@@ -6,6 +6,12 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.drawable.Drawable
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -58,10 +64,6 @@ internal object SkinPlace {
         )
     }
 
-    /** A strip over theirs at `theirs`, `grow` bigger on every side; along the foot of the screen, `tall` high, when theirs isn't known. */
-    fun strip(theirs: SkinBounds, width: Int, height: Int, tall: Int, grow: Int, snap: Int): Panel =
-        panel(if (theirs.empty) SkinBounds(0, height - tall, width, height) else theirs, width, height, SkinBounds.NONE, grow, snap)
-
     /**
      * A bar over theirs at `theirs`, `grow` bigger on every side and never smaller than `minWidth` by
      * `minHeight`; across the foot of the screen when theirs isn't known.
@@ -87,7 +89,8 @@ internal object SkinPlace {
  * platter over what the TV's menu says beside its list. A panel is a panel of the gear's glass where
  * theirs is, at least as big, its name over its rows and what's said beside them small at its foot, or
  * in a box of glass where theirs has one. A bar with one slider is a bar of glass where theirs is, and a
- * menu whose things sit side by side is a strip of tiles where theirs is, so Left and Right look as they do. A
+ * menu whose things sit side by side is a dock of square tiles at the foot of the screen, so Left and
+ * Right look as they do. A
  * panel's and a bar's glass are Light or Dark as the gear panel's is (GlassTheme).
  *
  * A reading that's the same as the last changes nothing at all. Between two readings of one menu that
@@ -121,6 +124,17 @@ class SkinView(context: Context) : FrameLayout(context) {
             if (field === value) return
             field = value
             scenes.forEach { it.frosted() }
+        }
+
+    /**
+     * A picture of the page of Mango's that's behind the TV's menu (Home, mostly), as it is, when one is: what
+     * a strip puts over the TV's own strip, so its dock floats on Home as if theirs weren't there.
+     */
+    var backdrop: Bitmap? = null
+        set(value) {
+            if (field === value) return
+            field = value
+            scenes.forEach { it.laidAgain() }
         }
 
     /** The scene being shown. */
@@ -238,8 +252,9 @@ class SkinView(context: Context) : FrameLayout(context) {
         open val card: View? = null
         open val track: SkinTrack? = null
 
-        /** A strip's tiles. */
+        /** A strip's tiles, and what's put where the TV's own strip is: Home's picture of that piece of the screen, over Home. */
         open val strip: SkinStrip? = null
+        open val shade: View? = null
 
         /** Whether `menu` is this menu, changed, and not another. */
         open fun takes(menu: SkinMenu) = menu.layout == layout && menu.title == this.menu?.title
@@ -248,6 +263,9 @@ class SkinView(context: Context) : FrameLayout(context) {
 
         /** The frost under its glass came or changed: its glass, and the ink that shows on it. */
         abstract fun frosted()
+
+        /** What's behind the TV's menu is known now, or isn't any more: a scene that's laid out by that lays itself out again. */
+        open fun laidAgain() {}
     }
 
     /** A menu that fills the screen: a page of Settings (res/layout/activity_settings.xml's numbers). */
@@ -428,67 +446,97 @@ class SkinView(context: Context) : FrameLayout(context) {
     }
 
     /**
-     * A menu whose things sit side by side: a bar of the gear panel's glass where theirs is (Hisense's quick menu
-     * runs along the foot of the screen), a tile for each thing from left to right (SkinStrip), and over the
-     * tiles, small, what their menu says of itself (its hint: "Long press [OK] to adjust the order") and what
-     * it says beside them.
+     * A menu whose things sit side by side (Hisense's quick menu): a bar of the dock's glass only as wide as
+     * its tiles, in the middle of the screen 22 dp above its foot, as Apple TV's dock sits; in it a square
+     * tile for each thing from left to right (SkinStrip), its glyph on it and its name under it. What the
+     * TV's menu says of itself (its hint) isn't drawn. With more tiles than fit between the screen's
+     * margins the bar stops growing and they scroll along in it.
+     *
+     * The TV's own strip is under it, wider than the bar, and has to be hidden without anything dark being
+     * added. Over one of Mango's own pages (Home, where the quick menu is mostly opened) that page's own
+     * picture ([backdrop]) is drawn where theirs is, so the dock floats on Home as if theirs weren't there.
+     * Over anything else, where what's behind can't be had, the glass itself is one sheet over all of their
+     * strip, taller if the tiles need it, its rim along its top, with the same tiles in its middle.
      */
     private inner class Strip : Scene(SkinMenu.Layout.STRIP) {
-        private val radius = resources.getDimension(R.dimen.panel_corner_radius)
-        private val box = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        private val glass = PanelGlassDrawable(box, radius)
-        override val heading = words(AppleTv.CAPTION_1, medium)
-        override val about = words(AppleTv.CAPTION_2, medium, lines = 2)
+        private val bar = FrameLayout(context)
+        private val glass = PanelGlassDrawable(bar, STRIP_RADIUS * dp)
         override val strip = SkinStrip(context)
-        private var place: SkinPlace.Panel? = null
-        override val glassView: View get() = box
+        private val under = View(context)
+        private var cells = -1
+        private var theirs: SkinBounds? = null
+        private var over: Bitmap? = null
+        private var place: SkinBounds? = null
+        override val glassView: View get() = bar
+        override val shade: View get() = under
 
         init {
-            val inset = (SkinStrip.SIDE * dp).roundToInt() + (SkinTileView.TILE_INSET * dp).roundToInt()
-            box.background = glass
-            box.clipToOutline = true
-            box.elevation = resources.getDimension(R.dimen.panel_elevation)
-            box.addView(heading, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = (8 * dp).roundToInt()
-                leftMargin = inset
-                rightMargin = inset
-            })
-            box.addView(about, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = (2 * dp).roundToInt()
-                leftMargin = inset
-                rightMargin = inset
-            })
-            box.addView(strip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-            root.addView(box, FrameLayout.LayoutParams(0, 0))
+            root.addView(under, FrameLayout.LayoutParams(0, 0))
+            bar.background = glass
+            bar.clipToOutline = true
+            bar.elevation = resources.getDimension(R.dimen.panel_elevation)
+            bar.addView(strip, FrameLayout.LayoutParams(0, 0))
+            root.addView(bar, FrameLayout.LayoutParams(0, 0))
         }
 
         /** A strip is a strip, whatever its hint says now: its tiles are followed in place. */
         override fun takes(menu: SkinMenu) = menu.layout == layout
 
+        override fun laidAgain() {
+            val shown = menu ?: return
+            cells = -1
+            bind(shown, glide = false)
+        }
+
         override fun bind(menu: SkinMenu, glide: Boolean) {
             this.menu = menu
-            val next = SkinPlace.strip(
-                menu.bounds, screenWidth, screenHeight, (STRIP_TALL * dp).roundToInt(), (GROW * dp).roundToInt(), (SNAP * dp).roundToInt(),
-            )
-            val moved = next != place
+            val count = menu.rows.size
+            val box = menu.bounds
+            val picture = backdrop
+            val moved = count != cells || box != theirs || picture !== over
             if (moved) {
-                place = next
-                // A side that runs off the screen's edge runs off it by a corner, so no corner shows there.
-                val out = radius.roundToInt()
-                val left = if (next.left) out else 0
-                val top = if (next.top) out else 0
-                val right = if (next.right) out else 0
-                val bottom = if (next.bottom) out else 0
-                box.layoutParams = FrameLayout.LayoutParams(next.rect.width + left + right, next.rect.height + top + bottom, Gravity.TOP or Gravity.LEFT).apply {
-                    leftMargin = next.rect.left - left
-                    topMargin = next.rect.top - top
+                cells = count
+                theirs = box
+                over = picture
+                val side = (STRIP_INSET * dp).roundToInt()
+                val foot = (STRIP_INSET_FOOT * dp).roundToInt()
+                // As wide as its tiles, and no wider than the screen less its margins.
+                val wide = minOf(strip.across(maxOf(count, 1)), screenWidth - 2 * (STRIP_MARGIN * dp).roundToInt() - 2 * side)
+                val tall = (SkinTileView.TALL * dp).roundToInt()
+                if (box.empty || picture != null) {
+                    // The dock: as wide as its tiles, in the middle, above the screen's foot.
+                    val up = (STRIP_FOOT * dp).roundToInt()
+                    bar.setPadding(side, side, side, foot)
+                    bar.layoutParams = FrameLayout.LayoutParams(wide + 2 * side, tall + side + foot, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = up }
+                    strip.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    place = SkinBounds((screenWidth - wide) / 2 - side, screenHeight - up - tall - side - foot, (screenWidth + wide) / 2 + side, screenHeight - up)
+                } else {
+                    // One sheet of the glass over all of theirs, up as far as the tiles need, off the screen's edges it reaches.
+                    val all = SkinBounds(box.left, minOf(box.top, box.bottom - tall - side - foot).coerceAtLeast(0), box.right, box.bottom)
+                    val sheet = SkinPlace.panel(all, screenWidth, screenHeight, SkinBounds.NONE, (GROW * dp).roundToInt(), (SNAP * dp).roundToInt())
+                    val out = (STRIP_RADIUS * dp).roundToInt()
+                    val left = if (sheet.left) out else 0
+                    val top = if (sheet.top) out else 0
+                    val right = if (sheet.right) out else 0
+                    val bottom = if (sheet.bottom) out else 0
+                    bar.setPadding(left, top, right, bottom)
+                    bar.layoutParams = FrameLayout.LayoutParams(sheet.rect.width + left + right, sheet.rect.height + top + bottom, Gravity.TOP or Gravity.LEFT).apply {
+                        leftMargin = sheet.rect.left - left
+                        topMargin = sheet.rect.top - top
+                    }
+                    strip.layoutParams = FrameLayout.LayoutParams(wide, tall, Gravity.CENTER)
+                    place = sheet.rect
                 }
-                box.setPadding(left, top, right, bottom)
+                // Where theirs is: Home's own picture of that piece of the screen, when Home's what's behind.
+                under.visibility = if (box.empty) View.GONE else View.VISIBLE
+                under.background = if (picture != null && !box.empty) ScreenPiece(picture, box, screenWidth, screenHeight) else null
+                if (!box.empty) {
+                    under.layoutParams = FrameLayout.LayoutParams(box.width, box.height, Gravity.TOP or Gravity.LEFT).apply {
+                        leftMargin = box.left
+                        topMargin = box.top
+                    }
+                }
             }
-            heading.text = menu.title
-            heading.visibility = if (menu.title.isEmpty()) View.GONE else View.VISIBLE
-            about.text = menu.aside
-            about.visibility = if (menu.aside.isEmpty()) View.GONE else View.VISIBLE
             frosted()
             strip.show(menu.rows, glide && !moved)
         }
@@ -496,17 +544,35 @@ class SkinView(context: Context) : FrameLayout(context) {
         override fun frosted() {
             val frost = behind ?: wallpaper
             glass.frost = frost
-            ink = panelInk(frost, place?.rect)
-            heading.setTextColor(ink.secondary)
-            about.setTextColor(ink.secondary)
-            ink.shade(heading)
-            ink.shade(about)
+            ink = panelInk(frost, place)
             strip.ink = ink
-            box.invalidate()
+            bar.invalidate()
         }
     }
 
-    /** A menu that's a bar with one row in it, a slider mostly: a bar of the gear panel's glass where theirs is. */
+    /** The piece of a picture of the whole screen that's at `place`, drawn where it was. */
+    private class ScreenPiece(private val picture: Bitmap, private val place: SkinBounds, private val width: Int, private val height: Int) : Drawable() {
+        private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+        private val from = Rect()
+
+        override fun draw(canvas: Canvas) {
+            if (picture.isRecycled || width <= 0 || height <= 0) return
+            from.set(
+                place.left * picture.width / width, place.top * picture.height / height,
+                place.right * picture.width / width, place.bottom * picture.height / height,
+            )
+            canvas.drawBitmap(picture, from, bounds, paint)
+        }
+
+        override fun setAlpha(alpha: Int) {}
+
+        override fun setColorFilter(colorFilter: ColorFilter?) {}
+
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity() = PixelFormat.OPAQUE
+    }
+
+    /** A menu that's a bar with one row in it, a slider mostly: a bar of the gear panel's glass where theirs is. */    /** A menu that's a bar with one row in it, a slider mostly: a bar of the gear panel's glass where theirs is. */    /** A menu that's a bar with one row in it, a slider mostly: a bar of the gear panel's glass where theirs is. */
     private inner class Bar : Scene(SkinMenu.Layout.BAR) {
         private val bar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -604,8 +670,16 @@ class SkinView(context: Context) : FrameLayout(context) {
         /** The box of what's said beside a panel's rows: a module's corners (tvOS's 33 pt). */
         const val CARD_RADIUS = AppleTv.CELL_RADIUS
 
-        /** A strip whose place isn't known yet is as tall as Hisense's quick menu: 135 dp, along the foot of the screen. */
-        const val STRIP_TALL = 135f
+        /**
+         * A strip's bar: 22 dp above the screen's foot and never nearer its sides than 48 dp, its tiles
+         * 14 dp in from its sides and top and 11 dp from its foot, and its corners concentric with theirs: a
+         * tile's radius and the 14 dp between.
+         */
+        const val STRIP_FOOT = 22f
+        const val STRIP_MARGIN = 48f
+        const val STRIP_INSET = 14f
+        const val STRIP_RADIUS = SkinTileView.TILE_RADIUS + STRIP_INSET
+        const val STRIP_INSET_FOOT = 11f
 
         /** A bar: never smaller than 280 by 44 dp, its words 18 dp in from its ends. */
         const val BAR_MIN_W = 280f

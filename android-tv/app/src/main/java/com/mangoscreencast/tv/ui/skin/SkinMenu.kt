@@ -25,8 +25,8 @@ data class SkinMenu(
         PANEL,
 
         /**
-         * Its things sit side by side, and Left and Right move between them (Hisense's quick menu along the
-         * foot of the screen, a dialog's buttons): [items] are in their order from left to right.
+         * Its things sit side by side, four or more, and Left and Right move between them (Hisense's quick
+         * menu along the foot of the screen): [items] are in their order from left to right.
          */
         STRIP,
 

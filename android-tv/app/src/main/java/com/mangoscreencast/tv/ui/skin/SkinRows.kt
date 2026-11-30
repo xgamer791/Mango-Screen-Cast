@@ -78,7 +78,7 @@ internal class SkinStyle(
  * with the focus tvOS's focus material, out [grow] px beyond its row on every side, on a shadow ([shadow],
  * 0 to 1) that it draws itself.
  */
-internal class SkinPlatter(private val density: Float) : Drawable() {
+internal class SkinPlatter(private val density: Float, private val corners: Float? = null) : Drawable() {
     var color = 0
         set(value) {
             if (field == value) return
@@ -107,8 +107,8 @@ internal class SkinPlatter(private val density: Float) : Drawable() {
 
     private fun reshape() {
         val b = bounds
-        // A one-line row is a capsule; a taller one keeps tvOS's 33 pt corners.
-        val radius = minOf(AppleTv.CELL_RADIUS * density, b.height() / 2f)
+        // A one-line row is a capsule; a taller one keeps tvOS's 33 pt corners. A strip's square tile has its own.
+        val radius = corners ?: minOf(AppleTv.CELL_RADIUS * density, b.height() / 2f)
         ContinuousCorners.path(shape, b.left - grow, b.top - grow, b.right + grow, b.bottom + grow, radius + grow)
     }
 
@@ -409,11 +409,13 @@ internal class SkinRowView(context: Context, private val style: SkinStyle) : Lin
         /** A second line longer than this stays under its name. */
         const val BESIDE_LENGTH = 40
 
-        /** The glyph a row ends in: a check for the one chosen, the arrows for what Left and Right or OK do; 0 for none. */
+        /**
+         * The glyph a row ends in: a check for the one chosen, the arrows for what Left and Right do; 0 for none. A
+         * row that opens something has no arrow, as Apple TV's Settings rows have none (Chris).
+         */
         fun glyphFor(row: SkinItem.Row): Int = when {
             (row.kind == SkinItem.Kind.RADIO || row.kind == SkinItem.Kind.CHECK) && row.on -> R.drawable.ic_lucide_check
             row.steps -> R.drawable.ic_lucide_arrow_left_right
-            row.opens -> R.drawable.ic_lucide_arrow_up_right
             else -> 0
         }
     }

@@ -554,17 +554,14 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
     }
 
     private fun rowView(row: Row): View {
-        val platter = Platter(ROW * dp / 2f, dp)
+        val platter = Platter(AppleTv.CELL_RADIUS * dp, dp)
         val semibold = ResourcesCompat.getFont(this, R.font.inter_display_semibold)
         val medium = ResourcesCompat.getFont(this, R.font.inter_display_medium)
         val name = words(row.title)
         val value = words(row.value()).apply { typeface = medium }
-        // What's at its end: a check for the one chosen, and the one arrow for every row that opens something.
-        val end = when {
-            row.checked -> R.drawable.ic_lucide_check
-            row.opens -> R.drawable.ic_lucide_arrow_up_right
-            else -> 0
-        }
+        // What's at its end: a check for the one chosen; a row that opens something has no arrow (Chris: "remove
+        // the right arrows completely"), as Apple TV's Settings rows have none.
+        val end = if (row.checked) R.drawable.ic_lucide_check else 0
         val chevron = if (end != 0) ImageView(this).apply { setImageResource(end) } else null
         val view = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL

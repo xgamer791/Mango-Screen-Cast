@@ -278,8 +278,8 @@ class SkinExtractTest {
 
     @Test
     fun hisensesQuickMenuIsItsTilesInOrderInItsStrip() {
-        val menu = read(HisensePanel.quickMenu("Sound Mode", "Picture Mode" to "Standard", "Sound Mode" to "Theater", "Sleep Timer" to "Off"))!!
-        assertEquals(listOf("Picture Mode", "Sound Mode", "Sleep Timer"), names(menu))
+        val menu = read(HisensePanel.quickMenu("Sound Mode", "Settings" to "", "Picture Mode" to "Standard", "Sound Mode" to "Theater", "Sleep Timer" to "Off"))!!
+        assertEquals(listOf("Settings", "Picture Mode", "Sound Mode", "Sleep Timer"), names(menu))
         assertEquals("Sound Mode", menu.focused?.name)
         assertEquals("Theater", menu.focused?.second)
         assertEquals(SkinMenu.Layout.STRIP, menu.layout)
@@ -379,7 +379,7 @@ class SkinExtractTest {
         assertEquals("This TV will no longer join MangoNet by itself.", menu.aside)
         assertEquals("one box of theirs to cover", at(560, 340, 1360, 740), menu.bounds)
         assertNull(menu.asideBounds)
-        assertEquals("side by side, as Left and Right move between them", SkinMenu.Layout.STRIP, menu.layout)
+        assertEquals("two buttons under what's asked are a panel's rows, not a dock of tiles", SkinMenu.Layout.PANEL, menu.layout)
     }
 
     @Test

@@ -11,8 +11,12 @@ import android.util.Log
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
 import com.mangoscreencast.tv.Settings
 import com.mangoscreencast.tv.shell.Pairing
+import com.mangoscreencast.tv.ui.Canvas1440Layout
 import com.mangoscreencast.tv.ui.GearKeyService
 import com.mangoscreencast.tv.ui.PanelFrost
 import java.util.concurrent.Executor
@@ -101,6 +105,9 @@ class StockMenuSkin internal constructor(private val context: Context, private v
     /** The screen behind a panel, frosted, when one of Mango's screens opened the menu ([expect]). */
     private var behind: Bitmap? = null
 
+    /** The page of Mango's that's behind one of Hisense's menus (Home), as it is: what a strip hides theirs with. */
+    private var backdrop: Bitmap? = null
+
     /** Until when the glass waits for a menu that Mango opened; when a menu was last read. */
     private var expectUntil = 0L
     private var lastMenu = 0L
@@ -113,6 +120,20 @@ class StockMenuSkin internal constructor(private val context: Context, private v
     private var spottedId: Int? = null
     private val ignored = HashSet<Int>()
     private var spotting = false
+
+    /**
+     * The last strip drawn for each of their apps (Hisense's quick menu), and when: it's drawn again at once
+     * the next time that app's window is heard of, before anything of it can be read, and the first reading
+     * puts right whatever has changed. Kept while the service lasts, and written down so it outlasts Mango.
+     */
+    private val strips = HashMap<String, Pair<SkinMenu, Long>>()
+    private val kept by lazy { context.applicationContext.getSharedPreferences(KEPT, Context.MODE_PRIVATE) }
+    internal var today: () -> Long = System::currentTimeMillis
+
+    /** Whose menu is followed, the strip last drawn of it, and which tile had the focus as it opened. */
+    private var theirApp: String? = null
+    private var lastStrip: SkinMenu? = null
+    private var opened: String? = null
 
     /** When their menu was first heard of and how, and whether it's been drawn since: said in the log, once. */
     private var heardAt = 0L
@@ -151,6 +172,8 @@ class StockMenuSkin internal constructor(private val context: Context, private v
                 if (wanted()) {
                     heard("its window taking the focus")
                     start()
+                    theirApp = pkg
+                    drawRemembered(pkg)
                 } else {
                     say("their menu is up and not followed: switch ${settings.rebuiltTvMenus}, pairing ${Pairing.underWay}")
                 }
@@ -234,6 +257,8 @@ class StockMenuSkin internal constructor(private val context: Context, private v
                     expectUntil = clock() + EXPECT_MS
                     main.removeCallbacks(expectEnd)
                     main.postDelayed(expectEnd, EXPECT_MS)
+                    theirApp = spot.pkg
+                    drawRemembered(spot.pkg)
                     val glass = glassFor(spot)
                     if (glass != null && view == null) put { it.expect(glass.first, glass.second) }
                 } catch (e: RuntimeException) {
@@ -257,6 +282,80 @@ class StockMenuSkin internal constructor(private val context: Context, private v
             place.width >= width * 0.6f && place.height <= height * 0.4f -> SkinMenu.Layout.STRIP to place
             place.height >= height * 0.5f -> SkinMenu.Layout.PANEL to place
             else -> null
+        }
+    }
+
+    /**
+     * One of Hisense's windows was heard of that Mango didn't open: the strip last drawn of that app goes up
+     * at once, before anything is read, so theirs isn't seen while it's read. The first reading puts it right,
+     * or takes its place if what's there isn't a strip; with nothing read in [EXPECT_MS] it comes down. Never
+     * one older than a day, and never for the TV's settings, whose pages are all different.
+     */
+    private fun drawRemembered(pkg: String) {
+        if (view != null || !pkg.startsWith(HISENSE)) return
+        copyBehind()
+        val menu = recall(pkg) ?: return
+        expectUntil = clock() + EXPECT_MS
+        main.removeCallbacks(expectEnd)
+        main.postDelayed(expectEnd, EXPECT_MS)
+        put { it.show(menu) }
+        if (view != null) Log.i(TAG, "drew the remembered strip at once")
+    }
+
+    /**
+     * Where one of Mango's own pages is what's behind their menu (Home, where the quick menu is mostly opened),
+     * takes that page's own picture, which has nothing of theirs in it: a strip draws it over the TV's strip,
+     * and its glass is frosted from it, as the dock's is over Home. Behind another app there's none to be had.
+     */
+    private fun copyBehind() {
+        val page = Canvas1440Layout.onScreen() ?: return
+        val mine = session
+        val screen = context.resources.displayMetrics
+        try {
+            page.copy(screen.widthPixels / 2, screen.heightPixels / 2) { picture ->
+                if (mine == session && picture != null) {
+                    backdrop = picture
+                    view?.backdrop = picture
+                }
+            }
+            frostBehind()
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "couldn't copy the page behind their menu", e)
+        }
+    }
+
+    /** The strip last drawn for `pkg`, if it's less than a day old. */
+    private fun recall(pkg: String): SkinMenu? {
+        val known = strips[pkg] ?: read(kept.getString(pkg, null))?.also { strips[pkg] = it } ?: return null
+        return known.first.takeIf { today() - known.second in 0..STRIP_KEPT_MS }
+    }
+
+    /** Keeps `strip` as the one last drawn for `pkg`, the focus on the tile that had it as the menu opened. */
+    private fun keep(pkg: String, strip: SkinMenu) {
+        val rows = strip.rows.map { it.copy(focused = it.name == opened) }
+        val menu = strip.copy(items = rows, aside = "")
+        val now = today()
+        strips[pkg] = menu to now
+        val words = JSONObject().put("at", now).put("title", menu.title)
+            .put("bounds", JSONArray(listOf(menu.bounds.left, menu.bounds.top, menu.bounds.right, menu.bounds.bottom)))
+            .put("rows", JSONArray(rows.map { JSONObject().put("n", it.name).put("v", it.value).put("s", it.second).put("f", it.focused) }))
+        kept.edit().putString(pkg, words.toString()).apply()
+    }
+
+    /** A strip as [keep] wrote it down; null for anything else. */
+    private fun read(words: String?): Pair<SkinMenu, Long>? {
+        if (words == null) return null
+        return try {
+            val json = JSONObject(words)
+            val place = json.getJSONArray("bounds")
+            val rows = json.getJSONArray("rows")
+            val items = (0 until rows.length()).map { rows.getJSONObject(it) }.map {
+                SkinItem.Row(it.getString("n"), value = it.optString("v"), second = it.optString("s"), opens = true, focused = it.optBoolean("f"))
+            }
+            val bounds = SkinBounds(place.getInt(0), place.getInt(1), place.getInt(2), place.getInt(3))
+            SkinMenu(json.optString("title"), items, "", SkinMenu.Layout.STRIP, bounds) to json.getLong("at")
+        } catch (_: JSONException) {
+            null
         }
     }
 
@@ -307,6 +406,13 @@ class StockMenuSkin internal constructor(private val context: Context, private v
         reading = false
         again = false
         afresh = false
+        // The strip that was up is the one to draw at once the next time.
+        val strip = lastStrip
+        val app = theirApp
+        if (strip != null && app != null && app.startsWith(HISENSE)) keep(app, strip)
+        lastStrip = null
+        opened = null
+        theirApp = null
         // A window of theirs that was seen and never took the focus isn't followed again while it's there.
         if (spotted) spottedId?.let { ignored += it }
         spotted = false
@@ -315,6 +421,7 @@ class StockMenuSkin internal constructor(private val context: Context, private v
         expectUntil = 0L
         lastMenu = 0L
         behind = null
+        backdrop = null
         memory.forget()
         takeDown()
         if (watching) {
@@ -343,7 +450,10 @@ class StockMenuSkin internal constructor(private val context: Context, private v
         session++
         lastMenu = 0L
         screen.listen(true)
-        queue(false)
+        // The first reading is begun now, without waiting a frame or for the main thread's turn.
+        main.removeCallbacks(readNow)
+        queued = false
+        readNow.run()
         main.removeCallbacks(poll)
         main.postDelayed(poll, POLL_MS)
     }
@@ -443,6 +553,13 @@ class StockMenuSkin internal constructor(private val context: Context, private v
                     spotted = false
                 }
                 put { it.show(page) }
+                if (page.layout == SkinMenu.Layout.STRIP) {
+                    if (opened == null) opened = page.focused?.name
+                    lastStrip = page
+                    if (skinned(sight.front)) theirApp = sight.front
+                } else {
+                    lastStrip = null
+                }
                 if (!drew && view != null) {
                     drew = true
                     Log.i(TAG, "first drawing ${now - heardAt} ms after hearing of their menu by $heardBy")
@@ -469,6 +586,7 @@ class StockMenuSkin internal constructor(private val context: Context, private v
             val skin = had ?: SkinView(context).also { made ->
                 // Its glass: the screen from before the menu opened, where Mango opened it, and Home's wallpaper.
                 made.behind = behind
+                made.backdrop = backdrop
                 PanelFrost.wallpaper(context) { frost -> made.wallpaper = frost }
             }
             draw(skin)
@@ -519,6 +637,10 @@ class StockMenuSkin internal constructor(private val context: Context, private v
 
     companion object {
         internal const val TAG = "StockMenuSkin"
+
+        /** Where the last strip of each app is written down, and how long it's good for: a day. */
+        const val KEPT = "skin"
+        const val STRIP_KEPT_MS = 24 * 60 * 60 * 1000L
 
         /** How often, and how far apart, the screen is looked at for a menu of theirs once the service is connected. */
         const val WAKE_TRIES = 5
