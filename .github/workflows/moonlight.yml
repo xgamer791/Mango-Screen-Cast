@@ -30,8 +30,12 @@ jobs:
 
       - name: Install NDK and SDK platform
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865" "platforms;android-37" > /dev/null
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdk" --licenses > /dev/null || true
+          # Android 37's platform package may carry a minor version (platforms;android-37.0).
+          platform=$("$sdk" --list 2>/dev/null | grep -o 'platforms;android-37[^ |]*' | head -1)
+          echo "platform package: ${platform:-none listed, Gradle fetches it}"
+          "$sdk" "ndk;29.0.14206865" $platform > /dev/null
 
       # Signed with Mango's permanent key, so each build installs over the last.
       - name: Signing
