@@ -507,7 +507,7 @@ class SkinView(context: Context) : FrameLayout(context) {
             bar.background = glass
             root.addView(bar, FrameLayout.LayoutParams(0, 0))
             root.addView(strip, FrameLayout.LayoutParams(0, 0))
-            root.addView(name, FrameLayout.LayoutParams((AppGrid.TITLE_WIDTH * dp).roundToInt(), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.LEFT))
+            root.addView(name, FrameLayout.LayoutParams((NAME_WIDTH * dp).roundToInt(), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.LEFT))
             strip.moved = ::placeName
             ink = GlassInk.WHITE
             // Where Home's dock's icons are: inside its padding, along its row.
@@ -602,7 +602,7 @@ class SkinView(context: Context) : FrameLayout(context) {
             val tile = strip.focused ?: return
             val params = name.layoutParams as FrameLayout.LayoutParams
             val cx = strip.left + (tile.left + tile.right) / 2f + tile.translationX
-            val left = (cx - AppGrid.TITLE_WIDTH * dp / 2f).roundToInt()
+            val left = (cx - NAME_WIDTH * dp / 2f).roundToInt()
             val top = (strip.top + tile.top + tile.height / 2f + (AppleTv.ICON_FOCUSED_H / 2f + AppGrid.TITLE_GAP) * dp).roundToInt()
             if (params.leftMargin == left && params.topMargin == top) return
             params.leftMargin = left
@@ -740,6 +740,9 @@ class SkinView(context: Context) : FrameLayout(context) {
 
         /** A strip's focused tile's name: white, on the shadow Home's names have (black at 35%), what it's set to white at 72%. */
         const val NAME = 0xFFFFFFFF.toInt()
+
+        /** The focused tile's name and value: wider than Home's app names (AppGrid.TITLE_WIDTH), so a value fits whole. */
+        const val NAME_WIDTH = 320f
         const val NAME_SHADOW = 0x59000000
         const val VALUE = 0xB8FFFFFF.toInt()
 
