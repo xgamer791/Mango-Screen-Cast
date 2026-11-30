@@ -275,9 +275,9 @@
   const NAV = [['home', 'house', 'Home'], ['library', 'library-big', 'Library'], ['gamepass', 'brand-xbox', 'Game Pass'], ['steam', 'brand-steam', 'Steam']];
   const NAV2 = [['settings', 'settings', 'Settings']];
   function drawRail() {
-    const item = ([id, ic, label]) => `<div class="ri f ${S.screen === id ? 'on' : ''}" data-id="nav-${id}" data-go="${id}"><div class="g">${icon(ic, ic.startsWith('brand') ? 24 : 26, 1.9)}</div><div class="t">${label}</div></div>`;
-    $('#rail').innerHTML = `<div class="mark">${icon('moon', 28, 2)}</div><div class="items">${NAV.map(item).join('')}</div><div class="spacer"></div><div class="items">${NAV2.map(item).join('')}</div>`;
-    $('#rail').classList.toggle('open', S.rail);
+    // Icons only, the bar always thin: the page that's open shows its own name.
+    const item = ([id, ic, label]) => `<div class="ri f ${S.screen === id ? 'on' : ''}" data-id="nav-${id}" data-go="${id}" aria-label="${label}">${icon(ic, ic.startsWith('brand') ? 30 : 31, 1.8)}</div>`;
+    $('#rail').innerHTML = `<div class="items">${NAV.map(item).join('')}</div><div class="spacer"></div><div class="items">${NAV2.map(item).join('')}</div>`;
   }
   function drawStatus() {
     const t = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M/, '');
@@ -360,7 +360,7 @@
     $$('.focus').forEach(x => x.classList.remove('focus'));
     el.classList.add('focus');
     const inRail = !!el.closest('#rail');
-    if (inRail !== S.rail) { S.rail = inRail; $('#rail').classList.toggle('open', inRail); }
+    S.rail = inRail;
     reveal(el);
     const amb = el.dataset.amb;
     if (amb) ambient(amb);
@@ -380,7 +380,7 @@
     let target = keep ? $(keep) : null;
     const own = $('[data-first]', scr) || $('.f', scr);
     // A page that had nothing to take the focus (GOAT still being looked for) left it on the side bar: now it has.
-    if (S.fell && own) { target = own; S.rail = false; $('#rail').classList.remove('open'); }
+    if (S.fell && own) { target = own; S.rail = false; }
     S.fell = !own;
     if (!target && S.rail) target = $(`#rail .ri[data-go="${S.screen}"]`) || $('#rail .ri');
     target = target || own || $(`#rail .ri[data-go="${S.screen}"]`);
