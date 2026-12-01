@@ -27,6 +27,9 @@ import com.mangoscreencast.tv.ui.home.GlassTheme
 import com.mangoscreencast.tv.ui.home.GridWidgets
 import com.mangoscreencast.tv.ui.home.HomeGrid
 import com.mangoscreencast.tv.ui.home.HomeScreenSettings
+import com.mangoscreencast.tv.ui.home.SpursWatch
+import com.mangoscreencast.tv.ui.home.WidgetCard
+import com.mangoscreencast.tv.ui.home.WidgetData
 import com.mangoscreencast.tv.ui.home.WidgetPages
 import com.mangoscreencast.tv.ReceiverService
 import com.mangoscreencast.tv.airplay.AirPlayReceiver
@@ -217,6 +220,7 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
             otherHeld = { other, key -> AppOptionsActivity.open(this, other.packageName, key, heldIcon()) },
             widget = ::openWidget,
             widgetHeld = { widget, _ -> AppOptionsActivity.openWidget(this, widget, heldIcon()) },
+            widgetHold = ::widgetHold,
         ), MangoApp.settings.homeOrder, deleted, placed)
         // Home keeps the order it shows, so a tile put back or a new app goes at the end, as on Apple TV.
         val order = grid.tiles.mapNotNull(HomeTiles::keyOf)
@@ -239,6 +243,18 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
         } catch (_: ActivityNotFoundException) {
             // Not on this TV's Mango yet: OK does nothing.
         }
+    }
+
+    /**
+     * Holding OK on the Spurs widget for three seconds: straight into the game, playing, in the app streaming it
+     * (SpursWatch), found as OK goes down; the options if none of its apps is on the TV.
+     */
+    private fun widgetHold(widget: HomeScreenSettings.Widget): WidgetCard.Hold? {
+        if (widget != HomeScreenSettings.Widget.SPURS) return null
+        return WidgetCard.Hold(
+            begin = { WidgetData.of(this).spurs?.let { SpursWatch.ready(this, it) } },
+            reached = { WidgetData.of(this).spurs?.let { SpursWatch.go(this, it) } == true },
+        )
     }
 
     /**

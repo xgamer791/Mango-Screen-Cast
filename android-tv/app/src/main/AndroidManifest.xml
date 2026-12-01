@@ -64,6 +64,7 @@
         <package android:name="com.wbd.stream" />
         <package android:name="com.cbs.ott" />
         <package android:name="com.cbs.app" />
+        <package android:name="com.dazn" />
         <package android:name="com.peacocktv.peacockandroid" />
         <package android:name="com.amazon.amazonvideo.livingroom" />
         <package android:name="com.amazon.firebat" />

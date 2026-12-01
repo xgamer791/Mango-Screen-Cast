@@ -69,7 +69,8 @@ object HomeTiles {
 
     /**
      * What OK on each kind of tile does, and what holding OK on it does: its options (AppOptionsActivity), given
-     * the tile's key, so Edit Home Screen there lifts it.
+     * the tile's key, so Edit Home Screen there lifts it; and what holding OK on a widget for three seconds does
+     * (the Spurs': straight into the game), if anything.
      */
     class Actions(
         val shortcut: (Shortcut) -> Unit = {},
@@ -82,6 +83,7 @@ object HomeTiles {
         val otherHeld: (AppLauncher.OtherApp, String) -> Unit = { _, _ -> },
         val widget: (HomeScreenSettings.Widget) -> Unit = {},
         val widgetHeld: (HomeScreenSettings.Widget, String) -> Unit = { _, _ -> },
+        val widgetHold: (HomeScreenSettings.Widget) -> WidgetCard.Hold? = { null },
     )
 
     /** Each tile's key in Home's saved order: what it is, never where it is. */
@@ -178,6 +180,7 @@ object HomeTiles {
                 bind(data)
                 setOnClickListener { actions.widget(widget) }
                 setOnLongClickListener { actions.widgetHeld(widget, widget.key); true }
+                hold = actions.widgetHold(widget)
             }, placed)
         }
         // Home's order is the apps': a widget's place is its cell.
