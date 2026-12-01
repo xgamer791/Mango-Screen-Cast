@@ -40,9 +40,13 @@ import kotlin.math.abs
  *   `https://www.peacocktv.com/deeplink?deeplinkData={"type":"SLE","action":"PLAY","pvid":…}`, which its player
  *   (the web player's worker) plays at once for a single live event; a live event's pvid is its format's contentId.
  *   The game is the Spurs' single live event on peacocktv.com's NBA page nearest the tip-off ([peacockGame]).
+ * - Disney+ (ESPN's and ABC's games, ESPN's events in it), com.disney.disneyplus 26.21:
+ *   `https://www.disneyplus.com/play/entity-…`, its /play/ link, which asks Disney for the event's playback by the
+ *   same deeplinkId its /browse/ link opens the event's page with. The game is the Spurs' game among the cards of
+ *   disneyplus.com's Live and NBA pages, outside their Replays ([disneyGame]); else Disney+ opens on its NBA page.
  *
- * The apps are tried in turn ([candidates]); if none's page has the game, the first app ESPN named opens by itself,
- * and if ESPN named none on the TV, the hold does what a hold does (the widget's options).
+ * The apps are tried in turn ([candidates]); if none's page has the game, the first app ESPN named opens by itself
+ * (Disney+ on its NBA page), and if ESPN named none on the TV, the hold does what a hold does (the widget's options).
  */
 object SpursWatch {
     /** An app that streams a broadcaster's games, and its package. */
@@ -50,6 +54,7 @@ object SpursWatch {
         DAZN("com.dazn"),
         PRIME_VIDEO("com.amazon.amazonvideo.livingroom"),
         PEACOCK("com.peacocktv.peacockandroid"),
+        DISNEY_PLUS("com.disney.disneyplus"),
     }
 
     /** An app to look for the game in, and whether ESPN named it (else it's only asked, never opened on its own). */
@@ -87,6 +92,8 @@ object SpursWatch {
         broadcaster.equals("Prime Video", ignoreCase = true) || broadcaster.startsWith("Amazon", ignoreCase = true) -> Streamer.PRIME_VIDEO
         broadcaster.equals("NBC", ignoreCase = true) || broadcaster.equals("NBCSN", ignoreCase = true) ||
             broadcaster.startsWith("Peacock", ignoreCase = true) -> Streamer.PEACOCK
+        // ESPN's and ABC's games are ESPN's events in Disney+, which is where Chris watches them.
+        broadcaster.startsWith("ESPN", ignoreCase = true) || broadcaster.equals("ABC", ignoreCase = true) -> Streamer.DISNEY_PLUS
         else -> null
     }
 
@@ -224,6 +231,55 @@ object SpursWatch {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
+    // Disney+
+
+    /**
+     * disneyplus.com's Live page (Upcoming, and what's on) and its NBA page, which anyone may open, and their data
+     * (Next.js's). Signed in on the TV, the NBA page has the game on now at its top: Disney+ opens there when
+     * neither page lists the game.
+     */
+    const val DISNEY_LIVE = "https://www.disneyplus.com/browse/live"
+    const val DISNEY_NBA = "https://www.disneyplus.com/browse/entity-ada690d9-2834-4e3a-9547-b5c0a318d484"
+    private const val DISNEY_DATA = "__NEXT_DATA__"
+
+    /**
+     * The game's event on a disneyplus.com page ([DISNEY_LIVE], [DISNEY_NBA]): of the cards in its rows other than
+     * Replays, one whose title is a game with the Spurs in it ("Spurs vs. Knicks"), one naming [opponent] first; as
+     * the deeplinkId its /browse/ link has ("entity-…"). Null when there's none.
+     */
+    fun disneyGame(html: String, opponent: String): String? {
+        val data = pageData(html, DISNEY_DATA) ?: return null
+        data class Card(val entity: String, val named: Boolean)
+        val cards = objects(data).filter { it.optString("_type") == "Slider" }
+            .filterNot { it.optJSONObject("title")?.optString("children")?.trim().equals("Replays", ignoreCase = true) }
+            .flatMap { row -> objects(row.optJSONArray("children")).filter { it.optString("_type").endsWith("Card") } }
+            .mapNotNull { card ->
+                val title = card.optString("title")
+                if (!title.contains("Spurs", ignoreCase = true) || !Regex("""\b(vs\.?|at)\b|@""", RegexOption.IGNORE_CASE).containsMatchIn(title)) {
+                    return@mapNotNull null
+                }
+                val entity = Regex("""/browse/(entity-[0-9A-Fa-f-]{36})""").find(card.optString("url"))?.groupValues?.get(1)
+                    ?: return@mapNotNull null
+                Card(entity, names(listOf(title), opponent))
+            }.toList()
+        return (cards.firstOrNull { it.named } ?: cards.firstOrNull())?.entity
+    }
+
+    /**
+     * Disney+'s player on an event: its /play/ link takes a deeplinkId and asks Disney for the event's playback (the
+     * same lookup its /browse/ link makes for the event's page; com.disney.disneyplus 26.21, sm7 and q7h).
+     */
+    fun disneyIntent(entity: String): Intent =
+        Intent(Intent.ACTION_VIEW, Uri.parse("https://www.disneyplus.com/play/${Uri.encode(entity)}"))
+            .setPackage(Streamer.DISNEY_PLUS.packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    /** Disney+ on its NBA page, the game on now at its top for whoever's signed in. */
+    fun disneyNbaIntent(): Intent =
+        Intent(Intent.ACTION_VIEW, Uri.parse(DISNEY_NBA))
+            .setPackage(Streamer.DISNEY_PLUS.packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
     // The pages
 
     /** Whether one of [titles] names [opponent] (ESPN's short name: "Bucks", "Trail Blazers"). */
@@ -318,7 +374,7 @@ object SpursWatch {
                 Log.i(TAG, "game ${face.id} (${face.watchList}), tried ${candidates.map { it.streamer }}: ${intent?.data ?: "not found"}")
                 looking = null
                 if (intent != null) found = Triple(face.id, intent, SystemClock.elapsedRealtime())
-                val way = intent ?: candidates.firstOrNull { it.named }?.let { launch(app.packageManager, it.streamer.packageName) }
+                val way = intent ?: candidates.firstOrNull { it.named }?.let { instead(app.packageManager, it.streamer) }
                 arrived(way)
             }
         }, TAG).start()
@@ -337,7 +393,19 @@ object SpursWatch {
                 }.firstOrNull()
                 ?.let(::primeIntent)
             Streamer.PEACOCK -> peacockGame(page(PEACOCK_NBA), face.start, opponent)?.let(::peacockIntent)
+            Streamer.DISNEY_PLUS -> listOf(DISNEY_LIVE, DISNEY_NBA).asSequence()
+                .mapNotNull { url ->
+                    runCatching { disneyGame(page(url), opponent) }
+                        .onFailure { Log.w(TAG, "$url didn't answer", it) }.getOrNull()
+                }.firstOrNull()
+                ?.let(::disneyIntent)
         }
+    }
+
+    /** Where an app ESPN named opens when its page hasn't the game: Disney+ on its NBA page, any other on its own. */
+    private fun instead(pm: PackageManager, streamer: Streamer): Intent? = when (streamer) {
+        Streamer.DISNEY_PLUS -> disneyNbaIntent()
+        else -> launch(pm, streamer.packageName)
     }
 
     /** A web page, asked for as a browser asks. */

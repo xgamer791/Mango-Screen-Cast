@@ -87,7 +87,12 @@ class SpursWatchTest {
         assertEquals(listOf(peacock, daznToo), SpursWatch.candidates(listOf("NBCSN", "Peacock"), all))
         // ESPN hasn't named the Spurs' own broadcaster (Dec 2), or names only one Mango can't open: DAZN's guide is asked.
         assertEquals(listOf(daznToo), SpursWatch.candidates(emptyList(), all))
-        assertEquals(listOf(daznToo), SpursWatch.candidates(listOf("ESPN", "ABC"), all))
+        assertEquals(listOf(daznToo), SpursWatch.candidates(listOf("NBA TV"), all))
+        // ESPN's and ABC's games are in Disney+.
+        val disney = SpursWatch.Candidate(SpursWatch.Streamer.DISNEY_PLUS, true)
+        assertEquals(listOf(disney, daznToo), SpursWatch.candidates(listOf("ESPN", "ABC"), all))
+        assertEquals(listOf(disney, daznToo), SpursWatch.candidates(listOf("ABC"), all))
+        assertEquals(listOf(disney, dazn), SpursWatch.candidates(listOf("ESPN", "DAZN"), all))
         assertEquals(emptyList<SpursWatch.Candidate>(), SpursWatch.candidates(listOf("DAZN", "ESPN"), { false }))
         val noPeacock = { app: String -> app != SpursWatch.Streamer.PEACOCK.packageName }
         assertEquals(listOf(dazn), SpursWatch.candidates(listOf("NBC", "DAZN"), noPeacock))
@@ -182,5 +187,49 @@ class SpursWatchTest {
         assertEquals("/sports/spurs-vs.-cavaliers/0f134195-8ef5-380a-b819-ec2a11f3c873", SpursWatch.peacockGame(page, cavsTipOff, "Cleveland")?.slug)
         assertNull(SpursWatch.peacockGame(page, cavsTipOff + 24 * 60 * 60_000L, "Cavaliers"))
         assertNull(SpursWatch.peacockGame("<html></html>", cavsTipOff, "Cavaliers"))
+    }
+
+    // Disney+: disneyplus.com's Live page (2026-11-30), its rows (Slider) of cards, cut down; an NBA game in place of
+    // the college ones it had.
+
+    private fun card(title: String, entity: String) =
+        """{"_type":"ImageCard","_id":"x","title":"$title","url":"/browse/$entity","aspectRatio":1.78,"itemInfoBlock":"AA=="}"""
+
+    private fun row(name: String, vararg cards: String) =
+        """{"_type":"Slider","_id":"r","children":[${cards.joinToString(",")}],"title":{"_type":"Text","as":"h2","children":"$name"}}"""
+
+    private fun disneyPage(vararg rows: String) =
+        """<html><script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"page":{"items":[""" +
+            """{"_type":"SetGroup","loadingStrategy":"lazy","items":[${rows.joinToString(",")}]}]}}}}</script></html>"""
+
+    @Test
+    fun findsTheGameOnDisneyPlus() {
+        val page = disneyPage(
+            row("Replays", card("Spurs vs. Knicks", "entity-00157909-6069-41ea-a6a2-92a1eebcbb58")),
+            row("Upcoming",
+                card("Villanova vs. Temple", "entity-637741f1-a933-455f-8cd1-0ea01b6028c6"),
+                card("Spurs vs. Knicks", "entity-60d1b600-5dee-470c-96cb-89e42a1b7911")),
+        )
+        assertEquals("entity-60d1b600-5dee-470c-96cb-89e42a1b7911", SpursWatch.disneyGame(page, "Knicks"))
+        // Named otherwise ("NY"), still the Spurs' game.
+        assertEquals("entity-60d1b600-5dee-470c-96cb-89e42a1b7911", SpursWatch.disneyGame(page, "New York"))
+    }
+
+    @Test
+    fun notAReplayNorAFilm() {
+        val page = disneyPage(
+            row("Replays", card("Spurs vs. Knicks", "entity-00157909-6069-41ea-a6a2-92a1eebcbb58")),
+            row("Films and Series", card("The Spurs Way", "entity-0f8484c1-702e-4fa6-b7b9-0fa6c6e28e6d")),
+        )
+        assertNull(SpursWatch.disneyGame(page, "Knicks"))
+        assertNull(SpursWatch.disneyGame("<html></html>", "Knicks"))
+    }
+
+    @Test
+    fun theOpponentsGameFirstOnDisneyPlus() {
+        val page = disneyPage(row("Upcoming",
+            card("Spurs vs. Lakers", "entity-49f4605e-47bc-4e48-abac-e9e99dec164d"),
+            card("Knicks @ Spurs", "entity-0e4c6475-fa19-42f3-a047-5af80324c405")))
+        assertEquals("entity-0e4c6475-fa19-42f3-a047-5af80324c405", SpursWatch.disneyGame(page, "Knicks"))
     }
 }
