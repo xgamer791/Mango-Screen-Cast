@@ -103,24 +103,31 @@ class WidgetData private constructor(private val app: Context) {
      * The Spurs' game as the widget shows it (the next one, the one in play, or the result until 6 the next
      * morning), while it's under [STALE_MS] old. The opponent's record is the game's own, else the one kept.
      */
-    val spurs: SpursFace?
-        get() {
-            val t = now()
-            val json = store.spurs ?: return null
-            if (t - store.spursAt >= STALE_MS) return null
-            if (json !== teamJson) {
-                teamParsed = runCatching { Spurs.parseTeam(json) }.getOrNull()
-                teamJson = json
-            }
-            val team = teamParsed ?: return null
-            val played = store.lastPlayed
-            if (played !== playedJson) {
-                playedParsed = played?.let { runCatching { Spurs.parseEvent(it) ?: Spurs.parseTeam(it).game }.getOrNull() }
-                playedJson = played
-            }
-            val face = runCatching { SpursFace.of(team, null, playedParsed, t, ZONE) }.getOrNull() ?: return null
-            return face.copy(opponentRecord = face.opponentRecord.ifEmpty { store.record(face.opponent.abbreviation).orEmpty() })
+    val spurs: SpursFace? get() = spursFace(fresh = true)
+
+    /**
+     * The Spurs' game as [spurs] has it, however old what's kept is: for holding the widget (SpursWatch), which
+     * needs only the game's id, tip-off, sides and broadcasters, none of which go out of date.
+     */
+    val spursGame: SpursFace? get() = spursFace(fresh = false)
+
+    private fun spursFace(fresh: Boolean): SpursFace? {
+        val t = now()
+        val json = store.spurs ?: return null
+        if (fresh && t - store.spursAt >= STALE_MS) return null
+        if (json !== teamJson) {
+            teamParsed = runCatching { Spurs.parseTeam(json) }.getOrNull()
+            teamJson = json
         }
+        val team = teamParsed ?: return null
+        val played = store.lastPlayed
+        if (played !== playedJson) {
+            playedParsed = played?.let { runCatching { Spurs.parseEvent(it) ?: Spurs.parseTeam(it).game }.getOrNull() }
+            playedJson = played
+        }
+        val face = runCatching { SpursFace.of(team, null, playedParsed, t, ZONE) }.getOrNull() ?: return null
+        return face.copy(opponentRecord = face.opponentRecord.ifEmpty { store.record(face.opponent.abbreviation).orEmpty() })
+    }
 
     /** The Spurs' next [count] games from their schedule, those that haven't begun. */
     fun upcoming(count: Int): List<Spurs.Upcoming> {

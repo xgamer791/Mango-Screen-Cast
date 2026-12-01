@@ -31,10 +31,10 @@ class WidgetCard(context: Context, val widget: HomeScreenSettings.Widget, val si
 
     /**
      * What holding OK for [HOLD_MS] does: [begin] as OK goes down (to get ready), [reached] once it's been held that
-     * long, false if it can't (then the options open, as a hold's would). With one, the card sinks back a little as
-     * OK is held and the options open when OK is let go after a long press's time, not at it.
+     * long, given what to do if it can't, now or once it knows (the options, as a hold's would). With one, the card
+     * sinks back a little as OK is held and the options open when OK is let go after a long press's time, not at it.
      */
-    class Hold(val begin: () -> Unit, val reached: () -> Boolean)
+    class Hold(val begin: () -> Unit, val reached: (otherwise: () -> Unit) -> Unit)
 
     var hold: Hold? = null
 
@@ -72,7 +72,8 @@ class WidgetCard(context: Context, val widget: HomeScreenSettings.Widget, val si
         if (holding == 0) return
         holdDone = true
         sinkTo(1f, LET_GO_MS, AppleTv.FOCUS_CURVE)
-        if (hold?.reached() != true) performLongClick()
+        val hold = hold
+        if (hold == null) performLongClick() else hold.reached { performLongClick() }
     }
 
     /** OK let go (or the focus gone): back to its size. */

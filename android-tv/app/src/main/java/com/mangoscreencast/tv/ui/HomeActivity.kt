@@ -247,13 +247,17 @@ class HomeActivity : Activity(), AirPlayReceiver.Listener, AppUpdater.Listener {
 
     /**
      * Holding OK on the Spurs widget for three seconds: straight into the game, playing, in the app streaming it
-     * (SpursWatch), found as OK goes down; the options if none of its apps is on the TV.
+     * (SpursWatch), found as OK goes down, from the game Mango last read however long ago (its tip-off, sides and
+     * broadcasters don't change); the options if no app on the TV has it.
      */
     private fun widgetHold(widget: HomeScreenSettings.Widget): WidgetCard.Hold? {
         if (widget != HomeScreenSettings.Widget.SPURS) return null
         return WidgetCard.Hold(
-            begin = { WidgetData.of(this).spurs?.let { SpursWatch.ready(this, it) } },
-            reached = { WidgetData.of(this).spurs?.let { SpursWatch.go(this, it) } == true },
+            begin = { WidgetData.of(this).spursGame?.let { SpursWatch.ready(this, it) } },
+            reached = { otherwise ->
+                val game = WidgetData.of(this).spursGame
+                if (game == null) otherwise() else SpursWatch.go(this, game, otherwise)
+            },
         )
     }
 

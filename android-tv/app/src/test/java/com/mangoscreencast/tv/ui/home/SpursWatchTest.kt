@@ -46,6 +46,17 @@ class SpursWatchTest {
     }
 
     @Test
+    fun theTvsFeedBeforeTheMobileOne() {
+        // DAZN's guide for Dec 2 (Raptors @ Spurs) lists the game twice, the second "(Mobile Optimized)".
+        fun titled(event: String, title: String) =
+            """{"EventId":"$event","Title":"$title","Type":"UpComing","Start":"2026-12-03T00:30:00Z",""" +
+                """"EventStartTime":"2026-12-03T01:00:00Z","Contestants":[{"Title":"Toronto Raptors"},{"Title":"San Antonio Spurs"}]}"""
+        val raptors = Calendar.getInstance(chicago).apply { clear(); set(2026, Calendar.DECEMBER, 2, 19, 0) }.timeInMillis
+        val mobileFirst = guide(titled("1wquart2yby2u1r9chmpg45e8q", "Raptors @ Spurs (Mobile Optimized)"), titled("c6blmiezbdvh1gxaw260a32ju", "Raptors @ Spurs"))
+        assertEquals("c6blmiezbdvh1gxaw260a32ju", SpursWatch.daznEvent(mobileFirst, raptors, "Raptors"))
+    }
+
+    @Test
     fun noneWithoutTheSpursNearTipOff() {
         assertNull(SpursWatch.daznEvent(guide(tile("x", "Live", "2026-11-30T23:00:00Z", null, "Chile", "Dominican Republic")), tipOff, "Bucks"))
         val tomorrow = tipOff + 24 * 60 * 60_000L
@@ -63,19 +74,24 @@ class SpursWatchTest {
     }
 
     @Test
-    fun picksTheFirstBroadcasterWhoseAppIsOnTheTv() {
+    fun looksInTheNamedAppsOnTheTvThenInDazn() {
         val all = { _: String -> true }
-        assertEquals(SpursWatch.Streamer.DAZN, SpursWatch.pick(listOf("DAZN"), all))
-        assertEquals(SpursWatch.Streamer.DAZN, SpursWatch.pick(listOf("NBA TV", "DAZN"), all))
-        assertNull(SpursWatch.pick(listOf("DAZN"), { false }))
-        assertNull(SpursWatch.pick(listOf("ESPN", "ABC"), all))
-        assertNull(SpursWatch.pick(emptyList(), all))
-        assertEquals(SpursWatch.Streamer.PRIME_VIDEO, SpursWatch.pick(listOf("Prime Video"), all))
-        assertEquals(SpursWatch.Streamer.PEACOCK, SpursWatch.pick(listOf("NBC"), all))
-        assertEquals(SpursWatch.Streamer.PEACOCK, SpursWatch.pick(listOf("NBCSN"), all))
-        assertEquals(SpursWatch.Streamer.PEACOCK, SpursWatch.pick(listOf("NBC", "Peacock"), all))
+        val dazn = SpursWatch.Candidate(SpursWatch.Streamer.DAZN, true)
+        val daznToo = SpursWatch.Candidate(SpursWatch.Streamer.DAZN, false)
+        val prime = SpursWatch.Candidate(SpursWatch.Streamer.PRIME_VIDEO, true)
+        val peacock = SpursWatch.Candidate(SpursWatch.Streamer.PEACOCK, true)
+        assertEquals(listOf(dazn), SpursWatch.candidates(listOf("DAZN"), all))
+        assertEquals(listOf(dazn), SpursWatch.candidates(listOf("NBA TV", "DAZN"), all))
+        assertEquals(listOf(prime, dazn), SpursWatch.candidates(listOf("Prime Video", "DAZN"), all))
+        assertEquals(listOf(peacock, daznToo), SpursWatch.candidates(listOf("NBC"), all))
+        assertEquals(listOf(peacock, daznToo), SpursWatch.candidates(listOf("NBCSN", "Peacock"), all))
+        // ESPN hasn't named the Spurs' own broadcaster (Dec 2), or names only one Mango can't open: DAZN's guide is asked.
+        assertEquals(listOf(daznToo), SpursWatch.candidates(emptyList(), all))
+        assertEquals(listOf(daznToo), SpursWatch.candidates(listOf("ESPN", "ABC"), all))
+        assertEquals(emptyList<SpursWatch.Candidate>(), SpursWatch.candidates(listOf("DAZN", "ESPN"), { false }))
         val noPeacock = { app: String -> app != SpursWatch.Streamer.PEACOCK.packageName }
-        assertEquals(SpursWatch.Streamer.DAZN, SpursWatch.pick(listOf("NBC", "DAZN"), noPeacock))
+        assertEquals(listOf(dazn), SpursWatch.candidates(listOf("NBC", "DAZN"), noPeacock))
+        assertEquals(listOf(daznToo), SpursWatch.candidates(listOf("NBC"), noPeacock))
     }
 
     // Prime Video: primevideo.com's search for the Spurs (2026-11-30), cut down to an event's own fields.
@@ -105,10 +121,26 @@ class SpursWatchTest {
             primeEvent("Spurs vs. Mavericks", "UPCOMING", "Fri, Dec 4 9:30 PM EST", "0OBXYRC4BHW8ASNSAGN4U0BALX"),
         )
         assertEquals("amzn1.dv.gti.9afe22b0-f678-4caf-aaa0-d01792134275", SpursWatch.primeGame(page, mavsTipOff, "Mavericks", chicago))
-        assertNull(SpursWatch.primeGame(page, mavsTipOff, "Pelicans", chicago))
+        // The Spurs' event on the game's day, even named otherwise ("Mavs").
+        assertEquals("amzn1.dv.gti.9afe22b0-f678-4caf-aaa0-d01792134275", SpursWatch.primeGame(page, mavsTipOff, "Dallas", chicago))
         assertNull(SpursWatch.primeGame(page, mavsTipOff + 7 * 24 * 60 * 60_000L, "Mavericks", chicago))
-        assertNull(SpursWatch.primeGame(page, mavsTipOff, "Trail Blazers", chicago))
+        assertNull(SpursWatch.primeGame(page, mavsTipOff - 9 * 24 * 60 * 60_000L, "Trail Blazers", chicago))
         assertNull(SpursWatch.primeGame("<html>none</html>", mavsTipOff, "Mavericks", chicago))
+    }
+
+    @Test
+    fun theGameNamedBeforeAnotherOnTheSameDay() {
+        // primevideo.com lists every Spurs game (NBA League Pass's too); the one naming the opponent comes first.
+        val page = primePage(
+            primeEvent("Raptors vs. Spurs", "UPCOMING", "Fri, Dec 4 7:27 PM EST", "0R16ED430ESHI1TFGYKYUT829H"),
+            primeEvent("Spurs vs. Mavericks", "UPCOMING", "Fri, Dec 4 9:30 PM EST", "0OBXYRC4BHW8ASNSAGN4U0BALX"),
+        )
+        assertEquals("amzn1.dv.gti.9afe22b0-f678-4caf-aaa0-d01792134275", SpursWatch.primeGame(page, mavsTipOff, "Mavericks", chicago))
+    }
+
+    @Test
+    fun searchesPrimeVideoForThePhrase() {
+        assertEquals("https://www.primevideo.com/search/?phrase=Spurs%20Trail%20Blazers", SpursWatch.primeSearchUrl("Spurs Trail Blazers"))
     }
 
     @Test
@@ -146,7 +178,8 @@ class SpursWatchTest {
             ),
             SpursWatch.peacockGame(page, cavsTipOff, "Cavaliers"),
         )
-        assertNull(SpursWatch.peacockGame(page, cavsTipOff, "Magic"))
+        // The Spurs' event near the tip-off, even named otherwise ("Cavs").
+        assertEquals("/sports/spurs-vs.-cavaliers/0f134195-8ef5-380a-b819-ec2a11f3c873", SpursWatch.peacockGame(page, cavsTipOff, "Cleveland")?.slug)
         assertNull(SpursWatch.peacockGame(page, cavsTipOff + 24 * 60 * 60_000L, "Cavaliers"))
         assertNull(SpursWatch.peacockGame("<html></html>", cavsTipOff, "Cavaliers"))
     }

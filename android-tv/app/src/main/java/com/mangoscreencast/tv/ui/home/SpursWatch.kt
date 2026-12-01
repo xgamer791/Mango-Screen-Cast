@@ -30,16 +30,19 @@ import kotlin.math.abs
  * - DAZN (the Spurs' own, "DAZN SAS"), com.dazn 4.8.1: `dazn://open.dazn.com/playVideo?eventId=…`, the link DAZN's own
  *   app gives Android TV for the tiles it puts on a home screen to play, sent to its MainActivity by name (only
  *   https://open.dazn.com is in its filters). The event is the one in DAZN's guide for the game's day, in the Spurs'
- *   zone, with the Spurs among its contestants ([daznEvent]).
+ *   zone, with the Spurs among its contestants ([daznEvent]). That guide lists only what can be watched in the
+ *   Spurs' zone, so it's asked last for any game, even one ESPN hasn't named the Spurs' own broadcaster for yet.
  * - Prime Video, com.amazon.amazonvideo.livingroom 6.24: `https://app.primevideo.com/watch?gti=…`, the shape of its
  *   own player links (its `imdbtv://3plr/watch?gti=`); its routes are in code it fetches once signed in, so this one
- *   wasn't read there. The game is the event on primevideo.com's search for the Spurs that names the opponent and
- *   isn't over; its GTI is its /detail/ id read in base 36 ([primeGame], [primeGti]).
+ *   wasn't read there. The game is the event on primevideo.com's search (for the Spurs and the opponent, then for
+ *   the Spurs) on the game's day, or on now; its GTI is its /detail/ id read in base 36 ([primeGame], [primeGti]).
  * - Peacock (NBC's and NBCSN's games), com.peacocktv.peacockandroid 7.11: its one link,
  *   `https://www.peacocktv.com/deeplink?deeplinkData={"type":"SLE","action":"PLAY","pvid":…}`, which its player
  *   (the web player's worker) plays at once for a single live event; a live event's pvid is its format's contentId.
- *   The game is the single live event on peacocktv.com's NBA page with both sides in its title, nearest the tip-off
- *   ([peacockGame]).
+ *   The game is the Spurs' single live event on peacocktv.com's NBA page nearest the tip-off ([peacockGame]).
+ *
+ * The apps are tried in turn ([candidates]); if none's page has the game, the first app ESPN named opens by itself,
+ * and if ESPN named none on the TV, the hold does what a hold does (the widget's options).
  */
 object SpursWatch {
     /** An app that streams a broadcaster's games, and its package. */
@@ -49,6 +52,9 @@ object SpursWatch {
         PEACOCK("com.peacocktv.peacockandroid"),
     }
 
+    /** An app to look for the game in, and whether ESPN named it (else it's only asked, never opened on its own). */
+    data class Candidate(val streamer: Streamer, val named: Boolean)
+
     /** DAZN's app and the activity its links go to. */
     private const val DAZN_ACTIVITY = "com.dazn.MainActivity"
 
@@ -56,8 +62,8 @@ object SpursWatch {
     private const val DAZN_EPG = "https://epg.discovery.indazn.com/ca/v6/Epg"
     const val DAZN_ZONE = "sas_sp"
 
-    /** primevideo.com's search for the Spurs, and its page's data (`dv-web-page-hydration-data`). */
-    const val PRIME_SEARCH = "https://www.primevideo.com/search/?phrase=San%20Antonio%20Spurs"
+    /** primevideo.com's search, and its page's data (`dv-web-page-hydration-data`). */
+    private const val PRIME_SEARCH = "https://www.primevideo.com/search/?phrase="
     private const val PRIME_DATA = "dv-web-page-hydration-data"
 
     /** peacocktv.com's NBA page, and its page's data (Next.js's). */
@@ -84,9 +90,15 @@ object SpursWatch {
         else -> null
     }
 
-    /** The first of the game's broadcasters whose app is on the TV, in ESPN's order. */
-    fun pick(watch: List<String>, installed: (String) -> Boolean): Streamer? =
-        watch.mapNotNull(::streamer).firstOrNull { installed(it.packageName) }
+    /**
+     * Where to look for the game, in turn: the apps on the TV of the broadcasters ESPN names, in its order, then DAZN
+     * if it's on the TV and not named (its guide in the Spurs' zone has every game there is to watch there).
+     */
+    fun candidates(watch: List<String>, installed: (String) -> Boolean): List<Candidate> {
+        val named = watch.mapNotNull(::streamer).distinct().filter { installed(it.packageName) }.map { Candidate(it, true) }
+        val dazn = Streamer.DAZN.takeIf { it !in named.map(Candidate::streamer) && installed(it.packageName) }
+        return named + listOfNotNull(dazn?.let { Candidate(it, false) })
+    }
 
     // DAZN
 
@@ -99,22 +111,23 @@ object SpursWatch {
 
     /**
      * The game's event in DAZN's guide ([daznGuideUrl]): of its tiles with the Spurs among their contestants and
-     * starting within [NEAR_MS] of [start], one that also names [opponent], then one on now (Live) or coming
-     * (UpComing) before a replay, then the nearest. Null when there's none.
+     * starting within [NEAR_MS] of [start], the TV's feed before its "(Mobile Optimized)" twin, one that also names
+     * [opponent], then one on now (Live) or coming (UpComing) before a replay, then the nearest. Null when there's none.
      */
     fun daznEvent(json: String, start: Long, opponent: String): String? {
         val tiles = JSONObject(json).optJSONArray("Tiles") ?: return null
-        data class Tile(val event: String, val names: List<String>, val type: String, val at: Long)
+        data class Tile(val event: String, val title: String, val names: List<String>, val type: String, val at: Long)
         val games = (0 until tiles.length()).mapNotNull { i ->
             val tile = tiles.optJSONObject(i) ?: return@mapNotNull null
             val event = tile.optString("EventId").ifEmpty { return@mapNotNull null }
             val contestants = tile.optJSONArray("Contestants")
             val names = (0 until (contestants?.length() ?: 0)).mapNotNull { contestants?.optJSONObject(it)?.optString("Title") }
             val at = time(tile.optString("EventStartTime")) ?: time(tile.optString("Start")) ?: return@mapNotNull null
-            Tile(event, names, tile.optString("Type"), at)
+            Tile(event, tile.optString("Title"), names, tile.optString("Type"), at)
         }.filter { tile -> tile.names.any { it.contains("Spurs", ignoreCase = true) } && abs(tile.at - start) <= NEAR_MS }
         return games.minWithOrNull(
-            compareBy<Tile> { tile -> if (opponent.isNotEmpty() && tile.names.any { it.contains(opponent, ignoreCase = true) }) 0 else 1 }
+            compareBy<Tile> { if (it.title.contains("Mobile", ignoreCase = true)) 1 else 0 }
+                .thenBy { tile -> if (names(tile.names, opponent)) 0 else 1 }
                 .thenBy { if (it.type == "Live" || it.type == "UpComing") 0 else 1 }
                 .thenBy { abs(it.at - start) }
         )?.event
@@ -128,29 +141,35 @@ object SpursWatch {
 
     // Prime Video
 
+    /** primevideo.com's search for [phrase]. */
+    fun primeSearchUrl(phrase: String): String = PRIME_SEARCH + URLEncoder.encode(phrase, "UTF-8").replace("+", "%20")
+
     /**
-     * The game's GTI from primevideo.com's search ([PRIME_SEARCH]): of its events whose title names the Spurs and
-     * [opponent] ("Spurs vs. Mavericks") and that aren't over, one on now, else one whose day ("Fri, Dec 4 9:30 PM
-     * EST") is the game's in Eastern or [zone]'s time. Null when there's none.
+     * The game's GTI from a primevideo.com search ([primeSearchUrl]): of its events with the Spurs in their title
+     * ("Spurs vs. Mavericks") that aren't over, those on now or on the game's day ("Fri, Dec 4 9:30 PM EST", the
+     * day in Eastern or [zone]'s time); one naming [opponent] first, then one on now. Null when there's none.
      */
     fun primeGame(html: String, start: Long, opponent: String, zone: TimeZone): String? {
         val data = pageData(html, PRIME_DATA) ?: return null
         val days = listOf(TimeZone.getTimeZone("America/New_York"), zone)
             .map { SimpleDateFormat("MMM d", Locale.US).apply { timeZone = it }.format(start) }.toSet()
-        data class Event(val gti: String, val live: Boolean)
+        data class Event(val gti: String, val live: Boolean, val named: Boolean)
         val events = objects(data).filter { it.optString("entityType") == "EVENT" }.mapNotNull { event ->
             val title = event.optString("displayTitle").ifEmpty { event.optString("title") }
-            if (!title.contains("Spurs", ignoreCase = true) || !title.contains(opponent, ignoreCase = true)) return@mapNotNull null
+            if (!title.contains("Spurs", ignoreCase = true)) return@mapNotNull null
             val info = event.optJSONObject("liveInfo")
             val status = info?.optString("status").orEmpty()
             if (status == "ENDED") return@mapNotNull null
+            val live = status == "LIVE"
+            val named = names(listOf(title), opponent)
             val day = Regex("""\b([A-Z][a-z]{2} \d{1,2})\b""").find(info?.optString("timeBadge").orEmpty())?.groupValues?.get(1)
-            if (status != "LIVE" && day != null && day !in days) return@mapNotNull null
+            val onTheDay = if (day != null) day in days else named
+            if (!live && !onTheDay) return@mapNotNull null
             val id = Regex("""/detail/([0-9A-Za-z]+)""").find(event.optJSONObject("link")?.optString("url").orEmpty())?.groupValues?.get(1)
             val gti = id?.let(::primeGti) ?: return@mapNotNull null
-            Event(gti, status == "LIVE")
+            Event(gti, live, named)
         }.toList()
-        return (events.firstOrNull { it.live } ?: events.firstOrNull())?.gti
+        return events.minWithOrNull(compareBy<Event> { if (it.named) 0 else 1 }.thenBy { if (it.live) 0 else 1 })?.gti
     }
 
     /**
@@ -176,23 +195,23 @@ object SpursWatch {
     data class PeacockEvent(val pvid: String, val slug: String)
 
     /**
-     * The game on peacocktv.com's NBA page ([PEACOCK_NBA]): of its single live events (ASSET/SLE) whose title names
-     * the Spurs and [opponent] ("Spurs vs. Cavaliers"), the one starting nearest [start], within [NEAR_MS]. Its pvid
-     * is its first format's contentId ("PCKSLE:…"). Null when there's none.
+     * The game on peacocktv.com's NBA page ([PEACOCK_NBA]): of its single live events (ASSET/SLE) with the Spurs
+     * in their title ("Spurs vs. Cavaliers") starting within [NEAR_MS] of [start], one naming [opponent] first, then
+     * the nearest. Its pvid is its first format's contentId ("PCKSLE:…"). Null when there's none.
      */
     fun peacockGame(html: String, start: Long, opponent: String): PeacockEvent? {
         val data = pageData(html, PEACOCK_DATA) ?: return null
-        data class Found(val event: PeacockEvent, val at: Long)
+        data class Found(val event: PeacockEvent, val off: Long, val named: Boolean)
         return objects(data).filter { it.optString("type") == "ASSET/SLE" }.mapNotNull { sle ->
             val title = sle.optString("title")
-            if (!title.contains("Spurs", ignoreCase = true) || !title.contains(opponent, ignoreCase = true)) return@mapNotNull null
+            if (!title.contains("Spurs", ignoreCase = true)) return@mapNotNull null
             val at = sle.optLong("displayStartTime").takeIf { it > 0 } ?: return@mapNotNull null
             if (abs(at - start) > NEAR_MS) return@mapNotNull null
             val formats = sle.optJSONObject("formats") ?: return@mapNotNull null
             val pvid = formats.keys().asSequence().mapNotNull { formats.optJSONObject(it)?.optString("contentId")?.ifEmpty { null } }
                 .firstOrNull() ?: return@mapNotNull null
-            Found(PeacockEvent(pvid, sle.optString("slug").ifEmpty { sle.optString("url") }), at)
-        }.minByOrNull { abs(it.at - start) }?.event
+            Found(PeacockEvent(pvid, sle.optString("slug").ifEmpty { sle.optString("url") }), abs(at - start), names(listOf(title), opponent))
+        }.toList().minWithOrNull(compareBy<Found> { if (it.named) 0 else 1 }.thenBy { it.off })?.event
     }
 
     /** Peacock's player on a single live event. */
@@ -206,6 +225,10 @@ object SpursWatch {
     }
 
     // The pages
+
+    /** Whether one of [titles] names [opponent] (ESPN's short name: "Bucks", "Trail Blazers"). */
+    private fun names(titles: List<String>, opponent: String): Boolean =
+        opponent.isNotEmpty() && titles.any { it.contains(opponent, ignoreCase = true) }
 
     /** A page's own data: the JSON in its `<script id="[id]" …>`. */
     fun pageData(html: String, id: String): Any? {
@@ -250,35 +273,35 @@ object SpursWatch {
     /** The way into the game last found: the ESPN game it's for, the intent, and when. */
     private var found: Triple<String, Intent, Long>? = null
 
-    /** The game being looked for, and the hold waiting for it (null: only keep what's found). */
+    /** The game being looked for, and the hold waiting for it: where to open it, and what to do if nothing can. */
     private var looking: String? = null
-    private var going: Context? = null
+    private var going: Pair<Context, () -> Unit>? = null
 
-    /** The app that would open [face]'s game on this TV; null if none of its broadcasters' apps is on it. */
-    fun streamerFor(context: Context, face: SpursFace): Streamer? =
-        pick(face.watchList) { installed(context.packageManager, it) }
+    /** Where [face]'s game could be, on this TV ([candidates]). */
+    fun candidatesFor(context: Context, face: SpursFace): List<Candidate> =
+        candidates(face.watchList) { installed(context.packageManager, it) }
 
-    /** Starts finding [face]'s game where it streams, so a hold that reaches three seconds goes at once. */
+    /** Starts finding [face]'s game, so a hold that reaches three seconds goes at once. */
     fun ready(context: Context, face: SpursFace) {
-        streamerFor(context, face)?.let { find(context, face, it) }
+        val candidates = candidatesFor(context, face)
+        if (candidates.isNotEmpty()) find(context, face, candidates)
     }
 
     /**
-     * Opens [face]'s game, playing, in the app streaming it, once found (the app itself if its maker's page hasn't
-     * the game). False when none of the game's broadcasters' apps is on the TV.
+     * Opens [face]'s game, playing, in the app streaming it, once found; else the first app ESPN named by itself;
+     * else [otherwise] (no app on the TV has it).
      */
-    fun go(context: Context, face: SpursFace): Boolean {
-        val streamer = streamerFor(context, face) ?: return false
-        going = context
-        find(context, face, streamer)
-        return true
+    fun go(context: Context, face: SpursFace, otherwise: () -> Unit) {
+        val candidates = candidatesFor(context, face)
+        if (candidates.isEmpty()) return otherwise()
+        going = context to otherwise
+        find(context, face, candidates)
     }
 
-    private fun find(context: Context, face: SpursFace, streamer: Streamer) {
+    private fun find(context: Context, face: SpursFace, candidates: List<Candidate>) {
         val now = SystemClock.elapsedRealtime()
         found?.let { (game, intent, at) ->
-            val owner = intent.component?.packageName ?: intent.`package`
-            if (game == face.id && owner == streamer.packageName && now - at < KEEP_MS) {
+            if (game == face.id && now - at < KEEP_MS) {
                 arrived(intent)
                 return
             }
@@ -287,14 +310,16 @@ object SpursWatch {
         looking = face.id
         val app = context.applicationContext
         Thread({
-            val intent = runCatching { link(streamer, face) }
-                .onFailure { Log.w(TAG, "$streamer's page didn't answer", it) }.getOrNull()
+            val intent = candidates.firstNotNullOfOrNull { candidate ->
+                runCatching { link(candidate.streamer, face) }
+                    .onFailure { Log.w(TAG, "${candidate.streamer}'s page didn't answer", it) }.getOrNull()
+            }
             main.post {
-                Log.i(TAG, "game ${face.id} on $streamer: ${intent?.data ?: "not found, the app itself"}")
+                Log.i(TAG, "game ${face.id} (${face.watchList}), tried ${candidates.map { it.streamer }}: ${intent?.data ?: "not found"}")
                 looking = null
-                val way = intent ?: launch(app.packageManager, streamer.packageName)
                 if (intent != null) found = Triple(face.id, intent, SystemClock.elapsedRealtime())
-                way?.let(::arrived) ?: run { going = null }
+                val way = intent ?: candidates.firstOrNull { it.named }?.let { launch(app.packageManager, it.streamer.packageName) }
+                arrived(way)
             }
         }, TAG).start()
     }
@@ -305,7 +330,12 @@ object SpursWatch {
         return when (streamer) {
             Streamer.DAZN -> daznEvent(WidgetData.get(daznGuideUrl(face.start, WidgetData.ZONE)).decodeToString(), face.start, opponent)
                 ?.let(::daznIntent)
-            Streamer.PRIME_VIDEO -> primeGame(page(PRIME_SEARCH), face.start, opponent, WidgetData.ZONE)?.let(::primeIntent)
+            Streamer.PRIME_VIDEO -> listOf("Spurs $opponent", "San Antonio Spurs").asSequence()
+                .mapNotNull { phrase ->
+                    runCatching { primeGame(page(primeSearchUrl(phrase)), face.start, opponent, WidgetData.ZONE) }
+                        .onFailure { Log.w(TAG, "primevideo.com's search for $phrase didn't answer", it) }.getOrNull()
+                }.firstOrNull()
+                ?.let(::primeIntent)
             Streamer.PEACOCK -> peacockGame(page(PEACOCK_NBA), face.start, opponent)?.let(::peacockIntent)
         }
     }
@@ -328,16 +358,19 @@ object SpursWatch {
         }
     }
 
-    /** The way in's ready: taken if a hold reached three seconds for it. */
-    private fun arrived(intent: Intent) {
-        val asked = going ?: return
+    /** What was found for a hold that reached three seconds: opened, or (nothing) the hold's own otherwise. */
+    private fun arrived(intent: Intent?) {
+        val (asked, otherwise) = going ?: return
         going = null
+        if (intent == null) return otherwise()
         try {
             asked.startActivity(intent)
         } catch (e: ActivityNotFoundException) {
             Log.w(TAG, "nothing took $intent", e)
+            otherwise()
         } catch (e: SecurityException) {
             Log.w(TAG, "nothing took $intent", e)
+            otherwise()
         }
     }
 
