@@ -70,5 +70,84 @@ class SpursWatchTest {
         assertNull(SpursWatch.pick(listOf("DAZN"), { false }))
         assertNull(SpursWatch.pick(listOf("ESPN", "ABC"), all))
         assertNull(SpursWatch.pick(emptyList(), all))
+        assertEquals(SpursWatch.Streamer.PRIME_VIDEO, SpursWatch.pick(listOf("Prime Video"), all))
+        assertEquals(SpursWatch.Streamer.PEACOCK, SpursWatch.pick(listOf("NBC"), all))
+        assertEquals(SpursWatch.Streamer.PEACOCK, SpursWatch.pick(listOf("NBCSN"), all))
+        assertEquals(SpursWatch.Streamer.PEACOCK, SpursWatch.pick(listOf("NBC", "Peacock"), all))
+        val noPeacock = { app: String -> app != SpursWatch.Streamer.PEACOCK.packageName }
+        assertEquals(SpursWatch.Streamer.DAZN, SpursWatch.pick(listOf("NBC", "DAZN"), noPeacock))
+    }
+
+    // Prime Video: primevideo.com's search for the Spurs (2026-11-30), cut down to an event's own fields.
+
+    private val mavsTipOff = Calendar.getInstance(chicago).apply { clear(); set(2026, Calendar.DECEMBER, 4, 20, 30) }.timeInMillis
+
+    private fun primeEvent(title: String, status: String, badge: String, detail: String) =
+        """{"displayTitle":"$title","entityType":"EVENT","liveInfo":{"status":"$status","timeBadge":"$badge","venue":"x"},""" +
+            """"link":{"analytics":{},"url":"/detail/$detail?ref_=atv_sr_fle_c_sr81ad55_1_8"},"title":"$title","titleID":"B0HQ3CKRCQ"}"""
+
+    private fun primePage(vararg events: String) =
+        """<html><body><script id="dv-web-page-hydration-data" data-testid="hydration-data" type="application/json">""" +
+            """{"init":{"path":"/search","preparations":{"body":{"containers":[{"containerType":"StandardCarousel",""" +
+            """"entities":[${events.joinToString(",")}]}]}}}}</script></body></html>"""
+
+    @Test
+    fun readsPrimeVideosDetailIdAsItsGti() {
+        assertEquals("amzn1.dv.gti.9afe22b0-f678-4caf-aaa0-d01792134275", SpursWatch.primeGti("0OBXYRC4BHW8ASNSAGN4U0BALX"))
+        assertNull(SpursWatch.primeGti("B0HQ3CKRCQ"))
+        assertNull(SpursWatch.primeGti("not-an-id"))
+    }
+
+    @Test
+    fun findsTheGameOnPrimeVideo() {
+        val page = primePage(
+            primeEvent("Spurs vs. Trail Blazers", "ENDED", "Wed, Nov 25", "0M782A8EPYSUS7L12Q2EBJK388"),
+            primeEvent("Spurs vs. Mavericks", "UPCOMING", "Fri, Dec 4 9:30 PM EST", "0OBXYRC4BHW8ASNSAGN4U0BALX"),
+        )
+        assertEquals("amzn1.dv.gti.9afe22b0-f678-4caf-aaa0-d01792134275", SpursWatch.primeGame(page, mavsTipOff, "Mavericks", chicago))
+        assertNull(SpursWatch.primeGame(page, mavsTipOff, "Pelicans", chicago))
+        assertNull(SpursWatch.primeGame(page, mavsTipOff + 7 * 24 * 60 * 60_000L, "Mavericks", chicago))
+        assertNull(SpursWatch.primeGame(page, mavsTipOff, "Trail Blazers", chicago))
+        assertNull(SpursWatch.primeGame("<html>none</html>", mavsTipOff, "Mavericks", chicago))
+    }
+
+    @Test
+    fun aPrimeVideoGameOnNowIsTheOne() {
+        val page = primePage(primeEvent("Spurs vs. Mavericks", "LIVE", "LIVE", "0OBXYRC4BHW8ASNSAGN4U0BALX"))
+        assertEquals("amzn1.dv.gti.9afe22b0-f678-4caf-aaa0-d01792134275", SpursWatch.primeGame(page, mavsTipOff, "Mavericks", chicago))
+    }
+
+    // Peacock: peacocktv.com's NBA page (2026-11-30), its rows a string of JSON in Next.js's data, cut down.
+
+    private val cavsTipOff = Calendar.getInstance(chicago).apply { clear(); set(2026, Calendar.DECEMBER, 15, 19, 0) }.timeInMillis
+
+    private fun sle(title: String, start: Long, contentId: String, slug: String) =
+        """{"type":"ASSET/SLE","title":"$title","url":"$slug","slug":"$slug","displayStartTime":$start,""" +
+            """"formats":{"HD":{"eventStage":"UPCOMING","contentId":"$contentId","availability":{"available":true,"mediaType":"SLE"}}}}"""
+
+    private fun peacockPage(vararg rows: String): String {
+        val inner = org.json.JSONObject().put("items", org.json.JSONArray(rows.map { org.json.JSONObject(it) })).toString()
+        val data = org.json.JSONObject().put("props", org.json.JSONObject().put("pageProps", org.json.JSONObject().put("rails", inner)))
+        return """<html><script id="__NEXT_DATA__" type="application/json">$data</script></html>"""
+    }
+
+    @Test
+    fun findsTheGameOnPeacock() {
+        val page = peacockPage(
+            sle("76ers vs. Magic", cavsTipOff, "PCKSLE:b16be475-1c03-41f9-91d1-bf85ef1931ad:704a5dc4-f2d9-4b69-b00d-326ab3e04cbf", "/sports/76ers-vs.-magic/x"),
+            sle("Spurs vs. Cavaliers", cavsTipOff - 60 * 60_000L,
+                "PCKSLE:564ecaf8-abef-4ca0-bd68-286696271ea2:22fb3ab0-e4ec-4eba-a66f-cff39782ca2d",
+                "/sports/spurs-vs.-cavaliers/0f134195-8ef5-380a-b819-ec2a11f3c873"),
+        )
+        assertEquals(
+            SpursWatch.PeacockEvent(
+                "PCKSLE:564ecaf8-abef-4ca0-bd68-286696271ea2:22fb3ab0-e4ec-4eba-a66f-cff39782ca2d",
+                "/sports/spurs-vs.-cavaliers/0f134195-8ef5-380a-b819-ec2a11f3c873",
+            ),
+            SpursWatch.peacockGame(page, cavsTipOff, "Cavaliers"),
+        )
+        assertNull(SpursWatch.peacockGame(page, cavsTipOff, "Magic"))
+        assertNull(SpursWatch.peacockGame(page, cavsTipOff + 24 * 60 * 60_000L, "Cavaliers"))
+        assertNull(SpursWatch.peacockGame("<html></html>", cavsTipOff, "Cavaliers"))
     }
 }
