@@ -43,6 +43,7 @@ import com.mangoscreencast.tv.display.DisplayCapabilities
 import com.mangoscreencast.tv.display.FrameRateSetting
 import com.mangoscreencast.tv.display.ResolutionSetting
 import com.mangoscreencast.tv.shell.TvShell
+import com.mangoscreencast.tv.picture.PictureLock
 import com.mangoscreencast.tv.ui.skin.StockMenuSkin
 import com.mangoscreencast.tv.update.AppUpdater
 import kotlin.math.roundToInt
@@ -265,7 +266,8 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
 
     /**
      * The TV's settings: the profile first (its disc is at the top right of Home), the TV's own screens and groups of
-     * them, Mango Screen Cast's page, and the TV's settings home.
+     * them, and Mango Screen Cast's page. The TV's settings home has no row (Chris took it off); a screen this TV
+     * hasn't still opens it.
      */
     private fun tvPage(): Page {
         val items = ArrayList<Any>()
@@ -285,11 +287,6 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
             getString(R.string.settings_mango), value = { BuildConfig.VERSION_NAME },
             about = { getString(R.string.settings_mango_about) }, icon = R.drawable.ic_cast, opens = true,
         ) { turnTo(MANGO, ::mangoPage) }
-        // Last, so the gear can open this screen without losing the TV's own settings.
-        items += Row(
-            getString(R.string.setting_google_tv), about = { getString(R.string.setting_google_tv_hint) },
-            icon = R.drawable.ic_panel_all_settings, opens = true,
-        ) { openGoogleTvSettings() }
         return Page(getString(R.string.settings), R.drawable.ic_panel_all_settings, items)
     }
 
@@ -569,6 +566,10 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
             ) {
                 settings.rebuiltTvMenus = !settings.rebuiltTvMenus
                 if (!settings.rebuiltTvMenus) StockMenuSkin.turnedOff()
+            },
+            Row(getString(R.string.setting_picture_lock), { onOff(settings.pictureLock) }, { getString(R.string.setting_picture_lock_hint) }) {
+                settings.pictureLock = !settings.pictureLock
+                PictureLock.changed(this)
             },
             getString(R.string.settings_updates),
             Row(getString(R.string.setting_updates), { updateModeLabel() }, { getString(R.string.setting_updates_hint) }) {

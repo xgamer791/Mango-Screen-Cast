@@ -14,6 +14,8 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.mangoscreencast.tv.apps.AppLauncher
+import com.mangoscreencast.tv.picture.PictureLock
+import com.mangoscreencast.tv.picture.PicturePresetsActivity
 import com.mangoscreencast.tv.shell.Pairing
 import com.mangoscreencast.tv.ui.skin.SkinBounds
 import com.mangoscreencast.tv.ui.skin.SkinNode
@@ -57,7 +59,11 @@ import java.util.concurrent.Executor
  * And while one of the TV's own menus is in front (the TV's settings, Hisense's Picture, Sound and Inputs),
  * and only then, it reads that menu, so Mango can draw it its own way over it (StockMenuSkin): the menu's
  * rows and what they're set to, nothing typed and nothing of any other app. Rebuilt TV menus, in Mango Screen
- * Cast's settings, turns that off. It reads no other app, and nothing at any other time.
+ * Cast's settings, turns that off. It reads no other app, and nothing at any other time. In Hisense's Display &
+ * Picture, Mango's drawing has two rows of its own (Picture Presets, Save Preset: picture/PresetRows), and the keys
+ * that move onto them or press them are taken here, before their panel has them. And for Picture Lock
+ * (picture/PictureLock) it notes whether a window of Hisense's (its Picture and quick menus) is on screen, by the
+ * app's name alone, so the lock lets go while Chris changes the picture there.
  *
  * It's turned on once over adb, as the TV's own settings are off:
  * `adb shell settings put secure enabled_accessibility_services
@@ -68,6 +74,8 @@ class GearKeyService : AccessibilityService() {
     private var front: String? = null
 
     public override fun onKeyEvent(event: KeyEvent): Boolean {
+        // Mango's own rows in Display & Picture (Picture Presets, Save Preset) take the keys that are theirs.
+        if (skinMade.isInitialized() && skin.key(event)) return true
         // Which of the remote's keys opens which of the TV's menus is read in the log: its own keys, never one that types.
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && !typesOrMoves(event.keyCode)) {
             Log.i(StockMenuSkin.TAG, "key ${KeyEvent.keyCodeToString(event.keyCode)} (scan ${event.scanCode}), in front: $front")
@@ -97,10 +105,36 @@ class GearKeyService : AccessibilityService() {
                 main.postDelayed(pairingStep, STEP_MS)
             }
         }
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) followPictureLock()
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         front = "${event.packageName}/${event.className}"
+        followPictureLock()
         FrontWindow.seen(event.packageName?.toString().orEmpty(), event.className?.toString().orEmpty())
         lookForMoonlight()
+    }
+
+    // ---- Picture Lock ----
+
+    /**
+     * Whether one of the TV's picture menus is up (Hisense's, or Mango's Picture Presets page), from which apps'
+     * windows are on screen (their names only): Picture Lock lets go while one is, as what changes then is Chris's.
+     */
+    private fun followPictureLock() {
+        if (!connected) return
+        val hisense = try {
+            windows.any { window ->
+                window.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY &&
+                    window.root?.packageName?.toString()?.let { it.startsWith(StockMenuSkin.HISENSE) && it != StockMenuSkin.HISENSE_LIVE_TV } == true
+            }
+        } catch (_: RuntimeException) {
+            false
+        }
+        val presets = front?.endsWith(PicturePresetsActivity::class.java.name) == true
+        try {
+            PictureLock.menu(this, hisense || presets)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Picture Lock couldn't follow the menus", e)
+        }
     }
 
     // ---- GOAT's power plan, following Moonlight (GoatPower) ----
@@ -322,6 +356,10 @@ class GearKeyService : AccessibilityService() {
 
         override fun shoot(got: (Bitmap?) -> Unit) = screenshot(PanelFrost.worker, got)
 
+        override fun back() {
+            performGlobalAction(GLOBAL_ACTION_BACK)
+        }
+
         override fun listen(closely: Boolean) {
             skinning = closely
             this@GearKeyService.listen()
@@ -410,6 +448,7 @@ class GearKeyService : AccessibilityService() {
         lookForMoonlight()
         powerMade.value.warm()
         sleepTimer()
+        PictureLock.keep(this)
         Pairing.started = { main.post { watchSettings(true) } }
         if (Pairing.underWay) watchSettings(true)
     }

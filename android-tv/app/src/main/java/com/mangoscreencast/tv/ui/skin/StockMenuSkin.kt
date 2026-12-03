@@ -15,6 +15,9 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import com.mangoscreencast.tv.Settings
+import com.mangoscreencast.tv.picture.PicturePresets
+import com.mangoscreencast.tv.picture.PicturePresetsActivity
+import com.mangoscreencast.tv.picture.PresetRows
 import com.mangoscreencast.tv.shell.Pairing
 import com.mangoscreencast.tv.R
 import com.mangoscreencast.tv.ui.AppGrid
@@ -72,6 +75,9 @@ class StockMenuSkin internal constructor(private val context: Context, private v
 
         /** A picture of the whole screen as it is, to `got` on any thread; null where there's none to be had. */
         fun shoot(got: (Bitmap?) -> Unit)
+
+        /** Back, as the remote's Back key: it closes their panel when Mango opens a page of its own in its place. */
+        fun back() {}
     }
 
     /**
@@ -165,6 +171,21 @@ class StockMenuSkin internal constructor(private val context: Context, private v
     private var again = false
     private var afresh = false
     private var lastRead = 0L
+
+    /**
+     * Mango's own rows in Hisense's Display & Picture (Picture Presets, Save Preset), and the page they're added
+     * to as it was last read; and whether the drawing is waiting for Mango's page for one of them to come up.
+     */
+    private val presetRows = PresetRows(
+        PresetRows.Words(
+            context.getString(R.string.picture_presets), context.getString(R.string.picture_presets_about),
+            context.getString(R.string.picture_preset_save), context.getString(R.string.picture_preset_save_about),
+        ) { PicturePresets(context).current },
+        open = ::openPreset,
+        redraw = ::redraw,
+    )
+    private var page: SkinMenu? = null
+    private var handingOff = false
 
     /** Whether Mango's drawing of a menu is on screen now. */
     val showing: Boolean get() = view != null
@@ -518,6 +539,9 @@ class StockMenuSkin internal constructor(private val context: Context, private v
         quieted?.get()?.let { grid -> runCatching { grid.quiet(false) } }
         quieted = null
         memory.forget()
+        presetRows.reset()
+        page = null
+        handingOff = false
         takeDown()
         if (watching) {
             watching = false
@@ -654,7 +678,8 @@ class StockMenuSkin internal constructor(private val context: Context, private v
                     expectUntil = 0L
                     spotted = false
                 }
-                put { it.show(page) }
+                this.page = page
+                put { it.show(presetRows.decorate(page)) }
                 if (page.layout == SkinMenu.Layout.STRIP) {
                     if (opened == null) opened = page.focused?.name
                     lastStrip = page
@@ -672,6 +697,52 @@ class StockMenuSkin internal constructor(private val context: Context, private v
             recent -> lookSoon()
             else -> takeDown()
         }
+    }
+
+    /**
+     * A key of the remote's, before their menu has it (GearKeyService): true if it's for one of Mango's own rows
+     * in it (PresetRows), which takes it.
+     */
+    fun key(event: android.view.KeyEvent): Boolean {
+        if (!watching || view == null || handingOff) return false
+        return presetRows.key(event, page)
+    }
+
+    /** The page drawn again as it was last read, with Mango's rows as they are now. */
+    private fun redraw() {
+        val last = page ?: return
+        if (view != null) put { it.show(presetRows.decorate(last)) }
+    }
+
+    /**
+     * OK on one of Mango's rows: their panel closes and Mango's page for it opens where it was, the drawing staying
+     * up over both until Mango's is on screen ([handedOver]).
+     */
+    private fun openPreset(spot: PresetRows.Spot) {
+        val drawn = view
+        val bounds = drawn?.menu?.bounds
+        val frost = drawn?.behind
+        handingOff = true
+        expectUntil = clock() + HANDOFF_MS
+        main.removeCallbacks(expectEnd)
+        main.postDelayed(expectEnd, HANDOFF_MS)
+        try {
+            screen.back()
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "couldn't close their panel", e)
+        }
+        val which = if (spot == PresetRows.Spot.SAVE) PicturePresetsActivity.PAGE_SAVE else PicturePresetsActivity.PAGE_PRESETS
+        try {
+            PicturePresetsActivity.open(context, which, bounds, frost)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "couldn't open picture presets", e)
+            stop()
+        }
+    }
+
+    /** Mango's page for one of its rows is on screen: the drawing it was waiting under comes down. */
+    fun handedOver() {
+        if (handingOff) stop()
     }
 
     private fun lookSoon() {
@@ -774,8 +845,9 @@ class StockMenuSkin internal constructor(private val context: Context, private v
         /** The name of the drawing's window. */
         const val WINDOW = "Mango stock menu skin"
 
-        /** How long the glass waits for a menu Mango opened. */
+        /** How long the glass waits for a menu Mango opened, and for Mango's page in place of Display & Picture. */
         const val EXPECT_MS = 2000L
+        const val HANDOFF_MS = 1500L
 
         /** How long the last drawing stays while their menu can't be read, and how soon it's looked at again. */
         const val GRACE_MS = 900L
@@ -817,6 +889,11 @@ class StockMenuSkin internal constructor(private val context: Context, private v
         /** The menu that was about to open couldn't be: the glass comes down. */
         fun forget() {
             GearKeyService.connected()?.skin?.forget()
+        }
+
+        /** Mango's page for one of its rows in Display & Picture is up (PicturePresetsActivity). */
+        fun handedOver() {
+            GearKeyService.connected()?.skin?.handedOver()
         }
 
         /** Rebuilt TV menus was turned off: whatever is drawn comes down. */

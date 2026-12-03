@@ -108,6 +108,14 @@ class Settings(private val context: Context) {
         get() = prefs.getBoolean(KEY_REBUILT_MENUS, true)
         set(value) = prefs.edit().putBoolean(KEY_REBUILT_MENUS, value).apply()
 
+    /**
+     * Picture Lock: every picture setting stays as Chris left it, put back if anything else moves it
+     * (picture/PictureLock). On unless turned off.
+     */
+    var pictureLock: Boolean
+        get() = prefs.getBoolean(KEY_PICTURE_LOCK, true)
+        set(value) = prefs.edit().putBoolean(KEY_PICTURE_LOCK, value).apply()
+
     /** Keep the TV visible to Apple devices after leaving the app (runs a foreground service). */
     var receiveInBackground: Boolean
         get() = prefs.getBoolean(KEY_BACKGROUND, false)
@@ -181,6 +189,7 @@ class Settings(private val context: Context) {
         const val KEY_WIDE = "wide_pictures"
         const val KEY_STATS = "show_stats"
         const val KEY_REBUILT_MENUS = "rebuilt_tv_menus"
+        const val KEY_PICTURE_LOCK = "picture_lock"
         const val KEY_BACKGROUND = "background"
         const val KEY_UPDATES = "updates"
         const val KEY_UPDATE_CHECK = "update_check"

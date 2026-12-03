@@ -96,6 +96,95 @@ object TvShell {
         }
     }
 
+    /**
+     * A command left running in the TV's shell, on a connection of its own: what it says comes a line at a time to
+     * the `heard` given to [session], on a thread of its own, and [send] writes a line to it. It ends when the
+     * command does, the TV goes to standby, or [close] is called; `ended` hears that, once.
+     */
+    class Session internal constructor(private val adb: AutoCloseable, private val stream: io.github.muntashirakon.adb.AdbStream) : java.io.Closeable {
+        private val out = stream.openOutputStream()
+
+        val open: Boolean get() = !stream.isClosed
+
+        fun send(line: String): Boolean = try {
+            synchronized(this) {
+                out.write((line + "\n").toByteArray())
+                out.flush()
+            }
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "couldn't send to the shell: ${e.message}")
+            false
+        }
+
+        override fun close() {
+            try {
+                stream.close()
+            } catch (_: Exception) {
+            }
+            try {
+                adb.close()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    /** What starting a [Session] came to: it's running, or why not. */
+    sealed interface Started {
+        data class Running(val session: Session) : Started
+        data class Not(val answer: Answer) : Started
+    }
+
+    /** `command` started in the TV's shell and left running (a [Session]). */
+    @WorkerThread
+    fun session(context: Context, command: String, heard: (String) -> Unit, ended: () -> Unit): Started {
+        val app = context.applicationContext
+        turnOn(app)
+        val adb = try {
+            Adb(app)
+        } catch (e: Exception) {
+            return Started.Not(Answer.Unreachable("no key: ${e.message}"))
+        }
+        try {
+            try {
+                if (!adb.connectTls(app, FIND_MS) && !adb.isConnected) {
+                    adb.close()
+                    return Started.Not(Answer.Unreachable("adb didn't answer"))
+                }
+            } catch (e: Exception) {
+                adb.close()
+                if (e is AdbPairingRequiredException || e is AdbAuthenticationFailedException || e is SSLException ||
+                    e.cause is SSLException) {
+                    setPaired(app, false)
+                    return Started.Not(Answer.NotPaired)
+                }
+                return Started.Not(Answer.Unreachable(e.message ?: e.javaClass.simpleName))
+            }
+            setPaired(app, true)
+            val stream = adb.openStream("shell:$command")
+            val session = Session(adb, stream)
+            Thread({
+                try {
+                    stream.openInputStream().bufferedReader().use { input ->
+                        while (true) heard(input.readLine() ?: break)
+                    }
+                } catch (e: Exception) {
+                    Log.i(TAG, "the shell's command ended: ${e.message}")
+                } finally {
+                    session.close()
+                    ended()
+                }
+            }, "MangoShellSession").apply { isDaemon = true }.start()
+            return Started.Running(session)
+        } catch (e: Exception) {
+            try {
+                adb.close()
+            } catch (_: Exception) {
+            }
+            return Started.Not(Answer.Unreachable(e.message ?: e.javaClass.simpleName))
+        }
+    }
+
     /** Pairs Mango's key with the TV: `port` and `code` as Wireless debugging's Pair device with pairing code shows them. */
     @WorkerThread
     fun pair(context: Context, port: Int, code: String): Boolean {

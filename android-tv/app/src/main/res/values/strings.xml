@@ -118,9 +118,7 @@
     <string name="setting_stats_hint">You can also press OK on the remote while mirroring</string>
     <string name="setting_background">Stay visible after closing the app</string>
     <string name="setting_background_hint">Keeps the TV in Screen Mirroring lists while you use other apps</string>
-    <string name="setting_google_tv">Google TV settings</string>
     <string name="setting_google_tv_open">Open</string>
-    <string name="setting_google_tv_hint">Network, accounts, apps, and the rest of this TV’s own settings</string>
     <string name="setting_google_tv_missing">This TV’s own settings are turned off, so the gear button opens Mango’s settings</string>
     <!-- Settings' first page (ui/TvSettings.kt): the TV's own screens, named as the TV names them, and what each
          is for, which Settings shows beside its list while the row has the focus. -->
@@ -217,6 +215,8 @@
     <string name="settings_updates">Updates</string>
     <string name="settings_support">Support</string>
     <string name="settings_this_tv">This TV</string>
+    <string name="setting_picture_lock">Picture Lock</string>
+    <string name="setting_picture_lock_hint">Keeps every picture setting exactly as you left it. If anything but you changes one, Mango puts it back within a couple of seconds, whatever you’re watching. It also keeps the TV’s automatic picture changes off (Low Blue Light on Auto, Auto White Balance, the light sensor, Energy Saving and AI picture), unless you turn one back on in Display &amp; Picture yourself.</string>
     <string name="setting_tv_menus">Rebuilt TV menus</string>
     <string name="setting_tv_menus_hint">Draws this TV’s own menus (its settings, its Picture, Sound and Inputs panels, and its quick menu) Mango’s way, on the glass. The TV’s own menu stays underneath and does the work, so every setting still works. Turn this off if a menu ever looks wrong.</string>
     <string name="setting_background_short">Stay visible when closed</string>
@@ -318,4 +318,22 @@
         <item>Alien</item>
         <item>Gamer</item>
     </string-array>
+    <!-- Picture presets: Mango's rows in Hisense's Display & Picture (picture/PresetRows, PicturePresetsActivity). -->
+    <string name="picture_presets">Picture Presets</string>
+    <string name="picture_presets_about">Your saved pictures. Choose one and every picture setting goes back to how it was when you saved it.</string>
+    <string name="picture_presets_none">No presets yet. Set the picture the way you like it, then choose Save Preset in Display &amp; Picture.</string>
+    <string name="picture_preset_save">Save Preset</string>
+    <string name="picture_preset_save_about">Saves every picture setting as it is now (picture mode, backlight, brightness, color, clarity and calibration) under the name you give it.</string>
+    <string name="picture_preset_word">Preset</string>
+    <string name="picture_preset_name">Name</string>
+    <string name="picture_preset_save_row">Save</string>
+    <string name="picture_preset_delete">Delete Preset</string>
+    <string name="picture_preset_delete_about">Choose a preset, then press OK twice to delete it.</string>
+    <string name="picture_preset_delete_again">Press OK to Delete</string>
+    <string name="picture_preset_applying">Applying…</string>
+    <string name="picture_preset_applied">Applied</string>
+    <string name="picture_preset_saving">Saving…</string>
+    <string name="picture_preset_saved">Saved</string>
+    <string name="picture_preset_not_paired">Mango has to pair with the TV once before it can change the picture. Try again, and it will pair first.</string>
+    <string name="picture_preset_failed">Couldn’t reach the TV’s picture settings: %1$s</string>
 </resources>

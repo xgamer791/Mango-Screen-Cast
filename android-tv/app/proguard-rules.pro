@@ -13,3 +13,6 @@
 -keep class org.conscrypt.** { *; }
 -dontwarn com.android.org.conscrypt.SSLParametersImpl
 -dontwarn org.apache.harmony.xnet.provider.jsse.SSLParametersImpl
+
+# Run in the TV's shell by name (picture/PictureHelper.kt): app_process calls its main.
+-keep class com.mangoscreencast.tv.picture.PictureHelper { public static void main(java.lang.String[]); }

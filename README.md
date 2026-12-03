@@ -97,9 +97,8 @@ iPad: put your Mac's screen on it, or use it as a second display. See
   for the row with the focus and what that row is for. Its first page has a
   row for each of the TV's own settings (Inputs, Picture, Sound, Network &
   Internet, Accounts & Profiles, Privacy, Apps, System, Accessibility, Remotes
-  & Accessories, Help & Feedback); **Mango Screen Cast**, the settings in the
-  table below; and **Google TV settings**, the TV's own settings home, for
-  anything else. Every row that opens something ends in the same glyph,
+  & Accessories, Help & Feedback); and **Mango Screen Cast**, the settings in
+  the table below. Every row that opens something ends in the same glyph,
   Lucide's arrow-up-right. Some open another page of Settings on the glass:
   System, and under it About, Date & Time, Keyboard, Storage and
   Developer Options, which Mango shows and changes itself (the same settings
@@ -118,6 +117,25 @@ iPad: put your Mac's screen on it, or use it as a second display. See
   down for a keyboard and for anything it can't read as a menu, and
   **Rebuilt TV menus** in Mango Screen Cast's settings turns it off. Every
   glyph is one of Lucide's.
+- **Picture presets:** Hisense's Display & Picture, as Mango draws it, has
+  two rows of Mango's own: **Picture Presets** at the top (the presets saved;
+  choosing one sets every picture setting back to how it was saved) and
+  **Save Preset** over Reset (a name, with the TV's keyboard, then Save).
+  Hisense keeps the picture settings in its AV service, which only the TV's
+  own apps and its shell may call, so Mango runs a small helper of its own
+  (`picture/PictureHelper.kt`) in the TV's shell over its adb line to the TV,
+  with Hisense's client library; it reads and sets picture mode, backlight,
+  brightness, contrast, colour, tint, sharpness, colour temperature, local
+  dimming, motion, noise reduction, gamma, white balance, the colour tuner
+  and the rest.
+- **Picture Lock** (Mango Screen Cast's settings, on unless turned off): the
+  same helper stays running and holds every picture setting as it was last
+  left; anything that moves one is undone within a few seconds. While a
+  Hisense picture menu (or Picture Presets) is up it lets go, and what's set
+  there is what it holds after. The first time it runs it turns off the TV's
+  own automatic picture changes (Low Blue Light on Auto, Auto White Balance,
+  the light sensor, Energy Saving, AI picture, Filmmaker detection, dynamic
+  backlight and contrast).
 - **Sharp screens:** the home screen and Settings are drawn at 1440p
   (2560 × 1440) whatever size the TV runs its menus at. Most 4K TVs run apps
   at 1920 × 1080 and stretch them 2× onto the panel; these two pages go to a

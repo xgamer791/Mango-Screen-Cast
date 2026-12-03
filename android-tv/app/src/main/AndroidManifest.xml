@@ -232,6 +232,17 @@
             android:theme="@style/Theme.Mango.Menu"
             android:configChanges="keyboard|keyboardHidden|navigation|screenSize|screenLayout|smallestScreenSize|orientation|uiMode|density" />
 
+        <!-- Picture Presets and Save Preset (picture/PicturePresetsActivity.kt), from Mango's rows in
+             Hisense's Display & Picture: in that panel's place, over whatever app it was over. -->
+        <activity
+            android:name=".picture.PicturePresetsActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Mango.Menu"
+            android:windowSoftInputMode="adjustNothing|stateHidden"
+            android:configChanges="keyboard|keyboardHidden|navigation|screenSize|screenLayout|smallestScreenSize|orientation|uiMode|density" />
+
         <!-- An app's options (ui/AppOptionsActivity.kt): holding OK on a tile of Home's wall.
              On the gear panel's card, over Home, in Home's task. -->
         <activity
