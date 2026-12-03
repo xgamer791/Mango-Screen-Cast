@@ -238,12 +238,22 @@ class MirrorActivity : Activity(), SurfaceHolder.Callback, AirPlayReceiver.Liste
     private fun renderStats() {
         val s = receiver.video.stats()
         val profile = receiver.status.profile
+        val (offerWidth, offerHeight) = receiver.offered ?: ((profile?.width ?: 0) to (profile?.height ?: 0))
         statsView.text = getString(
             R.string.stats_format,
             s.width, s.height, s.codec, s.fps, s.megabitsPerSecond, s.decodeMs, s.droppedFrames, s.restarts,
-            profile?.width ?: 0, profile?.height ?: 0, settings.latencyMode.name.lowercase(), s.shownFps,
-            profile?.maxFps ?: 0, s.skippedFrames,
+            offerWidth, offerHeight, settings.latencyMode.name.lowercase(), s.shownFps,
+            profile?.maxFps ?: 0, s.skippedFrames, onScreen(s.width, s.height),
         )
+    }
+
+    /**
+     * How much of a `width` × `height` picture Fill shows when it's wider than the TV (an iPhone sideways): the
+     * TV's shape of it, every row (1920 × 1080 of 2341 × 1080). Nothing when the whole picture is shown.
+     */
+    private fun onScreen(width: Int, height: Int): String {
+        if (frame.widePictures != WidePictures.FILL || height <= 0 || width * 9 <= height * 16) return ""
+        return getString(R.string.stats_on_screen, (height * 16 + 8) / 9 / 2 * 2, height)
     }
 
     // --- Remote -----------------------------------------------------------------

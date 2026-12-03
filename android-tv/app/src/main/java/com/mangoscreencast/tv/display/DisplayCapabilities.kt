@@ -65,6 +65,12 @@ data class MirrorProfile(
     val codecs: String get() = if (h265) "HEVC + H.264" else "H.264"
 }
 
+/**
+ * What an iPhone is offered in place of [MirrorProfile]'s size ([DisplayCapabilities.iphoneOffer]): `width` ×
+ * `height`, so that held sideways it sends `sidewaysRows` rows; all `height` of them would take `fullWidth`.
+ */
+data class IphoneOffer(val width: Int, val height: Int, val sidewaysRows: Int, val fullWidth: Int)
+
 /** What the TV's hardware decoders take; an interface so [DisplayCapabilities.choose] can be tested. */
 internal interface DecoderInfo {
     val hevcAvailable: Boolean
@@ -178,6 +184,58 @@ object DisplayCapabilities {
         if (limits.isEmpty()) return offer(wanted, wanted)
         return offer(wanted, wanted, "Offering $wanted fps as picked. ${limits.joinToString(" ")} " +
             "What Apple devices send is up to them (Show stats shows it).")
+    }
+
+    /**
+     * What `model` is offered when it's an iPhone (the 8 or later), so that
+     * held sideways it sends exactly the rows picked under Resolution; null
+     * for anything else (Macs and iPads get the [MirrorProfile]'s size), and
+     * when the TV's decoder takes nothing wider than that size.
+     *
+     * Apple devices fit their screen inside the size offered, keeping its
+     * shape. Sideways an iPhone is wider than the TV (about 19.5:9), so a
+     * 16:9 offer's width sets its size: 1080p's 1920 gets 1920 × 886 from a
+     * 15 Pro Max, 4K's 3840 gets 3840 × 1772. Offered a display its own shape
+     * as tall as the pick (2352 × 1080), it sends every row picked
+     * (2341 × 1080), and Fill shows the TV's 1920 × 1080 of them. Upright the
+     * height still sets its size, as before (498 × 1080).
+     *
+     * The picture must fit the TV's decoder. At 4K one in a 15 Pro Max's
+     * shape is 4682 × 2160, more than a 4K TV decoder takes (HEVC level 5.1
+     * stops at 8.9 million pixels, about 4096 × 2160), so the offer is then
+     * the widest the decoder takes and the phone sends as many rows as fit.
+     */
+    fun iphoneOffer(model: String, profile: MirrorProfile): IphoneOffer? = iphoneOffer(model, profile, SystemDecoders)
+
+    internal fun iphoneOffer(model: String, profile: MirrorProfile, decoders: DecoderInfo): IphoneOffer? {
+        val (short, long) = IphoneScreens.nativeSize(model) ?: return null
+        val rows = profile.height
+        // A multiple of 16 at least `rows` of its shape wide: a pixel narrower would cost the phone a row.
+        val full = ((rows.toLong() * long + short - 1) / short).toInt().let { (it + 15) / 16 * 16 }
+        if (full <= profile.width) return null
+        fun fits(width: Int) = sidewaysDecodable(decoders, profile, width, rows)
+        val narrowest = (profile.width / 16 + 1) * 16
+        if (!fits(narrowest)) return null
+        var width = full
+        if (!fits(full)) {
+            // The widest multiple of 16 the decoder takes, between `narrowest` (it does) and `full` (it doesn't).
+            var lo = narrowest
+            var hi = full
+            while (hi - lo > 16) {
+                val mid = (lo + hi) / 32 * 16
+                if (fits(mid)) lo = mid else hi = mid
+            }
+            width = lo
+        }
+        val sidewaysRows = minOf(rows.toLong(), width.toLong() * short / long).toInt()
+        return IphoneOffer(width, profile.height, sidewaysRows, full)
+    }
+
+    /** Whether each codec an iPhone may send at `width` × `rows` decodes: only HEVC above 1080 rows, either below. */
+    private fun sidewaysDecodable(decoders: DecoderInfo, profile: MirrorProfile, width: Int, rows: Int): Boolean {
+        if (profile.h265 && !decoders.supportsSize(HEVC, width, rows)) return false
+        if (rows > 1080) return profile.h265
+        return decoders.supportsSize(AVC, width, rows)
     }
 
     private fun takes(decoders: DecoderInfo, width: Int, height: Int): Boolean {

@@ -85,13 +85,14 @@
     <string name="mirroring_banner">Mirroring %1$s · press Back twice to stop</string>
     <string name="back_again">Press Back again to stop mirroring</string>
     <string name="paused">Paused on the other device</string>
-    <string name="stats_format">%1$d × %2$d %3$s · %4$.0f fps in · %12$.0f shown · %5$.1f Mbit/s\ndecode %6$.1f ms · dropped %7$d · skipped %14$d · restarts %8$d\nTV offers %9$d × %10$d @ %13$d fps · pacing: %11$s</string>
+    <string name="stats_format">%1$d × %2$d %3$s%15$s · %4$.0f fps in · %12$.0f shown · %5$.1f Mbit/s\ndecode %6$.1f ms · dropped %7$d · skipped %14$d · restarts %8$d\nTV offers %9$d × %10$d @ %13$d fps · pacing: %11$s</string>
+    <string name="stats_on_screen">" (%1$d × %2$d of it on screen)"</string>
 
     <!-- Settings -->
     <string name="setting_name">TV name</string>
     <string name="setting_name_hint">What Macs and iPhones show in Screen Mirroring</string>
     <string name="setting_resolution">Resolution</string>
-    <string name="setting_resolution_hint">The size iPhones, iPads and Macs cast to this TV at, exactly as picked. They fit their screen inside it, keeping its shape: an upright iPhone sends about 1000 × 2160 at 4K (the default), 500 × 1080 at 1080p and 330 × 720 at 720p. Smaller is softer but lighter on Wi-Fi. Changing it stops mirroring: start it again on the device. Show stats shows what arrives.</string>
+    <string name="setting_resolution_hint">The size a sideways iPhone casts at. It\'s told the TV is this tall in its own shape, so it sends every row of it, and Fill shows the TV\'s shape of them: exactly 1920 × 1080 at 1080p. At 4K that picture would be about 4682 wide, more than this TV\'s decoder takes, so it sends as many rows as fit. Upright it sends about 1000 × 2160 at 4K. Macs and iPads fit their screen inside the size. Changing it stops mirroring: start it again. Show stats shows what arrives.</string>
     <string name="setting_frame_rate">Frame rate</string>
     <string name="setting_frame_rate_hint">The most frames per second Macs, iPhones and iPads may send, offered exactly as picked. Apple devices decide what they actually send, and a 60 Hz screen shows 60 of them: turn on Show stats to see what arrives.</string>
     <string name="fps_value">%1$d fps</string>

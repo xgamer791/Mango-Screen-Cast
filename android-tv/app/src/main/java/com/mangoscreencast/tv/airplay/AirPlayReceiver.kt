@@ -10,6 +10,7 @@ import android.util.Log
 import com.mangoscreencast.tv.Settings
 import com.mangoscreencast.tv.display.DisplayCapabilities
 import com.mangoscreencast.tv.display.FrameRateSetting
+import com.mangoscreencast.tv.display.IphoneScreens
 import com.mangoscreencast.tv.display.MirrorProfile
 import com.mangoscreencast.tv.media.AudioPlayer
 import com.mangoscreencast.tv.media.VideoDecoder
@@ -107,6 +108,7 @@ class AirPlayReceiver(private val context: Context, private val settings: Settin
         }
         s.profile?.let { p ->
             appendLine("Offering: ${p.width}x${p.height} @ ${p.maxFps} fps, ${p.codecs} (refresh ${p.refreshRate} Hz)")
+            offered?.let { (width, height) -> appendLine("Offered the device connected last: ${width}x$height") }
             appendLine("Panel: ${p.panel.width}x${p.panel.height}, modes ${p.panel.refreshRates.joinToString { "%.2f".format(it) }} Hz")
             appendLine("Settings: resolution ${settings.resolution.name}, frame rate ${settings.frameRate.fps} fps")
             p.note?.let { appendLine("Note: $it") }
@@ -203,6 +205,7 @@ class AirPlayReceiver(private val context: Context, private val settings: Settin
         }
         advertiser.unregisterAll()
         endMirroring()
+        offered = null
         update { Status(state = State.STOPPED, tvName = settings.tvName) }
     }
 
@@ -250,6 +253,7 @@ class AirPlayReceiver(private val context: Context, private val settings: Settin
 
     override fun onClientRequest(deviceId: String, model: String, name: String): Boolean {
         log("connection from $name ($model)")
+        offerDisplayTo(model)
         update {
             it.copy(
                 state = if (it.state == State.MIRRORING) State.MIRRORING else State.CONNECTED,
@@ -261,8 +265,38 @@ class AirPlayReceiver(private val context: Context, private val settings: Settin
         return true
     }
 
+    /**
+     * Sizes the display this device is about to be offered (it asks for it right after this): an iPhone one of
+     * its own shape as tall as the Resolution picked, so held sideways it sends every row of it
+     * ([DisplayCapabilities.iphoneOffer]); anything else the [MirrorProfile]'s size. The server offers one size
+     * at a time, so it's set for every device that connects.
+     */
+    private fun offerDisplayTo(model: String) {
+        val profile = status.profile ?: return
+        val offer = DisplayCapabilities.iphoneOffer(model, profile)
+        val (width, height) = offer?.let { it.width to it.height } ?: (profile.width to profile.height)
+        AirPlayNative.nativeOfferDisplay(width, height, profile.maxFps)
+        offered = width to height
+        if (offer == null) {
+            if (IphoneScreens.isIphone(model)) log("offering $model the TV's ${width}x$height")
+        } else if (offer.sidewaysRows >= offer.height) {
+            log("offering $model ${offer.width}x${offer.height}: sideways it sends all ${offer.height} rows")
+        } else {
+            log("offering $model ${offer.width}x${offer.height}: sideways it sends ${offer.sidewaysRows} of the " +
+                "${offer.height} rows; all of them would be ${offer.fullWidth} wide, more than the TV's decoder takes")
+        }
+    }
+
+    /** The display offered to the device that connected last; null until one has. Show stats shows it. */
+    @Volatile
+    var offered: Pair<Int, Int>? = null
+        private set
+
     override fun onConnectionsChanged(open: Int) {
         if (open == 0) {
+            // Back to the plain size for whatever connects next.
+            status.profile?.let { AirPlayNative.nativeOfferDisplay(it.width, it.height, it.maxFps) }
+            offered = null
             endMirroring()
             update { it.copy(state = State.READY, clientName = null, clientModel = null, paused = false) }
         }
@@ -271,11 +305,12 @@ class AirPlayReceiver(private val context: Context, private val settings: Settin
     override fun onVideoCodec(
         h265: Boolean, sourceWidth: Int, sourceHeight: Int, x: Int, y: Int, width: Int, height: Int,
     ): Int {
-        // What the device chose to send for the size the TV offered: it fits
+        // What the device chose to send for the size it was offered: it fits
         // its screen inside that size, keeping its shape, so a 4K offer gets
         // about 1000x2160 from an iPhone held upright.
-        val offered = status.profile?.let { " for the TV's ${it.width}x${it.height} offer" } ?: ""
-        log("mirroring starts: ${if (h265) "HEVC" else "H.264"} ${sourceWidth}x$sourceHeight$offered, " +
+        val offer = (offered ?: status.profile?.let { it.width to it.height })
+            ?.let { (offerWidth, offerHeight) -> " for a ${offerWidth}x$offerHeight offer" } ?: ""
+        log("mirroring starts: ${if (h265) "HEVC" else "H.264"} ${sourceWidth}x$sourceHeight$offer, " +
             "picture ${width}x$height at ($x, $y)")
         if (h265 && status.profile?.h265 == false) return -1
         video.latencyMode = settings.latencyMode
