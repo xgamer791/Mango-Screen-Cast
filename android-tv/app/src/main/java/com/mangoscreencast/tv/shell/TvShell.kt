@@ -80,11 +80,7 @@ object TvShell {
                 return Answer.Unreachable(e.message ?: e.javaClass.simpleName)
             }
             setPaired(app, true)
-            val outputs = commands.map { command ->
-                adb.openStream("shell:$command").use { stream ->
-                    stream.openInputStream().use { input -> String(input.readBytes()).trim() }
-                }.also { Log.i(TAG, "$command: $it") }
-            }
+            val outputs = commands.map { command -> said(adb, command).also { Log.i(TAG, "${command.take(160)}: ${it.take(300)}") } }
             return Answer.Said(outputs)
         } catch (e: Exception) {
             return Answer.Unreachable(e.message ?: e.javaClass.simpleName)
@@ -184,6 +180,39 @@ object TvShell {
             return Started.Not(Answer.Unreachable(e.message ?: e.javaClass.simpleName))
         }
     }
+
+    /**
+     * What `command` says. The adb library drops what's still waiting to be read when the TV closes the stream, and a
+     * command that says its last line and ends at once has it closed with that line on its way: so the command says
+     * [END] after, and waits a moment before it ends, and Mango reads up to [END] and closes the stream itself.
+     */
+    private fun said(adb: Adb, command: String): String {
+        adb.openStream("shell:{ $command; } 2>&1; echo; echo $END; sleep $LINGER_S").use { stream ->
+            stream.openInputStream().use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val read = try {
+                        input.read(buffer)
+                    } catch (e: java.io.IOException) {
+                        // The stream closed: what came before it is all there is.
+                        Log.w(TAG, "the shell closed early: ${e.message}")
+                        -1
+                    }
+                    if (read < 0) break
+                    out.write(buffer, 0, read)
+                    val text = out.toString(Charsets.UTF_8.name())
+                    val end = text.indexOf(END)
+                    if (end >= 0) return text.substring(0, end).trim()
+                }
+                return out.toString(Charsets.UTF_8.name()).trim()
+            }
+        }
+    }
+
+    /** What a command says after it's done (see [said]), and how long it waits after that for Mango to read it all. */
+    private const val END = "__MANGO_SHELL_END__"
+    private const val LINGER_S = 5
 
     /** Pairs Mango's key with the TV: `port` and `code` as Wireless debugging's Pair device with pairing code shows them. */
     @WorkerThread
