@@ -2,6 +2,8 @@ package com.mangoscreencast.tv.shell
 
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
@@ -10,17 +12,21 @@ import java.util.concurrent.Executors
 /**
  * Pairing Mango with the TV, once, so it can use the TV's shell (TvShell). As a computer pairs over Wireless
  * debugging, with Pair device with pairing code, but Mango does the steps itself: it turns Wireless debugging
- * on, opens Developer options, and the gear key service (ui/GearKeyService, the accessibility service), only
- * while a pairing is under way, reads the TV's settings on screen and goes to Wireless debugging, then Pair
- * device with pairing code ([next]); when the pairing code shows, Mango pairs with it and goes back Home,
- * and what it was paired for goes ahead.
+ * on, opens its page (straight, through the settings app's TwoPanelActivity; Developer options if that page
+ * doesn't come, or doesn't show its rows), and the gear key service (ui/GearKeyService, the accessibility
+ * service), only while a pairing is under way, reads the TV's settings on screen and goes to Wireless debugging,
+ * then Pair device with pairing code ([next]); when the pairing code shows, Mango pairs with it and goes back
+ * Home, and what it was paired for goes ahead.
+ *
+ * Left part-way (Back or Home pressed, so the TV's settings are no longer in front: [left]), or not done within
+ * [LASTS_MS], it's over, and what it was for hears so (`failed`).
  *
  * It never presses anything else in the TV's settings: not Wireless debugging's own Disabled, nor any switch.
  */
 object Pairing {
     private const val TAG = "MangoPairing"
     const val SETTINGS_PACKAGE = "com.android.tv.settings"
-    private const val LASTS_MS = 3 * 60 * 1000L
+    private const val LASTS_MS = 60 * 1000L
     private const val PRESS_AGAIN_MS = 3_000L
     private const val MAX_SCROLLS = 20
 
@@ -48,9 +54,32 @@ object Pairing {
     /** The TV's settings' own words for its rows (so it works in any language the TV is in). */
     data class Labels(val wirelessDebugging: String, val pairWithCode: String)
 
+    /** Wireless debugging's page, which the settings app's TwoPanelActivity opens by its class (TvSettings.PAGE_ACTION). */
+    private const val PAGE_ACTION = "com.android.settings.TWO_PANEL_SETTINGS"
+    private const val PAGE_EXTRA = "FRAGMENT_NAME"
+    private const val WIRELESS_PAGE = "com.android.tv.settings.system.development.WirelessDebuggingFragment"
+
+    /** How long the TV's settings may show nothing to do before Developer options is opened instead. */
+    private const val STRAIGHT_MS = 4_000L
+
     private val worker = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
     @Volatile private var until = 0L
     @Volatile private var paired: (() -> Unit)? = null
+    @Volatile private var failed: (() -> Unit)? = null
+    @Volatile private var shown = false
+    private var startedAt = 0L
+    private var fellBack = false
+    private var app: Context? = null
+
+    /** Wireless debugging's page never came (or went at once): Developer options, the long way. */
+    private val straightCheck = Runnable {
+        val context = app
+        if (underWay && !fellBack && !shown && context != null) {
+            Log.i(TAG, "pairing: Wireless debugging's page didn't show, Developer options instead")
+            developerOptions(context)
+        }
+    }
     @Volatile private var pairing = false
     private var pressed: Pair<String, Long>? = null
     private var scrolls = 0
@@ -65,27 +94,70 @@ object Pairing {
      * Starts pairing: Wireless debugging on, Developer options open; `then`, on a worker thread, once the TV
      * has paired with Mango. False if it can't start (Mango can't open the TV's settings).
      */
-    fun start(context: Context, then: () -> Unit): Boolean {
+    fun start(context: Context, then: () -> Unit, failed: () -> Unit = {}): Boolean {
         TvShell.turnOn(context)
         paired = then
+        this.failed = failed
+        shown = false
+        fellBack = false
         pressed = null
         scrolls = 0
-        until = SystemClock.uptimeMillis() + LASTS_MS
+        startedAt = SystemClock.uptimeMillis()
+        until = startedAt + LASTS_MS
+        app = context.applicationContext
+        main.removeCallbacks(timeUp)
+        main.postDelayed(timeUp, LASTS_MS)
+        main.removeCallbacks(straightCheck)
+        main.postDelayed(straightCheck, STRAIGHT_MS)
         started?.invoke()
+        val straight = Intent(PAGE_ACTION).setPackage(SETTINGS_PACKAGE).putExtra(PAGE_EXTRA, WIRELESS_PAGE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return try {
-            context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(straight)
+            Log.i(TAG, "pairing: Wireless debugging opened")
             true
         } catch (e: Exception) {
-            Log.w(TAG, "can't open Developer options: ${e.message}")
-            until = 0
-            paired = null
-            false
+            Log.i(TAG, "pairing: Wireless debugging didn't open (${e.message}), Developer options instead")
+            developerOptions(context)
         }
+    }
+
+    private fun developerOptions(context: Context): Boolean = try {
+        fellBack = true
+        context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (e: Exception) {
+        Log.w(TAG, "can't open Developer options: ${e.message}")
+        stop()
+        false
     }
 
     fun stop() {
         until = 0
         paired = null
+        failed = null
+        main.removeCallbacks(timeUp)
+        main.removeCallbacks(straightCheck)
+    }
+
+    /** It wasn't done in time: over, and what it was for hears so. */
+    private val timeUp = Runnable { giveUp("not done in time") }
+
+    /**
+     * Something other than the TV's settings is in front, after they'd shown for this pairing (the gear key
+     * service): Back or Home was pressed part-way, so it's over.
+     */
+    fun left() {
+        if (!underWay || pairing || !shown) return
+        giveUp("the TV's settings were left")
+    }
+
+    private fun giveUp(why: String) {
+        if (until == 0L) return
+        Log.i(TAG, "pairing over: $why")
+        val tell = failed
+        stop()
+        tell?.invoke()
     }
 
     /** The TV's settings' labels, from its own resources; English where it hasn't got them. */
@@ -106,7 +178,15 @@ object Pairing {
      */
     fun seen(context: Context, root: Node, labels: Labels, home: () -> Unit) {
         if (!underWay || pairing) return
-        when (val step = next(root, labels)) {
+        shown = true
+        val step = next(root, labels)
+        // Wireless debugging's page, opened straight, has nothing to press: Developer options, the long way.
+        if (step == Step.Wait && !fellBack && SystemClock.uptimeMillis() - startedAt > STRAIGHT_MS) {
+            Log.i(TAG, "pairing: nothing to press on the page that opened, Developer options instead")
+            developerOptions(context.applicationContext)
+            return
+        }
+        when (step) {
             is Step.Pair -> {
                 pairing = true
                 val app = context.applicationContext
@@ -117,7 +197,7 @@ object Pairing {
                     if (!ok) return@execute
                     val then = paired
                     stop()
-                    home()
+                    main.post { home() }
                     then?.invoke()
                 }
             }

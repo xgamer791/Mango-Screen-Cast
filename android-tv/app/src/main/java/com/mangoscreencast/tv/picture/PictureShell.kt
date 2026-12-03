@@ -57,7 +57,7 @@ internal object PictureShell {
         val go = { worker.execute { answer(app, args).let { main.post { then(it) } } } }
         if (TvShell.paired(app)) {
             go()
-        } else if (!Pairing.start(app) { go() }) {
+        } else if (!Pairing.start(app, { go() }, { main.post { then(Result.NotPaired) } })) {
             then(Result.NotPaired)
         }
     }

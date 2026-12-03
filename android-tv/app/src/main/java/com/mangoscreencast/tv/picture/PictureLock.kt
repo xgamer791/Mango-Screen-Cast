@@ -77,10 +77,10 @@ internal object PictureLock {
         if (!Settings(app).pictureLock) return stop()
         tried = 0L
         if (TvShell.paired(app) || !PictureShell.available()) return keep(app)
-        Pairing.start(app) {
+        Pairing.start(app, {
             tried = 0L
             keep(app)
-        }
+        })
     }
 
     /**

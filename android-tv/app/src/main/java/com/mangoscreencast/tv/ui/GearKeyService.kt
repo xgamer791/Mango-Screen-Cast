@@ -109,6 +109,10 @@ class GearKeyService : AccessibilityService() {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         front = "${event.packageName}/${event.className}"
         followPictureLock()
+        if (Pairing.underWay && event.packageName?.toString() != Pairing.SETTINGS_PACKAGE) {
+            main.removeCallbacks(pairingLeft)
+            main.postDelayed(pairingLeft, LEFT_MS)
+        }
         FrontWindow.seen(event.packageName?.toString().orEmpty(), event.className?.toString().orEmpty())
         lookForMoonlight()
     }
@@ -207,6 +211,16 @@ class GearKeyService : AccessibilityService() {
     private var watching = false
     private var labels: Pairing.Labels? = null
     private var stepWaiting = false
+
+    /** Another app in front, a moment after a window of one came, while a pairing is under way: it was left (Pairing.left). */
+    private val pairingLeft = Runnable {
+        val pkg = try {
+            rootInActiveWindow?.packageName?.toString()
+        } catch (_: RuntimeException) {
+            null
+        }
+        if (Pairing.underWay && pkg != null && pkg != Pairing.SETTINGS_PACKAGE) Pairing.left()
+    }
 
     /** The TV's settings, read for a pairing as they settle: a step on (Pairing.seen). */
     private val pairingStep: Runnable = Runnable {
@@ -496,6 +510,7 @@ class GearKeyService : AccessibilityService() {
 
         /** How long the TV's settings are left to settle before a pairing reads them. */
         private const val STEP_MS = 300L
+        private const val LEFT_MS = 800L
         private const val POLL_MS = 700L
 
         /** Moonlight's games for one computer (its AppView), with its list of computers behind. */
