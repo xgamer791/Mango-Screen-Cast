@@ -100,20 +100,28 @@ object TvShell {
     class Session internal constructor(private val adb: AutoCloseable, private val stream: io.github.muntashirakon.adb.AdbStream) : java.io.Closeable {
         private val out = stream.openOutputStream()
 
+        /** Lines go out on a thread of their own: [send] is called on the main thread, which mustn't touch the network. */
+        private val writer = java.util.concurrent.Executors.newSingleThreadExecutor()
+
         val open: Boolean get() = !stream.isClosed
 
-        fun send(line: String): Boolean = try {
-            synchronized(this) {
-                out.write((line + "\n").toByteArray())
-                out.flush()
+        fun send(line: String) {
+            try {
+                writer.execute {
+                    try {
+                        out.write((line + "\n").toByteArray())
+                        out.flush()
+                    } catch (e: Exception) {
+                        Log.w(TAG, "couldn't send to the shell: $e")
+                    }
+                }
+            } catch (_: java.util.concurrent.RejectedExecutionException) {
+                Log.w(TAG, "the shell's line is closed: '$line' not sent")
             }
-            true
-        } catch (e: Exception) {
-            Log.w(TAG, "couldn't send to the shell: ${e.message}")
-            false
         }
 
         override fun close() {
+            writer.shutdown()
             try {
                 stream.close()
             } catch (_: Exception) {
