@@ -241,10 +241,10 @@ object PictureHelper {
     // ---- Picture Lock ----
 
     /**
-     * Holds `held` until told otherwise on stdin: every three seconds the settings are read, and any that has moved
+     * Holds `held` until told otherwise on stdin: every five seconds the settings are read, and any that has moved
      * from what's held is put back (a line on stdout says which). "pause" lets them be (Chris is changing them in
      * the TV's menu), "hold <base64 json>" holds new ones (what he left them at), "resume" holds on again.
-     * Settings of a colour or level are looked at every twentieth time, as they're many.
+     * Settings of a colour or level are looked at every five minutes, as they're many (and the TV logs every call).
      */
     private fun watch(start: JSONObject) {
         var held = if (start.length() == 0) adopted() else start
@@ -296,7 +296,7 @@ object PictureHelper {
             }
             if (!paused.get()) {
                 val now = readScalars()
-                if (turn % 20 == 0) readGroups(now)
+                if (turn % 60 == 0) readGroups(now)
                 val moved = JSONObject()
                 for (name in held.keys()) {
                     if (now.has(name) && now.get(name) != held.get(name)) moved.put(name, JSONObject().put("from", held.get(name)).put("to", now.get(name)))
@@ -328,7 +328,7 @@ object PictureHelper {
         return now
     }
 
-    private const val WATCH_MS = 3000L
+    private const val WATCH_MS = 5000L
 
     private fun int(v: Int) = byteArrayOf(v.toByte(), (v shr 8).toByte(), (v shr 16).toByte(), (v shr 24).toByte())
 

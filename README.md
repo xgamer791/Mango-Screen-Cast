@@ -130,7 +130,7 @@ iPad: put your Mac's screen on it, or use it as a second display. See
   and the rest.
 - **Picture Lock** (Mango Screen Cast's settings, on unless turned off): the
   same helper stays running and holds every picture setting as it was last
-  left; anything that moves one is undone within a few seconds. While a
+  left; anything that moves one is undone within about five seconds. While a
   Hisense picture menu (or Picture Presets) is up it lets go, and what's set
   there is what it holds after. The first time it runs it turns off the TV's
   own automatic picture changes (Low Blue Light on Auto, Auto White Balance,

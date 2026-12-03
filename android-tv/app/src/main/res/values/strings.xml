@@ -216,7 +216,7 @@
     <string name="settings_support">Support</string>
     <string name="settings_this_tv">This TV</string>
     <string name="setting_picture_lock">Picture Lock</string>
-    <string name="setting_picture_lock_hint">Keeps every picture setting exactly as you left it. If anything but you changes one, Mango puts it back within a couple of seconds, whatever you’re watching. It also keeps the TV’s automatic picture changes off (Low Blue Light on Auto, Auto White Balance, the light sensor, Energy Saving and AI picture), unless you turn one back on in Display &amp; Picture yourself.</string>
+    <string name="setting_picture_lock_hint">Keeps every picture setting exactly as you left it. If anything but you changes one, Mango puts it back within about five seconds, whatever you’re watching. It also keeps the TV’s automatic picture changes off (Low Blue Light on Auto, Auto White Balance, the light sensor, Energy Saving and AI picture), unless you turn one back on in Display &amp; Picture yourself.</string>
     <string name="setting_tv_menus">Rebuilt TV menus</string>
     <string name="setting_tv_menus_hint">Draws this TV’s own menus (its settings, its Picture, Sound and Inputs panels, and its quick menu) Mango’s way, on the glass. The TV’s own menu stays underneath and does the work, so every setting still works. Turn this off if a menu ever looks wrong.</string>
     <string name="setting_background_short">Stay visible when closed</string>
