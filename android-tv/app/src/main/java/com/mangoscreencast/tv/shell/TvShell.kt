@@ -121,15 +121,23 @@ object TvShell {
         }
 
         override fun close() {
+            // After any line still going out, and off the main thread too.
+            val shut = Runnable {
+                try {
+                    stream.close()
+                } catch (_: Exception) {
+                }
+                try {
+                    adb.close()
+                } catch (_: Exception) {
+                }
+            }
+            try {
+                writer.execute(shut)
+            } catch (_: java.util.concurrent.RejectedExecutionException) {
+                Thread(shut).start()
+            }
             writer.shutdown()
-            try {
-                stream.close()
-            } catch (_: Exception) {
-            }
-            try {
-                adb.close()
-            } catch (_: Exception) {
-            }
         }
     }
 
