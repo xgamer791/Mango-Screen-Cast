@@ -19,6 +19,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import com.mangoscreencast.tv.R
+import com.mangoscreencast.tv.shell.TvShell
 import com.mangoscreencast.tv.ui.PanelFrost
 import com.mangoscreencast.tv.ui.PanelTiles
 import com.mangoscreencast.tv.ui.skin.SkinBounds
@@ -52,6 +53,9 @@ class PicturePresetsActivity : Activity() {
     /** What a row says while something's under way or done, by the row's name; what's said under the rows. */
     private val status = HashMap<String, String>()
     private var note = ""
+
+    /** The row whose OK was answered with what pairing does: the next OK on it pairs. */
+    private var pairAsked: String? = null
 
     /** A preset whose Delete was pressed once: the next OK on it deletes it. */
     private var deleting: String? = null
@@ -255,11 +259,28 @@ class PicturePresetsActivity : Activity() {
 
     // ---- Choosing, saving ----
 
+    /**
+     * Before Mango has paired with the TV for its line to the shell, the first OK says what pairing does (the TV's
+     * Developer options open and close by themselves) and waits for another; true while it's waiting.
+     */
+    private fun askingToPair(row: String): Boolean {
+        if (TvShell.paired(this) || pairAsked == row) return false
+        pairAsked = row
+        status.clear()
+        note = getString(R.string.picture_preset_pair_first)
+        draw()
+        return true
+    }
+
+    /** What a row says while its work is under way: Pairing… the first time, while Mango pairs. */
+    private fun working(doing: Int): String = getString(if (TvShell.paired(this)) doing else R.string.picture_preset_pairing)
+
     private fun apply(preset: PicturePresets.Preset) {
+        if (askingToPair(preset.name)) return
         busy = true
         note = ""
         status.clear()
-        status[preset.name] = getString(R.string.picture_preset_applying)
+        status[preset.name] = working(R.string.picture_preset_applying)
         draw()
         PictureShell.write(this, preset.values) { result ->
             busy = false
@@ -283,9 +304,10 @@ class PicturePresetsActivity : Activity() {
             startTyping()
             return
         }
+        if (askingToPair(SAVE_KEY)) return
         busy = true
         note = ""
-        status[SAVE_KEY] = getString(R.string.picture_preset_saving)
+        status[SAVE_KEY] = working(R.string.picture_preset_saving)
         draw()
         PictureShell.read(this) { result ->
             busy = false

@@ -334,6 +334,8 @@
     <string name="picture_preset_applied">Applied</string>
     <string name="picture_preset_saving">Saving…</string>
     <string name="picture_preset_saved">Saved</string>
+    <string name="picture_preset_pair_first">The first time, Mango pairs with the TV so it can change the picture: the TV’s Developer options open and close by themselves, for about 20 seconds. Don’t press anything meanwhile. Press OK again to pair.</string>
+    <string name="picture_preset_pairing">Pairing…</string>
     <string name="picture_preset_not_paired">Mango has to pair with the TV once before it can change the picture. Try again, and it will pair first.</string>
     <string name="picture_preset_failed">Couldn’t reach the TV’s picture settings: %1$s</string>
 </resources>
