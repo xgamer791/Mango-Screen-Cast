@@ -516,11 +516,6 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
     private fun mangoPage(): Page {
         val items = listOf(
             getString(R.string.settings_video),
-            Row(getString(R.string.setting_resolution), { resolutionLabel() }, { getString(R.string.setting_resolution_hint) }) {
-                val values = ResolutionSetting.entries
-                settings.resolution = values[(values.indexOf(settings.resolution) + 1) % values.size]
-                receiver.restart()
-            },
             Row(
                 getString(R.string.setting_frame_rate), { getString(R.string.fps_value, settings.frameRate.fps) }, { frameRateHint() },
             ) {
@@ -548,6 +543,16 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
             Row(
                 getString(R.string.setting_name), { settings.tvName }, { getString(R.string.setting_name_hint) }, opens = true,
             ) { editName() },
+            // The size every iPhone, iPad and Mac casts at, from now: the server restarts to offer it.
+            choice(
+                R.string.setting_resolution, R.string.setting_resolution_hint,
+                ResolutionSetting.entries.map { ResolutionLabel.of(it) to it }, { settings.resolution },
+            ) {
+                if (it != settings.resolution) {
+                    settings.resolution = it
+                    receiver.restart()
+                }
+            },
             Row(
                 getString(R.string.setting_background_short), { onOff(settings.receiveInBackground) }, { backgroundHint() },
             ) {
@@ -865,11 +870,6 @@ class SettingsActivity : Activity(), AppUpdater.Listener {
         }
 
     private fun overlayCommand() = "adb shell appops set $packageName SYSTEM_ALERT_WINDOW allow"
-
-    /** What Auto offers is worked out now: the server still offers the pick before until it restarts. */
-    private fun resolutionLabel(): String = ResolutionLabel.of(this, settings.resolution) {
-        DisplayCapabilities.profile(this, ResolutionSetting.AUTO, settings.frameRate).sizeName
-    }
 
     /** What this TV will actually offer at the chosen rate, worked out now rather than after the restart. */
     private fun frameRateHint(): String {

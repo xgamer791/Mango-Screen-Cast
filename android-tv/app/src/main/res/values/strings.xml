@@ -91,9 +91,7 @@
     <string name="setting_name">TV name</string>
     <string name="setting_name_hint">What Macs and iPhones show in Screen Mirroring</string>
     <string name="setting_resolution">Resolution</string>
-    <string name="setting_resolution_hint">Macs, iPhones and iPads fit their screen inside this size, keeping its shape, exactly as picked. Auto (the default) is the sharpest this TV decodes: 4K when it can, so an upright iPhone sends about 1000 × 2160, every row the TV has. Show stats shows what arrives.</string>
-    <string name="resolution_auto">Auto</string>
-    <string name="resolution_auto_value">Auto (%1$s)</string>
+    <string name="setting_resolution_hint">The size iPhones, iPads and Macs cast to this TV at, exactly as picked. They fit their screen inside it, keeping its shape: an upright iPhone sends about 1000 × 2160 at 4K (the default), 500 × 1080 at 1080p and 330 × 720 at 720p. Smaller is softer but lighter on Wi-Fi. Changing it stops mirroring: start it again on the device. Show stats shows what arrives.</string>
     <string name="setting_frame_rate">Frame rate</string>
     <string name="setting_frame_rate_hint">The most frames per second Macs, iPhones and iPads may send, offered exactly as picked. Apple devices decide what they actually send, and a 60 Hz screen shows 60 of them: turn on Show stats to see what arrives.</string>
     <string name="fps_value">%1$d fps</string>

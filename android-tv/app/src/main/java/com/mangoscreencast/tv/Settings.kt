@@ -66,12 +66,13 @@ class Settings(private val context: Context) {
         set(value) = prefs.edit().putString(KEY_NAME, value.trim()).apply()
 
     /**
-     * What Macs, iPhones and iPads are offered, exactly as picked; nothing
-     * resets it. Auto unless picked: the sharpest the TV decodes.
+     * The size Macs, iPhones and iPads cast at (Settings → Mirroring → Resolution), exactly as picked; nothing
+     * resets it. 4K unless picked. Kept under a key of its own: from October to December 2026 the server offered
+     * 4K whatever the old "resolution" said, so a pick saved there then is never brought back.
      */
     var resolution: ResolutionSetting
         get() = runCatching { ResolutionSetting.valueOf(prefs.getString(KEY_RESOLUTION, null)!!) }
-            .getOrDefault(ResolutionSetting.AUTO)
+            .getOrDefault(ResolutionSetting.UHD_2160)
         set(value) = prefs.edit().putString(KEY_RESOLUTION, value.name).apply()
 
     var frameRate: FrameRateSetting
@@ -171,7 +172,7 @@ class Settings(private val context: Context) {
         const val DEFAULT_NAME = "Mango Screen Cast For macOS/iOS"
         const val KEY_ID = "device_id"
         const val KEY_NAME = "tv_name"
-        const val KEY_RESOLUTION = "resolution"
+        const val KEY_RESOLUTION = "mirror_resolution"
         const val KEY_FRAME_RATE = "frame_rate"
         const val KEY_FRAME_RATE_120_DEFAULT = "frame_rate_120_default"
         const val KEY_LATENCY = "latency_mode"

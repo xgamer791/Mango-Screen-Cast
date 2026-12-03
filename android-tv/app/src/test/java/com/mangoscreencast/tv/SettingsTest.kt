@@ -53,28 +53,32 @@ class SettingsTest {
     }
 
     @Test
-    fun resolutionIsAutoByDefault() {
-        assertEquals(ResolutionSetting.AUTO, Settings(context).resolution)
+    fun resolutionIs4KByDefault() {
+        assertEquals(ResolutionSetting.UHD_2160, Settings(context).resolution)
     }
 
     @Test
-    fun aResolutionSavedBeforeIsNeverReset() {
-        for (saved in ResolutionSetting.entries) {
-            // Whichever one-time resets earlier versions had done or not.
-            for (flag in listOf(null, "resolution_1080_default", "resolution_auto_default")) {
-                val editor = prefs.edit().clear().putString("resolution", saved.name)
-                flag?.let { editor.putBoolean(it, true) }
-                editor.commit()
-                assertEquals("$saved after $flag", saved, Settings(context).resolution)
-                assertEquals("$saved after $flag, opened again", saved, Settings(context).resolution)
-            }
+    fun eachResolutionPickedIsKept() {
+        for (picked in ResolutionSetting.entries) {
+            Settings(context).resolution = picked
+            assertEquals(picked, Settings(context).resolution)
+            assertEquals("$picked, opened again", picked, Settings(context).resolution)
         }
     }
 
     @Test
-    fun aResolutionThatNoLongerExistsIsAuto() {
-        prefs.edit().putString("resolution", "HD_720").commit()
-        assertEquals(ResolutionSetting.AUTO, Settings(context).resolution)
+    fun aPickUnderTheOldResolutionKeyIsNotBroughtBack() {
+        // The server offered 4K whatever it said from October to December 2026.
+        for (old in listOf("AUTO", "FHD_1080", "QHD_1440")) {
+            prefs.edit().clear().putString("resolution", old).commit()
+            assertEquals(old, ResolutionSetting.UHD_2160, Settings(context).resolution)
+        }
+    }
+
+    @Test
+    fun aResolutionThatNoLongerExistsIs4K() {
+        prefs.edit().putString("mirror_resolution", "AUTO").commit()
+        assertEquals(ResolutionSetting.UHD_2160, Settings(context).resolution)
     }
 
     @Test
@@ -98,15 +102,11 @@ class SettingsTest {
     }
 
     @Test
-    fun aResolutionChosenAfterIsKept() {
-        for (chosen in ResolutionSetting.entries) {
-            Settings(context).resolution = chosen
-            assertEquals(chosen, Settings(context).resolution)
-        }
-    }
-
-    @Test
-    fun settingsCyclesResolutionsFromAuto() {
-        assertEquals(listOf("AUTO", "UHD_2160", "QHD_1440", "FHD_1080"), ResolutionSetting.entries.map { it.name })
+    fun resolutionListsTheStandardSizesFrom4KDownTo720p() {
+        assertEquals(
+            listOf(2160, 1440, 1080, 720),
+            ResolutionSetting.entries.map { it.height },
+        )
+        for (size in ResolutionSetting.entries) assertEquals(size.name, size.width * 9, size.height * 16)
     }
 }

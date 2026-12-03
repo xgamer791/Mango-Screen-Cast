@@ -81,8 +81,11 @@ def run_case(harness, width, height, hevc, fps=60):
 
 def main():
     harness = os.path.join(sys.argv[1] if len(sys.argv) > 1 else "build", "server_harness")
-    run_case(harness, 3840, 2160, True)
+    # Each size Settings -> Mirroring -> Resolution offers, as the TV app starts the server for it.
+    for width, height in ((3840, 2160), (2560, 1440), (1920, 1080), (1280, 720)):
+        run_case(harness, width, height, True)
     run_case(harness, 1920, 1080, False)
+    run_case(harness, 1280, 720, False)
     run_case(harness, 2560, 1440, True, fps=120)
 
 

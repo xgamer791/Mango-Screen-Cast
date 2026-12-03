@@ -14,11 +14,15 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-enum class ResolutionSetting(val maxHeight: Int) {
-    AUTO(Int.MAX_VALUE),
-    UHD_2160(2160),
-    QHD_1440(1440),
-    FHD_1080(1080),
+/**
+ * Settings → Mirroring → Resolution: the size the TV offers every Mac, iPhone and iPad, so the size they cast
+ * at. Largest first, as tvOS lists its formats.
+ */
+enum class ResolutionSetting(val width: Int, val height: Int) {
+    UHD_2160(3840, 2160),
+    QHD_1440(2560, 1440),
+    FHD_1080(1920, 1080),
+    HD_720(1280, 720),
 }
 
 /**
@@ -78,7 +82,6 @@ private object SystemDecoders : DecoderInfo {
 }
 
 object DisplayCapabilities {
-    private val CANDIDATES = listOf(3840 to 2160, 2560 to 1440, 1920 to 1080)
     private const val HEVC = MediaFormat.MIMETYPE_VIDEO_HEVC
     private const val AVC = MediaFormat.MIMETYPE_VIDEO_AVC
 
@@ -116,25 +119,21 @@ object DisplayCapabilities {
     ): MirrorProfile = choose(setting, frameRate, panel(context), maxRefreshRate(context), SystemDecoders)
 
     /**
-     * The size every Mac, iPhone and iPad is offered. A size picked under
-     * Resolution is offered exactly as picked, whatever the screen or the
+     * The size every Mac, iPhone and iPad is offered: the one picked under
+     * Resolution (720p to 4K), exactly as picked, whatever the screen or the
      * decoder's tables report: nothing overrides it.
      *
-     * Auto (the default) is the sharpest picture the TV's hardware decoder
-     * takes: 4K, else 1440p, else 1080p, whatever the TV's menus run at.
      * Apple devices scale their screen to fit inside the size offered,
      * keeping its shape (up as well as down): a 4K offer gets about
      * 1000 x 2160 from an iPhone held upright (998 x 2160 from a 15 Pro Max)
      * and 1620 x 2160 from an iPad, where 1080p gets them about 500 x 1080
-     * and 810 x 1080. The TV's own size is the most it
-     * can show, so that is the most worth asking for: a bigger offer only
-     * has the TV scale the picture down instead of the phone, and apps that
-     * play video on a TV screen of their own (YouTube does) then draw it
-     * into a shape that isn't the TV's. Above 1080p Apple devices only send
-     * HEVC, so those sizes need an HEVC decoder. Every TV HEVC decoder that
-     * takes a 4K picture is built for 4K60 streaming apps, so up to 60 fps
-     * the size check is enough; the frame-rate tables some vendors publish
-     * are often too conservative.
+     * and 810 x 1080, and 720p about 332 x 720. Above 1080p Apple devices
+     * only send HEVC, so those sizes go out with HEVC whenever the TV has an
+     * HEVC decoder; at 1080p and below they may send either, and HEVC is
+     * offered when the decoder takes it at that size. Every TV HEVC decoder
+     * that takes a 4K picture is built for 4K60 streaming apps, so up to
+     * 60 fps the size check is enough; the frame-rate tables some vendors
+     * publish are often too conservative.
      *
      * The frame rate is offered exactly as picked too, 120 included, whatever
      * the screen's mode list or the decoder's tables say: Android TVs often
@@ -148,19 +147,15 @@ object DisplayCapabilities {
         resolution: ResolutionSetting, frameRate: FrameRateSetting, panel: Panel, screenMaxHz: Float,
         decoders: DecoderInfo,
     ): MirrorProfile {
-        val taken = CANDIDATES.filter { (width, height) -> takes(decoders, width, height) }
-        // Nothing reported even 1080p on Auto; ask for it anyway and let the decoder try.
-        val best = if (resolution == ResolutionSetting.AUTO) taken.firstOrNull() ?: (1920 to 1080)
-            else CANDIDATES.first { it.second == resolution.maxHeight }
-        val unlisted = best !in taken
+        val width = resolution.width
+        val height = resolution.height
+        val unlisted = !takes(decoders, width, height)
         val refresh = refreshFor(panel)
         fun offer(fps: Int, refreshRate: Int, note: String? = null): MirrorProfile {
-            val (width, height) = best
             // A size the decoder doesn't list goes out with HEVC whenever there's an HEVC decoder.
             val h265 = decoders.supportsSize(HEVC, width, height) || (unlisted && decoders.hevcAvailable)
             val notes = listOfNotNull(
-                if (unlisted && resolution != ResolutionSetting.AUTO)
-                    "The TV's video decoder doesn't list $width × $height; it's offered as picked under Resolution."
+                if (unlisted) "The TV's video decoder doesn't list $width × $height; it's offered as picked under Resolution."
                 else null,
                 note,
             )
@@ -170,7 +165,6 @@ object DisplayCapabilities {
         val wanted = frameRate.fps
         if (wanted <= 60) return offer(wanted, refresh)
         // Above 60: the display goes out at the same rate, so the sender sees a screen that fast.
-        val (width, height) = best
         val limits = listOfNotNull(
             if (screenMaxHz < wanted - 1.5f)
                 "Android reports this TV's screen at ${screenMaxHz.roundToInt()} Hz, so it shows up to " +

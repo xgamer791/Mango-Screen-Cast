@@ -24,7 +24,7 @@ class FrameRateChoiceTest {
 
     private fun choose(
         frameRate: FrameRateSetting, screenHz: Float = 120f, fastSizes: Set<Int> = setOf(1440, 1080),
-        resolution: ResolutionSetting = ResolutionSetting.AUTO,
+        resolution: ResolutionSetting = ResolutionSetting.UHD_2160,
     ) = DisplayCapabilities.choose(resolution, frameRate, panel, screenHz, FakeDecoders(fastSizes))
 
     @Test
@@ -42,19 +42,41 @@ class FrameRateChoiceTest {
     }
 
     @Test
-    fun autoIsTheSharpestTheDecoderTakesWhateverTheScreen() {
-        fun auto(panel: Panel, decoders: DecoderInfo): List<Any> {
-            val p = DisplayCapabilities.choose(ResolutionSetting.AUTO, FrameRateSetting.FPS_60, panel, 60f, decoders)
-            return listOf(p.width, p.height, p.h265)
+    fun eachSizeFrom720pTo4KIsOfferedExactlyWithNoNote() {
+        // A 4K TV: HEVC up to 4K, H.264 up to 1080p, so every size is offered HEVC and nothing needs saying.
+        val offered = ResolutionSetting.entries.map { setting ->
+            val p = DisplayCapabilities.choose(setting, FrameRateSetting.FPS_60, Panel(3840, 2160, listOf(60f)), 60f,
+                FakeDecoders(emptySet()))
+            assertNull(setting.name, p.note)
+            listOf(p.width, p.height, p.maxFps, p.h265)
         }
-        val fourK = Panel(3840, 2160, listOf(60f))
-        val fullHd = Panel(1920, 1080, listOf(60f))
-        assertEquals(listOf(3840, 2160, true), auto(fourK, FakeDecoders(emptySet())))
-        // A 1080p TV whose decoder takes 4K still gets 4K: an upright iPhone sends 1000 x 2160, not 500 x 1080.
-        assertEquals(listOf(3840, 2160, true), auto(fullHd, FakeDecoders(emptySet())))
-        assertEquals(listOf(2560, 1440, true), auto(fourK, FakeDecoders(emptySet(), maxHeight = 1440)))
-        assertEquals(listOf(1920, 1080, true), auto(fourK, FakeDecoders(emptySet(), maxHeight = 1080)))
-        assertEquals(listOf(1920, 1080, false), auto(fourK, FakeDecoders(emptySet(), hevc = false)))
+        assertEquals(
+            listOf(
+                listOf(3840, 2160, 60, true), listOf(2560, 1440, 60, true),
+                listOf(1920, 1080, 60, true), listOf(1280, 720, 60, true),
+            ),
+            offered,
+        )
+    }
+
+    @Test
+    fun withoutHevc1080pAnd720pGoOutAsH264() {
+        for (setting in listOf(ResolutionSetting.FHD_1080, ResolutionSetting.HD_720)) {
+            val p = DisplayCapabilities.choose(setting, FrameRateSetting.FPS_60, panel, 60f,
+                FakeDecoders(emptySet(), hevc = false))
+            assertEquals(setting.name, listOf(setting.width, setting.height, false), listOf(p.width, p.height, p.h265))
+            assertNull(setting.name, p.note)
+        }
+    }
+
+    @Test
+    fun theSizeIsThePickWhateverTheScreen() {
+        // A 1080p screen is still offered 4K when it's picked, and a 4K screen 720p.
+        for ((screen, setting) in listOf(Panel(1920, 1080, listOf(60f)) to ResolutionSetting.UHD_2160,
+                Panel(3840, 2160, listOf(60f)) to ResolutionSetting.HD_720)) {
+            val p = DisplayCapabilities.choose(setting, FrameRateSetting.FPS_60, screen, 60f, FakeDecoders(emptySet()))
+            assertEquals(listOf(setting.width, setting.height), listOf(p.width, p.height))
+        }
     }
 
     @Test
