@@ -137,7 +137,10 @@ class AppOptionsDeleteTest {
         assertTrue("Cancel has the focus", dialog.getButton(AlertDialog.BUTTON_NEGATIVE).isFocused)
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         frames(50)
-        assertEquals(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS, shadowOf(app).nextStartedActivity.action)
+        // Pairing opens Wireless debugging's own page, through the settings app's door to any page.
+        val opened = shadowOf(app).nextStartedActivity
+        assertEquals("com.android.settings.TWO_PANEL_SETTINGS", opened.action)
+        assertEquals("com.android.tv.settings.system.development.WirelessDebuggingFragment", opened.getStringExtra("FRAGMENT_NAME"))
         assertTrue("pairing", Pairing.underWay)
         assertEquals("the tile stays until the app's deleted", emptyList<String>(), deleted)
     }
